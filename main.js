@@ -2018,7 +2018,7 @@ function mountMotion(main) {
   /** 重画之前量一遍。动到一半的，量到的就是半路上的位置。 */
   function look() {
     if (reduced.matches || prev?.page !== 'learn') return {}
-    for (const r of runs.values()) { const now = r.el?.getAnimations()[0]?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
+    for (const r of runs.values()) { const now = r.el?.getAnimations().find((x) => x.animationName)?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
     const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
     return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).w / i.parentNode.clientWidth) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
   }

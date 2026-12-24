@@ -24,7 +24,7 @@ const HOST = `:root{color-scheme:light;--font-ui:system-ui,sans-serif;--ui-font-
 @layer forsion-guard{@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important}}:root[data-motion-fade=on] *,:root[data-motion-fade=on] *::before,:root[data-motion-fade=on] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important}}
 html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}#app{position:absolute;inset:0}`
 const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220"><rect width="320" height="220" fill="#8aa0a8"/></svg>')}`
-const WORDS = [['hinder', 'ˈhɪndə', 'vt. 阻碍，妨碍', 'Nothing could hinder her from finishing the race.'], ['resilient', 'rɪˈzɪliənt', 'adj. 有韧性的', 'The old lighthouse has stayed resilient through a century of storms.'], ['dwindle', 'ˈdwɪndl', 'vi. 逐渐减少', 'The glacier continues to dwindle year after year.'], ['reconcile', 'ˈrekənsaɪl', 'vt. 使和解', 'It took the two brothers years to reconcile.'], ['meander', 'miˈændə', 'vi. 蜿蜒而行', '']].map(([w, ph, mean, ex]) => ({ w, ph, mean, ex }))
+const WORDS = [['hinder', 'ˈhɪndə', 'vt. 阻碍，妨碍', 'Nothing could hinder her from finishing the race.'], ['resilient', 'rɪˈzɪliənt', 'adj. 有韧性的', 'The old lighthouse has stayed resilient through a century of storms.'], ['dwindle', 'ˈdwɪndl', 'vi. 逐渐减少', 'The glacier continues to dwindle year after year.'], ['reconcile', 'ˈrekənsaɪl', 'vt. 使和解', 'It took the two brothers years to reconcile.'], ['meander', 'miˈændə', 'vi. 蜿蜒而行', ''], ['internationalization', '', 'n. 国际化', '']].map(([w, ph, mean, ex]) => ({ w, ph, mean, ex }))
 
 /** 在页面里跑：假声音、假宿主、摆到某一步的工具、逐格读数。 */
 function boot({ src, ICONS, WORDS, PIC }) {
@@ -64,7 +64,7 @@ function boot({ src, ICONS, WORDS, PIC }) {
     },
     pick: (how) => study.pick(study.q.opts.findIndex((o) => (o.id === study.q.id) === (how === 'ok'))), pic: () => { pics(PICS); H.redraw() },
     letter: (c) => { const i = $('.vw-key'); i.value += c; i.dispatchEvent(new InputEvent('input', { bubbles: true })) },
-    sum: () => { const rows = WORDS.map(({ w }, i) => ({ w, wrong: i % 2, easy: false, days: 1 })); study.drop(); study.last = { kind: 'new', rows }; S.page = 'summary'; H.redraw() },
+    sum: () => { const rows = WORDS.slice(0, 5).map(({ w }, i) => ({ w, wrong: i % 2, easy: false, days: 1 })); study.drop(); study.last = { kind: 'new', rows }; S.page = 'summary'; H.redraw() },
     live: () => document.getAnimations().filter((a) => a.animationName && app.contains(a.effect.target)), text: () => app.innerHTML,
     /** 把正在放的停住，一格一格读。 */
     film(sels = {}, ms = 420) {
@@ -118,7 +118,7 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   ok('图后到：图淡入，例句卡从原位滑下去', near(cy[0], x.was.c.y) && last(cy) - cy[0] > 5 && mono(cy) && x.out.f[0].o === 0 && last(x.out.f).o === 1, `${cy[0].toFixed(0)} → ${last(cy).toFixed(0)}`)
   x = await act(`await R.at('meander', { kind: 'type' })`, `R.sum()`); ok('小结：五行依次淡入', String(x.names.map((n) => n.delay)) === '0,25,50,75,100' && ends(x) <= 250)
   x = await act(`H.study.drop(); H.S.page = 'home'; H.redraw(); await R.wait(20); window.n0 = +R.$('.vw-two b').textContent; await R.at('hinder'); H.study.drop(); H.S.page = 'home'; H.redraw(); H.S.page = 'modes'; H.redraw(); const w = H.S.books[0].words[0]; H.S.days.set(H.core.dayOf(Date.now()), { new: new Set([w.id, 'a', 'b']), review: new Set() }); H.S.set.daily = 6; H.S.last++`, `H.S.page = 'home'; H.redraw()`, { b: '.vw-two b' }); const hn = x.out.b.map((v) => v.n), seen = await run(() => +R.$('.vw-two b').textContent)
-  ok('首页：数字从旧值滚到新值', hn[0] === 5 && last(hn) === seen && seen === 3 && mono(hn), `${hn[0]} → ${last(hn)}`)
+  ok('首页：数字从旧值滚到新值', hn[0] === 6 && last(hn) === seen && seen === 3 && mono(hn), `${hn[0]} → ${last(hn)}`)
   await run(() => { H.S.set.daily = 20 })
 
   await replay()
@@ -131,6 +131,9 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
 
   x = await run(async () => { await R.at('hinder', { kind: 'type' }); const i = R.$('.vw-key'); i.focus(); for (const c of 'hin') R.letter(c); i.setSelectionRange(1, 2); H.redraw(); const n = R.$('.vw-key'), sel = [document.activeElement === n, n.selectionStart, n.selectionEnd]; n.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); n.value = 'hinx'; n.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true })); await R.wait(150); H.redraw(); const kept = R.$('.vw-key') === n && n.value === 'hinx' && R.live().length === 0; n.value = 'hind'; n.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); return { sel, kept, v: H.study.q.v, cells: [...document.querySelectorAll('.vw-slots s')].map((s) => s.textContent).join('') } })
   ok('光标和选区在重画后还在', String(x.sel) === 'true,1,2', String(x.sel)); ok('输入法组字时不重画、不放，提交后照常落字', x.kept && x.v === 'hind' && x.cells === 'hind', JSON.stringify(x))
+  // 长词和日语、韩语用真的输入框，动画直接挂在它身上
+  x = await run(async () => { await R.at('resilient', { phase: 'card' }); const g = H.study.g, id = H.core.kid('en', 'internationalization'); g.queue = [g.queue[0], id]; g.tail = true; for (const k of g.queue) g.hits[k] = 2; H.study.advance(); const i = R.$('.vw-inp'), rise = R.live().some((a) => a.effect.target === i), foc = document.activeElement === i; i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); i.value = 'inte'; i.setSelectionRange(1, 3); H.redraw(); await R.wait(300); const kept = R.$('.vw-inp') === i && i.selectionStart === 1 && i.selectionEnd === 3 && i.value === 'inte'; i.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); const n = R.$('.vw-inp'), after = [n !== i, document.activeElement === n, n.value, n.selectionStart, n.selectionEnd, R.live().length]; H.study.submit(); return [rise, foc, kept, ...after, R.live().filter((a) => a.effect.target === R.$('.vw-inp')).map((a) => a.animationName).join('+')] })
+  ok('整条输入框（长词）：进场时组字不断，光标和选区还在，打错晃一次', String(x) === 'true,true,true,true,true,inte,1,3,0,vw-mix+vw-shake', String(x))
   x = await run(async () => { const out = []; for (const [w, kind] of [['hinder', 'type'], ['dwindle', 'audio']]) { await R.at('resilient', { phase: 'card' }); const g = H.study.g, id = H.core.kid('en', w); g.queue = [g.queue[0], id, ...g.queue.slice(1).filter((k) => k !== id)]; if (kind === 'type') { g.tail = true; for (const k of g.queue) g.hits[k] = 2 } else g.hits[id] = 1; H.study.advance(); out.push([H.study.q.kind, H.study.q.phase, R.text().includes(w)].join()); await R.wait(300); H.redraw(); out.push(R.text().includes(w)) } return out })
   ok('答完前页面里没有答案', String(x) === 'type,ask,false,false,audio,ask,false,false', String(x))
 
