@@ -1,6 +1,7 @@
 // 写用户的表、记进度这两条路，对着假宿主走。跑法：node --test test/*.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { gzipSync } from 'node:zlib'
 import { core, makeHost, sleep } from './fake-host.mjs'
 const eq = assert.deepEqual, P = 'Plugins/vocab/日常.db', ST = core.COL.status, DUE = core.COL.due, MISS = core.COL.miss
 const WORDS = [['canal', 'n. 运河'], ['ferry', 'n. 渡船'], ['harbour', 'n. 港口'], ['narrow', 'adj. 狭窄的'], ['drift', 'v. 漂流'], ['anchor', 'n. 锚']]
@@ -150,4 +151,10 @@ test('笔记视图不当词书；断电留下的半行不粘坏后面的', async
 })
 test('两个窗口同时导入同名词书：各建各的，不覆盖', async (t) => {
   const { h, app } = await host(); const b = await h.boot(); done(t)(app, b); const [x, y] = await Promise.all([app, b].map((w, i) => w.createBook({ name: '同名', lang: 'en', words: [{ w: `w${i}`, mean: '意' }] }))); assert.notEqual(x, y); eq([h.db(x).rows.length, h.db(y).rows.length], [1, 1])
+})
+test('带上词典时：只有一列单词的 TXT 补得上音标和释义，补的写进词书；没查到的先空着', async (t) => {
+  const h = makeHost(); h.dict = gzipSync('canal\tkəˈnæl\tn. 运河, 水道；vt. 开凿\t1\nferry\tˈferi\tn. 渡船\t9\nquay\t\tn. 码头\t8').toString('base64'); const a = await h.boot(); done(t)(a)
+  a.impRead(core.parseText('Canal\nferry\nzzzz\n', '词.txt'), '词'); eq([a.I.sum.filled, a.I.sum.noM], [['Canal', 'ferry'], ['zzzz']]); await a.impSave(); const p = 'Plugins/vocab/词.db'
+  eq([cell(h, 'Canal', core.COL.mean, p), cell(h, 'Canal', core.COL.ph, p), cell(h, 'zzzz', core.COL.mean, p)], ['n. 运河, 水道；vt. 开凿', 'kəˈnæl', undefined]); eq([a.counts().new, a.book().words.length], [2, 3])
+  await a.begin('new'); assert.equal(a.study.q.opts.length, 3) // 词书里只有两个能出题的词，第三个选项从词典里借
 })
