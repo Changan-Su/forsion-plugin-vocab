@@ -6,6 +6,7 @@
  *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs pics    配图：首页小卡、三步引导、词卡上的图、换一张、设置、关掉。图库和模型是假的，钥匙串和文件是真的
  *                                                                    VOCAB_PHOTOS=<一个放 .jpg 的文件夹> 时用那里的照片当搜到的图，不给就画色块
  *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs packs   词书包：打包、宿主检查、放进 Plugins/market-xxx/、加进来、背、并新词、从导入页选 zip
+ *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs reload  开着「单词」时在设置里点「重新加载」：切走再回来，主视图和左栏都在；自己收起的左栏不弹出来
  * 截图写进 .raw/。要占 GUI 锁，在 Forsion 仓里用 .claude/skills/forsion-demo/scripts/locked-run.cjs 跑。
  */
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -16,7 +17,7 @@ const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS'
 const until = async (f, ms = 9000) => { const end = Date.now() + ms; for (;;) { try { const v = await f(); if (v) return v } catch { /* 还没好 */ } if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 60)) } }
 const WORDS = { canal: 'n. 运河；水道', harbour: 'n. 港口', ferry: 'n. 渡船', narrow: 'adj. 狭窄的；勉强的', drift: 'v. 漂流', anchor: 'n. 锚', linger: 'v. 逗留；徘徊', quay: 'n. 码头', shallow: 'adj. 浅的', current: 'n. 水流；电流', timber: 'n. 木材', bridge: 'n. 桥' }
 const MORE = process.argv[2] === 'more', OWN = { version: 2, name: '法语生词', columns: [{ id: 'q', name: '词', type: 'text' }, { id: 'a', name: '意思', type: 'text' }, { id: 'n', name: '哪天记的', type: 'text' }], rows: [['le canal', '运河'], ['la rue', '街'], ['le pont', '桥'], ["l'eau", '水']].map((r, i) => ({ id: `r${i}`, cells: { q: r[0], a: r[1], n: '周一' } })) }
-const PACKS = process.argv[2] === 'packs', PICS = process.argv[2] === 'pics' || PACKS, KEY = '12345678-uitestuitestuitest'
+const PACKS = process.argv[2] === 'packs', RELOAD = process.argv[2] === 'reload', PICS = process.argv[2] === 'pics' || PACKS, KEY = '12345678-uitestuitestuitest'
 const photos = PICS && process.env.VOCAB_PHOTOS ? fs.readdirSync(process.env.VOCAB_PHOTOS).filter((f) => /\.jpg$/.test(f)).sort().slice(0, 12).map((f) => fs.readFileSync(path.join(process.env.VOCAB_PHOTOS, f)).toString('base64')) : []
 /** 假图库和假模型，塞在插件外面。window.__pics.real = true 时联网走真的。 */
 const FAKE = `;{ const real = ctx, F = (window.__pics = { calls: [], asks: [], real: false, photos: ${JSON.stringify(photos)} }), enc = new TextEncoder(), pause = (n) => new Promise((r) => setTimeout(r, n))
@@ -64,6 +65,21 @@ async function packs(s, M, act, page, tmp) {
   // 笔记库里有读不出来的词书包
   fs.writeFileSync(path.join(vault, '坏的.vocab.json'), '{"kind"'); fs.writeFileSync(path.join(vault, '新的.vocab.json'), '{"kind":"forsion-vocab-book","v":9}'); check('读不出来的词书包写明原因', await until(async () => { const b = await body(); return /坏的\.vocab\.json · 这不是 Forsion 的词书包/.test(b) && /新的\.vocab\.json · 这个词书包是更新版本/.test(b) }, 12000), (await body()).slice(-160)); await s.sleep(600); await s.ev(() => [...document.querySelectorAll('.vw[data-page] p')].find((p) => p.textContent.startsWith('坏的'))?.scrollIntoView({ block: 'center' })); await s.sleep(200); await s.shot('87-unread'); check('没有页面报错', !s.errors.length, s.errors.slice(0, 2).join(' '))
 }
+async function reload(s, page) {
+  // 左栏那个位置露出来的是什么：nav 我们的左栏、empty 开着但不是它、closed 收起了、nomain 主视图也没了。收起的左栏还留在页面里，不能只数元素
+  const { win } = s, left = () => s.ev(() => { const m = [...document.querySelectorAll('.vw[data-page]')].find((x) => x.getBoundingClientRect().width > 0); if (!m) return 'nomain'; if (m.getBoundingClientRect().left < 160) return 'closed'; return document.elementFromPoint(180, 120)?.closest('.vw:not([data-page])') ? 'nav' : 'empty' }), is = (v) => until(async () => (await left()) === v)
+  const back = async () => { await s.ev(() => window.__ctx.app.openSpace('amadeus')); await until(async () => (await left()) === 'nomain'); await s.sleep(400); await win.locator('button[aria-label="单词"]').first().click(); await until(async () => (await left()) !== 'nomain'); await s.sleep(800) }
+  let n = 0; const press = async () => { // 换上内容不同的 main.js（没变的话主窗口会跳过），再点 设置 → 插件 → 开发工具 → 重新加载
+    fs.appendFileSync(path.join(home, 'plugins/vocab/main.js'), `\n// 第 ${++n} 次更新`); await s.ev(() => { window.__old = window.__ctx; window.__ctx.app.openSettings('amadeus-plugins/pl-forsion') }); let fl, dev
+    if (!(await until(async () => { fl = s.app.windows().filter((w) => w.url().includes('window=floating')).pop(); dev = fl?.locator('[data-plugin-section="installed"] details', { hasText: '开发工具' }); return dev && (await dev.count()) }, 15000))) return false
+    if (!(await dev.evaluate((d) => d.open))) await dev.locator('summary').click(); await dev.getByRole('button', { name: '重新加载', exact: true }).click(); const ok = await until(() => s.ev(() => window.__ctx !== window.__old), 15000); await s.sleep(1500); return ok
+  }
+  await page('home'); check('一开始左栏在', await is('nav'), await left()); check('设置里重新加载，插件换了一份', await press()); console.log(`      还没切走时：${await left()}`); await s.shot('90-reloaded')
+  await back(); check('切走再回来，主视图和左栏都在', await is('nav'), await left()); await s.shot('91-back')
+  await win.keyboard.press('Meta+/'); check('自己收起左栏', await is('closed'), await left()); await s.sleep(400); await back(); check('收起的，切走再回来不弹出来', (await left()) === 'closed', await left())
+  check('收起时也能重新加载', await press()); await back(); check('重新加载后切回来，收起的还是收起', (await left()) === 'closed', await left()); await s.shot('92-collapsed')
+  await win.keyboard.press('Meta+/'); check('自己展开，左栏回来', await is('nav'), await left()); await s.shot('93-expanded'); check('没有页面报错', !s.errors.length, s.errors.slice(0, 2).join(' '))
+}
 async function pics(s, M, act, page, tmp) {
   const { win } = s, dlg = () => win.locator('.vwd').last(), calls = () => s.ev(() => window.__pics.calls), set = () => s.ev(() => window.__ctx.loadData()), index = async () => ((await s.ev(() => window.__ctx.storage.readText('pics.jsonl'))) || '').split('\n').filter(Boolean).map((l) => JSON.parse(l))
   const btn = (n) => win.getByRole('button', { name: n, exact: true }).last(), src = () => s.ev(() => document.querySelector('.vw[data-page] .vw-fig img')?.src || ''), shown = () => s.ev(() => { const i = document.querySelector('.vw[data-page] .vw-fig img'); return !!i && i.complete && i.naturalWidth > 0 })
@@ -103,6 +119,7 @@ async function pics(s, M, act, page, tmp) {
   try {
     check('智库恢复', await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000)); await enter()
     if (PACKS) return await packs(s, M, act, page, tmp)
+    if (RELOAD) return await reload(s, page)
     if (PICS) return await pics(s, M, act, page, tmp)
     check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); if (!MORE) await s.shot('01-empty')
     if (process.argv[2] === 'exam') {

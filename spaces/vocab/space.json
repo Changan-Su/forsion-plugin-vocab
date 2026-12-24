@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "layout": {
     "main": [{ "type": "plugin:vocab:main", "pinned": true, "mainPage": true }],
-    "left": [{ "type": "plugin:vocab:nav" }],
+    "left": [{ "type": "plugin:vocab:nav", "pinned": true }],
     "right": []
   },
   "requires": { "views": ["plugin:vocab:main", "plugin:vocab:nav"] }
