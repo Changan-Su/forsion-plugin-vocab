@@ -1455,7 +1455,8 @@ function mountMain(el, view) {
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
   const mid = (o) => { main.innerHTML = '<div class="vw-mid2"><div></div></div>'; empty = ctx.ui.mountEmptyState(main.firstChild.firstChild, o) }
   function draw() {
-    if (composing) { late = true; return }
+    // 正在用输入法组字，或正在词表里改释义：等这一下结束再画，不然没提交的字会丢
+    if (composing || (S.page === 'words' && S.phase === 'ready' && editing())) { late = true; return }
     if (S.phase === 'ready' && S.set.left && !study.g) queueMicrotask(leftBack)
     ctl.forEach((c) => c.dispose()); ctl = []; empty?.dispose(); empty = null
     if (S.page === 'learn' && !study.q) S.page = 'home'
@@ -1490,12 +1491,18 @@ function mountMain(el, view) {
     }
   }
   // 词表：固定行高，只画看得见的
-  const RH = 46
+  const RH = 46; let drawn = [0, 0]
+  const editing = () => { const a = document.activeElement; return !!a?.dataset?.mean && main.contains(a) }
   const rowsOf = () => { const b = book(W.path), q = W.q.trim().toLowerCase(); return b ? b.words.filter((x) => (W.f === 'all' || core.statusOf(S.cards.get(x.id)) === W.f) && (!q || disp(x).toLowerCase().includes(q) || x.ph.includes(q) || x.m.some((k) => k.m.toLowerCase().includes(q)))) : [] }
   function drawList() {
     const list = main.querySelector('[data-list]'); if (!list) return
-    const inner = list.firstElementChild, editing = inner.contains(document.activeElement) && document.activeElement.matches('input'), from = Math.max(0, Math.floor(list.scrollTop / RH) - 8), to = Math.min(W.rows.length, from + Math.ceil(list.clientHeight / RH) + 16)
-    if (editing) return // 正在改释义，先不换行
+    const inner = list.firstElementChild, from = Math.max(0, Math.floor(list.scrollTop / RH) - 8), to = Math.min(W.rows.length, from + Math.ceil(list.clientHeight / RH) + 16)
+    if (editing()) { // 正在改释义，先不换行；滚到没画的地方就当改完了
+      const a = Math.floor(list.scrollTop / RH), b = Math.min(W.rows.length, a + Math.ceil(list.clientHeight / RH))
+      if (a >= drawn[0] && b <= drawn[1]) return
+      return document.activeElement.blur()
+    }
+    drawn = [from, to]
     inner.style.height = `${Math.max(1, W.rows.length) * RH}px`
     inner.innerHTML = W.rows.length ? W.rows.slice(from, to).map((x, i) => { const c = S.cards.get(x.id), st = core.statusOf(c); return `<div class="vw-wr" style="top:${(from + i) * RH}px" data-id="${esc(x.id)}"><b lang="${x.lang}">${esc(disp(x))}${x.ph ? `<small>${esc(x.ph)}</small>` : ''}</b><input data-mean="${esc(x.id)}" value="${esc(x.raw)}" placeholder="${esc(x.m.length ? x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；') : t('noMean'))}" aria-label="${t('r_mean')}" ${book(W.path).map.mean ? '' : 'readonly'}><span>${t(`s_${st}`)}</span><span>${st === 'learning' || st === 'known' ? c.due : ''}</span><button class="vw-btn sq" data-wm="${esc(x.id)}" aria-label="${t('more')}">${ic('more')}</button></div>` }).join('') : `<div class="vw-empty" style="height:160px">${t('noHit')}</div>`
     icons(inner)
@@ -1540,7 +1547,7 @@ function mountMain(el, view) {
   box.addEventListener('compositionstart', () => { composing = true })
   box.addEventListener('compositionend', (e) => { composing = false; onIn(e.target); if (late) { late = false; draw() } })
   box.addEventListener('submit', async (e) => { e.preventDefault(); const b = book(W.path); if (b && (await addWord(b, W.aw, W.am))) { W.aw = ''; W.am = ''; draw(); main.querySelector('[data-k="aw"]')?.focus() } })
-  box.addEventListener('focusout', (e) => { const id = e.target.dataset?.mean; if (!id) return; const b = book(W.path), x = b?.byId.get(id); if (x) setMean(b, x, core.clean(e.target.value)); setTimeout(drawList, 0) })
+  box.addEventListener('focusout', (e) => { const id = e.target.dataset?.mean; if (!id) return; const b = book(W.path), x = b?.byId.get(id); if (x) setMean(b, x, core.clean(e.target.value)); setTimeout(() => { if (late) { late = false; draw() } else drawList() }, 0) })
   box.addEventListener('scroll', (e) => { if (e.target.matches?.('[data-list]')) requestAnimationFrame(drawList) }, true)
   file.addEventListener('change', () => { if (file.files[0]) void impFile(file.files[0]) })
   for (const k of ['dragover', 'dragleave', 'drop']) box.addEventListener(k, (e) => { const z = e.target.closest?.('.vw-drop'); if (!z || !e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); z.toggleAttribute('data-over', k === 'dragover'); if (k === 'drop' && e.dataTransfer.files[0]) void impFile(e.dataTransfer.files[0]) })
