@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false }
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false, left: false }
 
 // 一个窗口一份状态，几个视图共用
 const S = {

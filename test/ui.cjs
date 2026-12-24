@@ -78,7 +78,7 @@ const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = 
     await act('home').click(); await page('home'); await s.sleep(500); check('学完左栏回来', Math.abs((await wide()) - w0) < 4, String(await wide())); await s.shot('13-home-after')
 
     // 重启
-    await win.reload({ waitUntil: 'domcontentloaded' }); await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000); await enter(); await page('home'); await s.sleep(400)
+    await act('learn').click(); await page('learn'); await s.sleep(400); await win.reload({ waitUntil: 'domcontentloaded' }); await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000); await enter(); await page('home'); check('学到一半重启，左栏也还原', await until(async () => Math.abs((await wide()) - w0) < 4), String(await wide())); await s.sleep(300)
     const t = (await M.innerText()).replace(/\s+/g, ' '); check('重启后进度还在', /新学 ?河边的词 ?2/.test(t), t.slice(0, 120))
 
     // 用户在表里改状态

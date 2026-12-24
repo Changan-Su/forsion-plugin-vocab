@@ -611,7 +611,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false }
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false, left: false }
 
 // 一个窗口一份状态，几个视图共用
 const S = {
@@ -1204,11 +1204,12 @@ function phon(x) {
 }
 const canSay = () => { const x = study.word(); return !!x && env.voice(x.lang) }
 
-// ── 两侧的开合。开始学习时左栏收起、资料关掉，学完还原 ──
+// ── 两侧的开合。开始学习时左栏收起、资料关掉，学完还原。收起过这件事记在设置里，学到一半关掉窗口，下次打开也会还原 ──
 const desktop = () => !!ctx.viewLocations?.includes('bottom')
-let leftBack = false, info = null, mainView = null
-function onStudyStart() { closeInfo(); if (desktop() && S.nav) { leftBack = true; ctx.closeView?.('nav', { collapse: true }) } }
-function onStudyEnd() { closeInfo(); if (leftBack) { leftBack = false; ctx.openView('nav', { location: 'left' }) } }
+let info = null, mainView = null
+function onStudyStart() { closeInfo(); if (desktop() && S.nav) { void saveSet({ left: true }); ctx.closeView?.('nav', { collapse: true }) } }
+function onStudyEnd() { closeInfo(); leftBack() }
+function leftBack() { if (S.set.left && !study.g) { void saveSet({ left: false }); ctx.openView('nav', { location: 'left' }) } }
 const closeInfo = () => { info?.close(); info = null }
 function toggleInfo() {
   if (info?.isOpen) return closeInfo()
@@ -1391,8 +1392,9 @@ function bookMenu(anchor, path) {
 }
 
 // ── 设置 ──
+let setRead = false
 async function loadSet() {
-  try { const d = await ctx.loadData?.(); if (d && typeof d === 'object') S.set = { ...DEFAULTS, ...d, on: { ...DEFAULTS.on, ...d.on } }; S.setOk = true } catch (e) { S.setOk = false; console.error('[vocab] 设置读不出来', e) }
+  try { const d = await ctx.loadData?.(), left = S.set.left; if (d && typeof d === 'object') S.set = { ...DEFAULTS, ...d, on: { ...DEFAULTS.on, ...d.on }, ...(setRead ? { left } : {}) }; setRead = S.setOk = true } catch (e) { S.setOk = false; console.error('[vocab] 设置读不出来', e) }
   redraw()
 }
 async function saveSet(patch) {
@@ -1427,6 +1429,7 @@ function mountMain(el, view) {
   const mid = (o) => { main.innerHTML = '<div class="vw-mid2"><div></div></div>'; empty = ctx.ui.mountEmptyState(main.firstChild.firstChild, o) }
   function draw() {
     if (composing) { late = true; return }
+    if (S.phase === 'ready' && S.set.left && !study.g) queueMicrotask(leftBack)
     ctl.forEach((c) => c.dispose()); ctl = []; empty?.dispose(); empty = null
     if (S.page === 'learn' && !study.q) S.page = 'home'
     const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary'].includes(pg) ? DATA.bg[S.set.bg] : ''
