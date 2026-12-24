@@ -38,7 +38,7 @@ const core = (() => {
   // ── 读文件 ──────────────────────────────────────────────────────────────
   const u16 = (b, i) => b[i] | (b[i + 1] << 8)
   const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0
-  async function inflate(data, how = 'deflate-raw') {
+  async function inflate(data, how = 'deflate-raw', max = MAX) {
     const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream(how)).getReader()
     const list = []
     let n = 0
@@ -46,7 +46,7 @@ const core = (() => {
       const { done, value } = await reader.read()
       if (done) break
       n += value.byteLength
-      if (n > MAX) { reader.cancel().catch(() => {}); throw fail('too_big') }
+      if (n > max) { reader.cancel().catch(() => {}); throw fail('too_big') }
       list.push(value)
     }
     const out = new Uint8Array(n)
@@ -67,17 +67,17 @@ const core = (() => {
     let p = u32(b, end + 16)
     for (let k = 0; k < u16(b, end + 10) && u32(b, p) === 0x02014b50; k++) {
       const len = u16(b, p + 28)
-      out.push({ name: decode(b.subarray(p + 46, p + 46 + len)), locked: !!(u16(b, p + 8) & 1), method: u16(b, p + 10), size: u32(b, p + 20), local: u32(b, p + 42) })
+      out.push({ name: decode(b.subarray(p + 46, p + 46 + len)), locked: !!(u16(b, p + 8) & 1), method: u16(b, p + 10), crc: u32(b, p + 16), size: u32(b, p + 20), local: u32(b, p + 42) })
       p += 46 + len + u16(b, p + 30) + u16(b, p + 32)
     }
     return out
   }
-  async function unzip(b, e) {
+  async function unzip(b, e, max = MAX) {
     if (e.locked || e.method === 99) throw fail('locked')
     const from = e.local + 30 + u16(b, e.local + 26) + u16(b, e.local + 28), data = b.subarray(from, from + e.size)
-    if (e.method === 0) return data
+    if (e.method === 0) { if (data.length > max) throw fail('too_big'); return data }
     if (e.method !== 8) throw fail('broken')
-    try { return await inflate(data) } catch (x) { throw x.code ? x : fail('broken') }
+    try { return await inflate(data, 'deflate-raw', max) } catch (x) { throw x.code ? x : fail('broken') }
   }
   const unxml = (s) => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (_, e) => {
     if (e[0] === '#') { const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '' }
@@ -546,37 +546,50 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   // ── 词书包 ──────────────────────────────────────────────────────────────
   // 别人能直接用的一份词书：一个 zip，content/ 里是「编号.vocab.json」和 img/ 里的图。照 Forsion 的「内容拓展」来：没有代码，名字只用英文字母和数字。
   // uid 跟着这本书不变，rev 每打一次包就变大：收到的人靠它俩认出「同一本的新版」。
-  const PACK_KIND = 'forsion-vocab-book', PACK_FILE = /\.vocab\.json$/i, PACK_IMG = /^img\/[\w-]{1,60}\.(png|jpe?g|gif|webp)$/i, PACK_MAX = { words: 50000, cols: 20, files: 480, bytes: 45 * 1024 * 1024 }
+  const PACK_KIND = 'forsion-vocab-book', PACK_FILE = /\.vocab\.json$/i, PACK_IMG = /^img\/[\w-]{1,60}\.(png|jpe?g|gif|webp)$/i
+  // files / file / total 照宿主对内容拓展的上限（500 个文件、单个 10 MB、合计 50 MB）；其余是一格最多几个字
+  const PACK_MAX = { words: 50000, cols: 20, files: 480, file: 10 * 1024 * 1024, total: 50 * 1024 * 1024, w: 200, ph: 2000, text: 20000 }
   const mineCols = new Set(Object.values(NAMES).flatMap((n) => [n.status, n.due, n.miss]))
-  /** 只写词书本身的内容。状态、下次复习、记错不写；自建的列只写点名的；pics：词 id → 包里的图。 */
+  /** 只写词书本身的内容。状态、下次复习、记错不写；自建的列只写点名的；pics：词 id → 包里的图。返回 { text, cut }，cut = 有几格太长、只写了前面一段。 */
   function toPack(b, { uid, rev, name, cols = [], pics = new Map() }) {
-    const keep = cols.filter((c) => !mineCols.has(c))
-    return JSON.stringify({
-      kind: PACK_KIND, v: 1, uid, rev, name, lang: b.lang, ...(keep.length ? { cols: keep } : {}),
-      words: b.words.map((x) => {
-        const own = Object.fromEntries(x.extra.filter((e) => keep.includes(e[0]))), mean = x.raw || x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；')
-        return { w: x.art + x.w, ...(mean ? { mean } : {}), ...(x.ph ? { ph: x.ph } : {}), ...(x.ex ? { ex: x.ex } : {}), ...(pics.has(x.id) ? { pic: pics.get(x.id) } : {}), ...(Object.keys(own).length ? { own } : {}) }
-      }),
-    }, null, 1)
+    let cut = 0; const lim = (v, n) => (v.length > n ? (cut++, v.slice(0, n)) : v), keep = cols.filter((c) => b.words.some((x) => x.extra.some((e) => e[0] === c)))
+    const words = b.words.map((x) => {
+      const own = Object.fromEntries(x.extra.filter((e) => keep.includes(e[0])).map(([k, v]) => [k, lim(v, PACK_MAX.text)])), mean = x.raw || x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；')
+      return { w: lim(x.art + x.w, PACK_MAX.w), ...(mean ? { mean: lim(mean, PACK_MAX.text) } : {}), ...(x.ph ? { ph: lim(x.ph, PACK_MAX.ph) } : {}), ...(x.ex ? { ex: lim(x.ex, PACK_MAX.text) } : {}), ...(pics.has(x.id) ? { pic: pics.get(x.id) } : {}), ...(Object.keys(own).length ? { own } : {}) }
+    })
+    return { text: JSON.stringify({ kind: PACK_KIND, v: 1, uid, rev, name, lang: b.lang, ...(keep.length ? { cols: keep } : {}), words }, null, 1), cut }
   }
-  /** 读别人给的词书包。里面写什么都不当真：只取认得的几项，限长，去重；own 换成按列的序号存，和导入的词一个样。 */
+  /** 读别人给的词书包。里面写什么都不当真：只取认得的几项，限长，去重；own 换成按列的序号存，和导入的词一个样。列名和「状态」这几列撞了就加个 2，只当普通文字。 */
   function readPack(raw) {
+    if (raw.length > PACK_MAX.file) throw fail('pack_big')
     let d; try { d = JSON.parse(raw) } catch { throw fail('pack') }
     if (d?.kind !== PACK_KIND) throw fail('pack')
     if (d.v !== 1) throw fail('pack_newer')
-    if (!LANGS[d.lang] || !Array.isArray(d.words) || d.words.length > PACK_MAX.words || !/^[a-z0-9]{6,32}$/.test(d.uid || '')) throw fail('pack')
-    const s = (v, n) => (typeof v === 'string' ? clean(v.slice(0, n)) : ''), cols = [...new Set((Array.isArray(d.cols) ? d.cols : []).map((c) => s(c, 60)).filter((c) => c && !mineCols.has(c)))].slice(0, PACK_MAX.cols), seen = new Set(), words = []
+    if (typeof d.lang !== 'string' || !Object.hasOwn(LANGS, d.lang) || !Array.isArray(d.words) || !/^[a-z0-9]{6,32}$/.test(d.uid || '')) throw fail('pack')
+    if (d.words.length > PACK_MAX.words) throw fail('pack_big')
+    const s = (v, n) => (typeof v === 'string' ? clean(v.slice(0, n)) : ''), keys = [...new Set((Array.isArray(d.cols) ? d.cols.slice(0, PACK_MAX.cols) : []).filter((c) => s(c, 60)))], seen = new Set(), words = []
     for (const x of d.words) {
-      const w = s(x?.w, 200), id = kid(d.lang, w); if (!id || seen.has(id)) continue
-      seen.add(id); const own = {}; cols.forEach((c, i) => { const v = x.own && Object.hasOwn(x.own, c) ? s(x.own[c], 2000) : ''; if (v) own[i] = v })
-      words.push({ id, w, mean: s(x.mean, 2000), ph: s(x.ph, 200), ex: s(x.ex, 2000), pic: PACK_IMG.test(x.pic || '') ? x.pic : '', own })
+      const w = s(x?.w, PACK_MAX.w), id = kid(d.lang, w); if (!id || seen.has(id)) continue
+      seen.add(id); const own = {}; keys.forEach((c, i) => { const v = x.own && Object.hasOwn(x.own, c) ? s(x.own[c], PACK_MAX.text) : ''; if (v) own[i] = v })
+      words.push({ id, w, mean: s(x.mean, PACK_MAX.text), ph: s(x.ph, PACK_MAX.ph), ex: s(x.ex, PACK_MAX.text), pic: PACK_IMG.test(x.pic || '') ? x.pic : '', own })
     }
-    return { uid: d.uid, rev: Number.isFinite(d.rev) ? d.rev : 0, name: fileName(s(d.name, 200)), lang: d.lang, cols, words }
+    return { uid: d.uid, rev: Number.isFinite(d.rev) ? d.rev : 0, name: fileName(s(d.name, 200)), lang: d.lang, cols: keys.map((c) => s(c, 60)).map((c) => (mineCols.has(c) ? `${c} 2` : c)), words }
+  }
+  /** 词书包的记录：把这次改的几项并进原来的。见过的词取并集，版本和版次取大的，别的窗口刚记下的不丢。 */
+  function joinPacks(was, patch) {
+    const out = { ...was }
+    for (const [uid, e] of Object.entries(patch)) {
+      const o = was?.[uid] || {}, ver = [o.ver, e.ver].filter(Boolean).sort((a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] }).at(-1)
+      out[uid] = { ...o, ...e, ...(ver ? { ver } : {}), ...(o.rev || e.rev ? { rev: Math.max(o.rev || 0, e.rev || 0) } : {}), ...(o.seen || e.seen ? { seen: [...new Set([...(o.seen || []), ...(e.seen || [])])] } : {}) }
+    }
+    return out
   }
   const packManifest = ({ uid, name, version, n }) => JSON.stringify({ id: `vocab-${uid}`, name, version, apiVersion: 2, description: `${name}（${n} 个词）`, extends: { id: 'vocab' }, content: { root: 'content' } }, null, 2)
   const nextVer = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || ''); return m ? `${m[1]}.${m[2]}.${+m[3] + 1}` : '1.0.0' }
   /** 作者后来加的词：加进来时没见过、书里现在也没有的。用户自己删掉的词不会又冒出来。 */
   const packNews = (pack, seen, have) => { const s = new Set(seen); return pack.words.filter((x) => !s.has(x.id) && !have.has(x.id)) }
+  /** 这几个词是不是都在表里了。 */
+  const hasWords = (db, map, ids) => { const have = new Set(db.rows.map((r) => kid(map.lang, rowWord(db, map, r)))); return ids.every((id) => have.has(id)) }
   /** 往已有的词书后面加几行。纯函数：行号和列号都由调用方先定好。已经在书里的词跳过；没有要加的返回 null。 */
   function addRows(db, map, list, cols, ui) {
     const have = new Set(db.rows.map((r) => kid(map.lang, rowWord(db, map, r)))), add = list.filter((x) => !have.has(kid(map.lang, x.w))); if (!add.length) return null
@@ -587,6 +600,8 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
   const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
   const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+  /** 图片按内容起名：内容不同，名字就不同。 */
+  const picName = (b) => `${hash(Array.from(b.subarray(0, 4096)).join())}${crc32(b).toString(36)}-${b.length.toString(36)}`
   async function deflate(b) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) }
   /** [{ name, data }] → zip。文字压一压，图片原样放。 */
   async function makeZip(files) {
@@ -601,17 +616,25 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     }
     return new Uint8Array(await new Blob([...parts, ...dir, le([0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [at, 4], [0, 2])]).arrayBuffer())
   }
-  /** 选进来的文件是不是词书包：单独的 JSON，或者整个 zip。不是返回 null。img：包里的图 → 字节。 */
+  /** 选进来的文件是不是词书包：单独的 JSON，或者整个 zip。不是返回 null。img：包里的图 → 字节，坏的、太大的、不是图片的不在里面。 */
   async function openPack(bytes, name) {
     if (bytes.length > MAX) throw fail('too_big')
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       if (!/\.zip$/i.test(name)) return null
-      const list = zipEntries(bytes), one = list.filter((e) => PACK_FILE.test(e.name)); if (!one.length) throw fail('pack')
-      const pack = readPack(decode(await unzip(bytes, one[0]))), dir = one[0].name.replace(/[^/]*$/, ''), want = new Set(pack.words.map((x) => x.pic).filter(Boolean)), img = new Map()
-      for (const e of list) { const k = e.name.startsWith(dir) ? e.name.slice(dir.length) : ''; if (want.has(k) && e.size <= 1e7) img.set(k, await unzip(bytes, e)) }
+      const list = zipEntries(bytes), one = list.find((e) => PACK_FILE.test(e.name) && !/(^|\/)(__MACOSX\/|\._)/.test(e.name)); if (!one) throw fail('pack')
+      const big = (e) => { throw e.code === 'too_big' ? fail('pack_big') : e }, raw = await unzip(bytes, one, PACK_MAX.file).catch(big); if (crc32(raw) !== one.crc) throw fail('broken')
+      const pack = readPack(decode(raw)), dir = one.name.replace(/[^/]*$/, ''), want = new Set(pack.words.map((x) => x.pic).filter(Boolean)), img = new Map(); let all = raw.length, left = PACK_MAX.files
+      for (const e of list) {
+        const k = e.name.startsWith(dir) ? e.name.slice(dir.length) : ''; if (!want.delete(k)) continue
+        if (--left < 0) break
+        const b = await unzip(bytes, e, PACK_MAX.file).catch(() => null); if (!b) continue
+        if ((all += b.length) > PACK_MAX.total) throw fail('pack_big')
+        if (crc32(b) === e.crc && picKind(b)) img.set(k, b)
+      }
       return { pack, img }
     }
     if (!/\.json$/i.test(name)) return null
+    if (bytes.length > PACK_MAX.file) throw fail('pack_big')
     return { pack: readPack(decode(bytes)), img: new Map() }
   }
 
@@ -740,7 +763,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
     grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
-    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
+    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()
 
@@ -767,9 +790,9 @@ const TEXT = {
     search: '搜词或释义', f_all: '全部', s_new: '未学', s_learning: '在学', s_known: '已掌握', s_easy: '太简单', addW: '加一个词', wW: '单词', wM: '释义，英语可以不填', add: '加上', noMean: '缺释义', noHit: '没有符合的词', setNew: '从头再学', hasWord: '{w} 已经在这本里了', cellChanged: '这一格刚被改过，没有覆盖',
     emptyT: '还没有词书', emptyD: '导入一份词表，或者从考试词表里挑一本。', emptyD0: '导入一份 TXT、CSV、Excel 或 Anki 文本。', noVaultT: '先打开一个笔记库', noVaultD: '词书存在笔记库里。', oldT: '这个版本用不了', oldD: '需要新一些的 Forsion。', loading: '正在读词书…', retry: '再试一次', errT: '先停在这里',
     bg: '底图', bg_paper: '宣纸浮光', bg_ink: '水墨流韵', bg_none: '纯色', set: '每天的量', daily: '每天新学', group: '一组几个词', cap: '一天最多复习', dailyD: '所有词书合在一起算', capD: '多出来的顺延到第二天', kinds: '题型', look: '外观',
-    packMenu: '打成词书包', packT: '打成词书包', packD: '打出来的是一个 zip。对方在「加词书 → 导入」里选它，就能得到自己的一本。', packCols: '你自己加的列，要带上哪些', packHas: '{n} 个词，{p} 张图。', packWeb: '另有 {n} 张图写的是网址，带不进去。', packNot: '学习状态、下次复习、记错和你写的笔记都不带。联网搜来的图也不带，它们各有各的许可。', packGo: '打包', packing: '正在打包…', packLeft: '有 {n} 张图没有带上。', packNone: '这本词书还是空的',
+    packMenu: '打成词书包', packT: '打成词书包', packD: '打出来的是一个 zip。对方在「加词书 → 导入」里选它，就能得到自己的一本。', packCols: '你自己加的列，要带上哪些', packHas: '{n} 个词，{p} 张图。', packWeb: '另有 {n} 张图写的是网址，带不进去。', packNot: '学习状态、下次复习、记错和你写的笔记都不带。联网搜来的图也不带，它们各有各的许可。', packGo: '打包', packing: '正在打包…', packLeft: '有 {n} 张图没有带上。', packCut: '有 {n} 格太长，只带了前面一段。', packCols20: '最多带 {n} 列。', packNone: '这本词书还是空的',
     fromMarket: '创意工坊来的词书', fromVault: '笔记库里的词书包', packAdd: '加进来', packHad: '已经加过了', packLost: '加过，那本已经不在了', packNew: '有 {n} 个新词', packSee: '看新词', packDone: '《{b}》加进来了', newsT: '《{b}》有 {n} 个新词', newsD: '作者出了新版。并进来的词排在最后，已有的词和你改过的内容都不动。', newsYes: '并进来', newsNo: '不用了', newsDone: '{n} 个新词并进了《{b}》',
-    f_pack: 'Forsion 词书包', f_packD: '别人打包给你的 zip，或者里面的 .vocab.json', packGot: '词书包 · {l} · {n} 个词', packIn: '这本已经加过，现在是《{b}》。再存一次会另外建一本。', packNoImg: '里面的 {n} 张图不在这个文件里。要连图一起，请选整个 zip。', 'e.pack': '这不是 Forsion 的词书包，或者内容不完整', 'e.pack_newer': '这个词书包是更新版本的插件打的，先把插件更新到最新', 'e.packs': '词书包的记录读不出来或写不进去，这一步没有完成。原文件没有动。',
+    f_pack: 'Forsion 词书包', f_packD: '别人打包给你的 zip，或者里面的 .vocab.json', packGot: '词书包 · {l} · {n} 个词', packIn: '这本已经加过，现在是《{b}》。再存一次会另外建一本。', packNoImg: '里面的 {n} 张图不在这个文件里。要连图一起，请选整个 zip。', 'e.pack': '这不是 Forsion 的词书包，或者内容不完整', 'e.pack_newer': '这个词书包是更新版本的插件打的，先把插件更新到最新', 'e.packs': '词书包的记录（packs.json）读不出来或写不进去，这一步没有完成。原文件没有动。', 'e.pack_big': '内容超过词书包的上限：5 万个词、文字 10 MB、合计 50 MB',
     pics: '配图', swap: '换一张', addPic: '加一张图', swapT: '给 {w} 换一张图', addT: '给 {w} 加一张图', picMine: '你自己的图', picBook: '词书里的图', own: '用我的图', noPic: '不要图', useBook: '用词书里的图', useAuto: '不指定，自动选', r_pic: '图片',
     find: '搜', findP: '用英文描述一个看得见的画面', finding: '正在找…', taking: '正在存…', candNote: '点一张就换上。', noCand: '没有搜到，换个说法试试。', noScene: '这个意思不好拍成照片。可以自己写一句画面，再点「搜」。', picOff: '联网搜图没有开，不会去搜。可以用自己的图。', toSet: '去设置',
     askPics: '没有图的词，可以联网搜一张配上。', askYes: '开启', askNo: '不用了',
@@ -805,9 +828,9 @@ const TEXT = {
     search: 'Search words or meanings', f_all: 'All', s_new: 'New', s_learning: 'Learning', s_known: 'Known', s_easy: 'Too easy', addW: 'Add a word', wW: 'Word', wM: 'Meaning, optional for English', add: 'Add', noMean: 'No meaning', noHit: 'No matching words', setNew: 'Learn again from the start', hasWord: '{w} is already in this book', cellChanged: 'This cell was just changed elsewhere, so it was left alone',
     emptyT: 'No word books yet', emptyD: 'Import a word list, or pick an exam list.', emptyD0: 'Import a TXT, CSV, Excel or Anki text file.', noVaultT: 'Open a vault first', noVaultD: 'Word books are stored in your vault.', oldT: 'Not available in this version', oldD: 'This needs a newer Forsion.', loading: 'Reading word books…', retry: 'Try again', errT: 'Stopped here',
     bg: 'Background', bg_paper: 'Paper light', bg_ink: 'Ink tide', bg_none: 'Plain', set: 'Daily amount', daily: 'New words a day', group: 'Words in a group', cap: 'Reviews a day, at most', dailyD: 'Counted across all word books', capD: 'The rest move to the next day', kinds: 'Question types', look: 'Appearance',
-    packMenu: 'Make a word pack', packT: 'Make a word pack', packD: 'You get a zip. Someone else can choose it under Add word book → Import to get their own copy.', packCols: 'Your own columns to include', packHas: '{n} words, {p} pictures.', packWeb: '{n} more pictures are web addresses and can’t be included.', packNot: 'Status, next review, missed counts and your notes are left out. So are pictures found online, because each has its own license.', packGo: 'Make pack', packing: 'Making the pack…', packLeft: '{n} pictures were not included.', packNone: 'This word book is still empty',
+    packMenu: 'Make a word pack', packT: 'Make a word pack', packD: 'You get a zip. Someone else can choose it under Add word book → Import to get their own copy.', packCols: 'Your own columns to include', packHas: '{n} words, {p} pictures.', packWeb: '{n} more pictures are web addresses and can’t be included.', packNot: 'Status, next review, missed counts and your notes are left out. So are pictures found online, because each has its own license.', packGo: 'Make pack', packing: 'Making the pack…', packLeft: '{n} pictures were not included.', packCut: '{n} cells were too long and were cut short.', packCols20: 'You can include up to {n} columns.', packNone: 'This word book is still empty',
     fromMarket: 'Word books from the Workshop', fromVault: 'Word packs in this vault', packAdd: 'Add', packHad: 'Already added', packLost: 'Added before, but that book is gone', packNew: '{n} new words', packSee: 'See new words', packDone: '{b} was added', newsT: '{n} new words for {b}', newsD: 'The author published a new version. New words go to the end. Existing words and your changes stay as they are.', newsYes: 'Add them', newsNo: 'No thanks', newsDone: '{n} new words added to {b}',
-    f_pack: 'Forsion word pack', f_packD: 'A zip someone made for you, or the .vocab.json inside it', packGot: 'Word pack · {l} · {n} words', packIn: 'You already added this one as {b}. Saving again makes another book.', packNoImg: 'Its {n} pictures are not in this file. Choose the whole zip to include them.', 'e.pack': 'This isn’t a Forsion word pack, or it is incomplete', 'e.pack_newer': 'This pack was made by a newer version of the plugin. Update the plugin first', 'e.packs': 'The word pack records can’t be read or written, so this step was not finished. The file was left as it is.',
+    f_pack: 'Forsion word pack', f_packD: 'A zip someone made for you, or the .vocab.json inside it', packGot: 'Word pack · {l} · {n} words', packIn: 'You already added this one as {b}. Saving again makes another book.', packNoImg: 'Its {n} pictures are not in this file. Choose the whole zip to include them.', 'e.pack': 'This isn’t a Forsion word pack, or it is incomplete', 'e.pack_newer': 'This pack was made by a newer version of the plugin. Update the plugin first', 'e.packs': 'The word pack records (packs.json) can’t be read or written, so this step was not finished. The file was left as it is.', 'e.pack_big': 'This is over the limit for a word pack: 50,000 words, 10 MB of text, 50 MB in total',
     pics: 'Pictures', swap: 'Change', addPic: 'Add a picture', swapT: 'Change the picture for {w}', addT: 'Add a picture for {w}', picMine: 'Your picture', picBook: 'From the word book', own: 'Use my own', noPic: 'No picture', useBook: 'Use the book’s picture', useAuto: 'Choose automatically', r_pic: 'Picture',
     find: 'Search', findP: 'Describe a scene you could photograph', finding: 'Looking…', taking: 'Saving…', candNote: 'Click a picture to use it.', noCand: 'Nothing found. Try other words.', noScene: 'This meaning is hard to photograph. Describe a scene yourself, then click Search.', picOff: 'Online picture search is off, so nothing is searched. You can use your own picture.', toSet: 'Settings',
     askPics: 'Words without a picture can get one from the web.', askYes: 'Turn on', askNo: 'No thanks',
@@ -842,7 +865,7 @@ const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true
 
 // 一个窗口一份状态，几个视图共用
 const S = {
-  gone: false, home: undefined, phase: 'loading', error: null, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, readable: { books: true, sync: true, packs: true },
+  gone: false, home: undefined, phase: 'loading', error: null, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], readable: { books: true, sync: true, packs: true },
   cards: new Map(), days: new Map(), bad: 0, last: 0, fresh: true, unsaved: [], saveFail: false, late: false, note: '', page: 'home', set: structuredClone(DEFAULTS), setOk: true,
 }
 const listeners = new Set()
@@ -910,27 +933,28 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
-// ── 智库里的两份小文件 ────────────────────────────────────────────────────
-/** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的。 */
-async function readSmall(name) {
+// ── 智库里的几份小文件 ────────────────────────────────────────────────────
+/** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的；keep 的那份不动它，也不写新的。 */
+async function readSmall(name, keep) {
   let raw
   try { raw = await ctx.storage.vault().readText(name) } catch { return { data: null, ok: false } }
   if (raw === null) return { data: null, ok: true }
   try { const d = JSON.parse(raw); if (d?.v === 1) return { data: d, ok: true } } catch { /* 往下走 */ }
+  if (keep) return { data: null, ok: false }
   try { await ctx.storage.vault().move(name, `${name}.broken-${Date.now()}`); return { data: null, ok: true } } catch { return { data: null, ok: false } }
 }
 let writing = Promise.resolve() // 一份一份写；重读之前也等它写完，免得读回上一版
-/** key 那一层按词书的路径合并：别的窗口记下、这个窗口还不知道的词书留着。读不出来就不写。 */
-function writeSmall(name, key, data, home) {
+/** key 那一层按词书的路径合并（join 可以换一种合法）：别的窗口记下、这个窗口还不知道的词书留着。读不出来就不写。写成了返回合好的那一层。 */
+function writeSmall(name, key, data, home, join = (was, now) => ({ ...was, ...now })) {
   const mine = structuredClone(data), ok = () => S.readable[{ [BOOKS]: 'books', [SYNC]: 'sync', [PACKS]: 'packs' }[name]] && root() === home
   return (writing = writing.then(() => navigator.locks.request(`${LOCK}-${name}`, async () => {
     if (!ok()) return false
     try {
-      const raw = await ctx.storage.vault().readText(name), was = raw === null ? {} : JSON.parse(raw)
-      if (!ok()) return false
-      await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...mine, [key]: { ...was[key], ...mine[key] } })); return true
+      const raw = await ctx.storage.vault().readText(name), was = raw === null ? { v: 1 } : JSON.parse(raw)
+      if (!ok() || was?.v !== 1) return false
+      const all = join(was[key], mine[key]); await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...mine, [key]: all })); return all
     } catch (e) { console.error('[vocab] 没存上', name, e); return false }
   })))
 }
@@ -954,14 +978,14 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
   try {
     for (let i = 0; !ctx.storage.vault(); i++) { if (i > 40) throw core.fail('tables'); await wait(250); if (stale()) return }
     await writing
-    const [cards, books, sync, packs] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC), readSmall(PACKS)])
+    const [cards, books, sync, packs] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC), readSmall(PACKS, true)])
     if (stale()) return
     if (!study.busy()) { takeCards(cards); for (const l of S.unsaved) remember(l); unstash() }
     S.readable = { books: books.ok, sync: sync.ok, packs: packs.ok }; S.packs = packs.data?.packs || {}
@@ -969,20 +993,22 @@ async function load() {
     S.links = books.data?.links || {}; S.sync = sync.data?.books || {}; S.cur = books.data?.cur || S.cur
     await Promise.all([loadDict(), P.ok === true ? null : loadPics()])
     const tables = await allTables(home); if (stale()) return
+    for (const m of moves.splice(0)) void applyMove(...m)
     relink(tables)
     take(tables)
     S.phase = 'ready'; watch(); redraw(); void findPacks()
     if (!study.busy() && S.books.some((b) => b.map.status && core.editsFor(b, S.cards, S.sync[b.path]?.at, S.sync[b.path]?.hold).length)) void flush() // 上次学到一半关掉、或没落盘的，补写一次
   } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
 }
-/** 宿主说改名了：指定关系、上次看到的格子、正在背哪本都跟着换到新路径。folder = 整个文件夹改名。 */
-function moved(from, to, folder) {
-  if (S.phase !== 'ready') return
+/** 宿主说改名了：指定关系、上次看到的格子、正在背哪本都跟着换到新路径。folder = 整个文件夹改名。还在读的先记着，读完再换。 */
+const moves = []
+function moved(...m) { if (S.phase === 'ready') return applyMove(...m); if (S.phase === 'loading') moves.push(m) }
+function applyMove(from, to, folder) {
   const at = (p) => (p === from ? to : folder && p.startsWith(`${from}/`) ? to + p.slice(from.length) : '')
   for (const map of [S.links, S.sync]) for (const p of Object.keys(map)) { const n = at(p); if (n && !map[n]) map[n] = map[p] }
   if (at(S.cur)) S.cur = at(S.cur)
-  let pk = false; for (const e of Object.values(S.packs)) for (const k of ['path', 'made']) if (e[k] && at(e[k])) { e[k] = at(e[k]); pk = true }
-  if (pk) void savePacks().catch(() => {})
+  const pk = {}; for (const [uid, e] of Object.entries(S.packs)) for (const k of ['path', 'made']) if (e[k] && at(e[k])) (pk[uid] ||= {})[k] = at(e[k])
+  if (Object.keys(pk).length) { S.packs = core.joinPacks(S.packs, pk); void savePacks(pk).catch(() => {}) }
   return Promise.all([saveBooks(), S.unsaved.length || flushing || S.late ? null : saveSync()])
 }
 /** Forsion 没开着的时候改的名：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。原来那条留着，表回来了照样认得。 */
@@ -1457,7 +1483,13 @@ async function picClear() {
 // ── 词书包：打成一个 zip 给别人，收进别人给的 ──
 // 每个智库一份 packs.json，按包的编号记：made / ver 自己打过的那本和版本，path / seen 加进来的那本和当时见过的词。
 /** S.found：智库里找到的词书包，同一个编号只留最新的一版。null = 还没找过。 */
-const savePacks = async () => { if (!(await writeSmall(PACKS, 'packs', { packs: S.packs }, S.home))) throw core.fail('packs') }
+/** 只写这次改的几项，和盘上的合在一起；写成了，这个窗口也换成合好的，再告诉别的窗口。 */
+async function savePacks(patch) {
+  const home = S.home, all = await writeSmall(PACKS, 'packs', { packs: patch }, home, core.joinPacks); if (!all) throw core.fail('packs')
+  if (S.home === home) S.packs = all; bus?.postMessage('packs')
+}
+/** 别的窗口可能刚记过：动手之前重读一遍。 */
+async function readPacks() { await writing; const home = S.home, r = await readSmall(PACKS, true); if (S.home === home && root() === home) { S.readable.packs = r.ok; if (r.ok) S.packs = r.data?.packs || {} } }
 const packIn = (uid) => { const e = S.packs[uid]; return e?.path ? { e, book: book(e.path) } : null }
 /** add 没加过；lost 加过，那本找不到了；news 有新词；had 都有了。 */
 function packState({ pack }) {
@@ -1465,19 +1497,22 @@ function packState({ pack }) {
   if (!had.book) return { k: 'lost' }
   const news = core.packNews(pack, had.e.seen || [], had.book.byId); return news.length ? { k: 'news', news, ...had } : { k: 'had', ...had }
 }
-let finding = null
+let finding = null, findAgain = false
+/** 正在找的时候又有变动，找完再找一遍。 */
 function findPacks() {
   if (!ctx.app.listFiles) return
-  const home = S.home
-  return (finding ||= (async () => {
-    const by = new Map(), all = (await ctx.app.listFiles()).filter((p) => core.PACK_FILE.test(p)).slice(0, 300)
-    for (const path of all) {
-      let pack; try { const raw = await ctx.app.readFile(path); if (raw === null) continue; pack = core.readPack(raw) } catch { continue }
-      if (!(by.get(pack.uid)?.pack.rev >= pack.rev)) by.set(pack.uid, { path, pack })
-    }
-    if (S.gone || root() !== home) return
-    S.found = [...by.values()].sort((a, b) => a.pack.name.localeCompare(b.pack.name)); redraw()
-  })().catch((e) => console.error('[vocab] 找词书包', e?.message)).then(() => { finding = null }))
+  if (finding) { findAgain = true; return finding }
+  return (finding = scanPacks().catch((e) => console.error('[vocab] 找词书包', e?.message)).then(() => { finding = null; if (findAgain && !S.gone) { findAgain = false; return findPacks() } }))
+}
+async function scanPacks() {
+  const home = S.home, off = () => S.gone || root() !== home, by = new Map(), unread = []
+  for (const path of (await ctx.app.listFiles()).filter((p) => core.PACK_FILE.test(p))) {
+    if (off()) return
+    let pack; try { const raw = await ctx.app.readFile(path); if (raw === null) continue; pack = core.readPack(raw) } catch (e) { unread.push({ path, e }); continue }
+    if (!(by.get(pack.uid)?.pack.rev >= pack.rev)) by.set(pack.uid, { path, pack })
+  }
+  if (off()) return
+  S.found = [...by.values()].sort((a, b) => a.pack.name.localeCompare(b.pack.name)); S.unread = unread; redraw()
 }
 
 // ── 打包 ──
@@ -1492,61 +1527,70 @@ function packPics(b) {
   }
   return { list, web }
 }
-/** 返回 { zip, file, pics, left }，left = 有几张图没带上。 */
+/** 返回 { zip, file, pics, left, cut }，left = 有几张图没带上，cut = 有几格太长没带全。 */
 async function makePack(b, { name, cols }) {
-  if (!S.readable.packs) throw core.fail('packs'); if (P.ok === false) throw core.fail('pics')
-  const mine = Object.entries(S.packs).find(([, e]) => e.made === b.path), uid = mine?.[0] || `${core.hash(`${b.path}|${Date.now()}`)}${core.rid(Math.random)}`.slice(0, 20), version = core.nextVer(mine?.[1].ver)
-  const { list } = packPics(b), pics = new Map(), files = new Map(), done = new Map(); let bytes = 0, left = 0
+  if (P.ok === false) throw core.fail('pics')
+  await readPacks(); if (!S.readable.packs) throw core.fail('packs')
+  const enc = new TextEncoder(), M = core.PACK_MAX; if (b.words.length > M.words || cols.length > M.cols) throw core.fail('pack_big')
+  const mine = Object.entries(S.packs).find(([, e]) => e.made === b.path), uid = mine?.[0] || `${core.hash(`${b.path}|${Date.now()}`)}${core.rid(Math.random)}`.slice(0, 20), version = core.nextVer(mine?.[1].ver), rev = Math.max((mine?.[1].rev || 0) + 1, Date.now()), nm = core.fileName(name) || b.name
+  if (!mine) await savePacks({ [uid]: { made: b.path } }) // 先把编号记下：别的窗口这时也打这本，用的是同一个
+  const { list } = packPics(b), pics = new Map(), files = new Map(), done = new Map(), text = (p) => core.toPack(b, { uid, rev, name: nm, cols, pics: p }), size = (s) => enc.encode(s).length, bare = size(text(new Map()).text); if (bare > M.file) throw core.fail('pack_big')
+  let room = M.total - 65536 - bare - list.length * 90, left = 0 // 文字和清单先占地方，剩下的给图；90 = 一个词写上图名多出来的字节，往多里算
   for (const p of list) {
     if (!done.has(p.key)) {
       let at = ''; const raw = await p.read().catch(() => null), kind = core.picKind(raw)
-      if (kind) { const g = await picFit(raw, kind, 1000, 3e5).catch(() => null); if (g && g.kind !== 'avif' && files.size < core.PACK_MAX.files && bytes + g.bytes.length < core.PACK_MAX.bytes) { at = `img/${core.hash(Array.from(g.bytes.subarray(0, 4096)).join() + g.bytes.length)}-${g.bytes.length.toString(36)}.${g.kind}`; if (!files.has(at)) { files.set(at, g.bytes); bytes += g.bytes.length } } }
+      if (kind) { const g = await picFit(raw, kind, 1000, 3e5).catch(() => null); if (g && g.kind !== 'avif' && g.bytes.length <= M.file) { const f = `img/${core.picName(g.bytes)}.${g.kind}`; if (files.has(f)) at = f; else if (files.size < M.files && g.bytes.length <= room) { files.set(f, g.bytes); room -= g.bytes.length; at = f } } }
       done.set(p.key, at)
     }
     if (done.get(p.key)) pics.set(p.id, done.get(p.key)); else left++
   }
-  const nm = core.fileName(name) || b.name, zip = await core.makeZip([{ name: 'manifest.json', data: core.packManifest({ uid, name: nm, version, n: b.words.length }) }, { name: `content/${uid}.vocab.json`, data: core.toPack(b, { uid, rev: Date.now(), name: nm, cols, pics }) }, ...[...files].map(([k, v]) => ({ name: `content/${k}`, data: v }))])
-  S.packs[uid] = { ...S.packs[uid], made: b.path, ver: version }; await savePacks()
-  return { zip, file: `${nm}.zip`, pics: pics.size, left }
+  const { text: body, cut } = text(pics); if (size(body) > M.file) throw core.fail('pack_big')
+  const zip = await core.makeZip([{ name: 'manifest.json', data: core.packManifest({ uid, name: nm, version, n: b.words.length }) }, { name: `content/${uid}.vocab.json`, data: body }, ...[...files].map(([k, v]) => ({ name: `content/${k}`, data: v }))])
+  await savePacks({ [uid]: { made: b.path, ver: version, rev } })
+  return { zip, file: `${nm}.zip`, pics: pics.size, left, cut }
 }
 
 // ── 收进来 ──
-/** 图拷到词书旁边：包所在的文件夹会随退订一起进回收站。名字按内容取，拷过的不重拷。 */
-async function takePics(pack, words, readImg, home) {
-  const dir = `pics-${pack.uid}`, to = new Map()
+const dirOf = (path) => path.replace(/[^/]*$/, '')
+/** 图拷到词书旁边：包所在的文件夹会随退订一起进回收站。名字按内容取，拷过的不重拷。返回 { to: 包里的图 → 相对词书的路径, left: 没拷成的张数 }。 */
+async function takePics(pack, words, readImg, home, dir) {
+  const to = new Map(); let left = 0
   for (const k of new Set(words.map((x) => x.pic).filter(Boolean))) {
-    const b = await readImg(k).catch(() => null), kind = core.picKind(b); if (!kind || b.length > 1e7) continue
-    const f = `${dir}/${k.slice(4).replace(/\.\w+$/, '')}.${kind}`, at = `${ctx.app.workFolder()}/${f}`
+    const b = await readImg(k).catch(() => null), kind = core.picKind(b); if (!kind || b.length > core.PACK_MAX.file) { left++; continue }
+    const f = `pics-${pack.uid}/${core.picName(b)}.${kind}`, at = `${dir}${f}`
     if (root() !== home) throw core.fail('vault')
     try { if ((await ctx.app.readBytes(at))?.length !== b.length) await ctx.app.writeBytes(at, b); to.set(k, f) } catch { throw core.fail('write') }
   }
-  return to
+  return { to, left }
 }
-const fromVault = (path) => (k) => ctx.app.readBytes(`${path.replace(/[^/]*$/, '')}${k}`)
-/** 建成自己的一本普通词书。 */
+const fromVault = (path) => (k) => ctx.app.readBytes(`${dirOf(path)}${k}`)
+/** 建成自己的一本普通词书。返回没拷成的图有几张。 */
 async function addPack(pack, readImg) {
   if (!S.readable.packs) throw core.fail('packs')
-  const home = S.home, to = await takePics(pack, pack.words, readImg, home)
+  await savePacks({ [pack.uid]: {} }) // 先确认记录写得进去，免得书建好了却没记下
+  const home = S.home, { to, left } = await takePics(pack, pack.words, readImg, home, `${ctx.app.workFolder()}/`)
   const path = await createBook({ name: pack.name, lang: pack.lang, words: pack.words.map((x) => ({ ...x, pic: to.get(x.pic) || '' })), extra: pack.cols.map((name, i) => ({ i, name })) })
-  S.packs[pack.uid] = { ...S.packs[pack.uid], path, seen: pack.words.map((x) => x.id) }; await savePacks(); redraw(); return path
+  const e = { [pack.uid]: { path, seen: pack.words.map((x) => x.id) } }; S.packs = core.joinPacks(S.packs, e); await savePacks(e); redraw(); return left
 }
-/** 作者后来加的词：并进去，或者记成看过了、不再问。书里已有的行一格不动。 */
+/** 作者后来加的词：并进去，或者记成看过了、不再问。书里已有的行一格不动。返回 { n, left }。 */
 async function mergePack({ pack, path }, yes) {
-  const { news, e, book: b } = packState({ pack }), home = S.home; if (!news) return 0
-  if (!S.readable.packs) throw core.fail('packs')
+  await readPacks(); if (!S.readable.packs) throw core.fail('packs')
+  const { news, book: b } = packState({ pack }), home = S.home; if (!news) return { n: 0, left: 0 }
+  let left = 0
   if (yes) {
-    const to = await takePics(pack, news, fromVault(path), home), dir = b.path.replace(/[^/]*$/, ''), work = `${ctx.app.workFolder()}/`, rel = (f) => (dir === work ? f : `${work}${f}`)
-    const rows = news.map((x) => ({ ...x, row: core.rid(Math.random), pic: to.has(x.pic) ? rel(to.get(x.pic)) : '' })), cols = pack.cols.map((name) => ({ name, id: `x-${core.rid(Math.random)}` }))
+    const got = await takePics(pack, news, fromVault(path), home, dirOf(b.path)), ids = news.map((x) => x.id); left = got.left
+    const rows = news.map((x) => ({ ...x, row: core.rid(Math.random), pic: got.to.get(x.pic) || '' })), cols = pack.cols.map((name) => ({ name, id: `x-${core.rid(Math.random)}` })), ui = uiLang()
     await navigator.locks.request(LOCK, async () => {
-      let none = false; const ok = ctx.databases.mutate(b.path, (d) => { if (root() !== home) return null; const r = core.addRows(d, b.map, rows, cols, uiLang()); none = !r; return r })
-      if (!ok && !none) throw core.fail('write')
-      if (ok && !(await rowsOnDisk(b.path, rows[0].row, home))) throw core.fail('write')
+      if (root() !== home) throw core.fail('vault')
+      // 回调只看给它的表：落盘时宿主可能在新内容上重放一遍
+      if (!ctx.databases.mutate(b.path, (d) => core.addRows(d, b.map, rows, cols, ui)) && !ids.every((id) => book(b.path)?.byId.has(id))) throw core.fail('write')
+      if (!(await wordsOnDisk(b, ids, home))) throw core.fail('write')
     })
   }
-  S.packs[pack.uid] = { ...e, seen: [...new Set([...(e.seen || []), ...pack.words.map((x) => x.id)])] }; await savePacks(); redraw(); return news.length
+  await savePacks({ [pack.uid]: { seen: pack.words.map((x) => x.id) } }); redraw(); return { n: news.length, left }
 }
-async function rowsOnDisk(path, row, home) {
-  for (let i = 0; i < 20; i++) { await wait(i ? 500 : 300); if (S.gone || root() !== home) return false; try { if (JSON.parse(await ctx.app.readFile(path)).rows.some((r) => r.id === row)) return true } catch { /* 再看 */ } }
+async function wordsOnDisk(b, ids, home) {
+  for (let i = 0; i < 20; i++) { await wait(i ? 500 : 300); if (S.gone || root() !== home) return false; try { if (core.hasWords(JSON.parse(await ctx.app.readFile(b.path)), b.map, ids)) return true } catch { /* 再看 */ } }
   return false
 }
 
@@ -1857,30 +1901,31 @@ function packDialog(b) {
   const cols = [...new Set(b.words.flatMap((x) => x.extra.map((e) => e[0])))], on = new Set(), { list, web } = packPics(b); let name = b.name, busy = false
   const box = htm('vwd', `<div><label>${t('name')}</label><input class="vw-name" value="${esc(b.name)}" aria-label="${t('name')}"></div>${cols.length ? `<div><label>${t('packCols')}</label>${cols.map((c, i) => `<div class="ln"><b>${esc(c)}</b><button type="button" class="vw-sw" role="switch" aria-checked="false" aria-label="${esc(c)}" data-i="${i}"></button></div>`).join('')}</div>` : ''}<p class="msg">${t('packHas', { n: fmt(b.words.length), p: fmt(list.length) })}${web ? ` ${t('packWeb', { n: fmt(web) })}` : ''}</p><p class="msg">${t('packNot')}</p><p class="msg" role="status"></p>`)
   box.querySelector('input').oninput = (e) => { name = e.target.value }
-  for (const n of box.querySelectorAll('.vw-sw')) n.onclick = () => { const c = cols[+n.dataset.i], v = !on.has(c); if (v) on.add(c); else on.delete(c); n.toggleAttribute('data-on', v); n.setAttribute('aria-checked', String(v)) }
+  for (const n of box.querySelectorAll('.vw-sw')) n.onclick = () => { const c = cols[+n.dataset.i], v = !on.has(c), most = core.PACK_MAX.cols; if (v && on.size >= most) return tell(t('packCols20', { n: most })); if (v) on.add(c); else on.delete(c); n.toggleAttribute('data-on', v); n.setAttribute('aria-checked', String(v)) }
   const tell = (s) => { box.lastChild.textContent = s }
   const dlg = ctx.ui.openDialog({ title: t('packT'), body: t('packD'), width: 'md', mount(el) { el.append(box) }, actions: [{ label: t('cancel') }, { label: t('packGo'), primary: true, run: () => { void go(); return false } }] })
   async function go() {
     if (busy) return; busy = true; tell(t('packing'))
-    try { const r = await makePack(book(b.path) || b, { name, cols: cols.filter((c) => on.has(c)) }); dlg.close(); download(r.file, r.zip, 'application/zip', r.left ? ` ${t('packLeft', { n: fmt(r.left) })}` : '') } catch (e) { tell(picErr(e)) }
+    try { const r = await makePack(book(b.path) || b, { name, cols: cols.filter((c) => on.has(c)) }); dlg.close(); download(r.file, r.zip, 'application/zip', picsLeft(r.left) + (r.cut ? ` ${t('packCut', { n: fmt(r.cut) })}` : '')) } catch (e) { tell(picErr(e)) }
     busy = false
   }
 }
 /** 词书页下面：智库里找到的词书包。 */
 function packsHtml() {
-  if (!S.found?.length) return ''
-  return `<div class="vw-sec" style="margin-top:44px">${t(S.found.some((f) => /(^|\/)market-/.test(f.path)) ? 'fromMarket' : 'fromVault')}</div>${S.readable.packs ? '' : `<p class="vw-mut">${t('e.packs')}</p>`}<div class="vw-card vw-rows">${S.found.map((f, i) => { const s = packState(f), n = f.pack.words.length; return `<div class="vw-row">${ic('book-open', 18)}<span><b>${esc(f.pack.name || t('blankName'))}</b><small>${langName(f.pack.lang)} · ${t('words', { n: fmt(n) })}${s.k === 'lost' ? ` · ${t('packLost')}` : s.k === 'news' ? ` · ${t('packNew', { n: fmt(s.news.length) })}` : ''}</small></span>${s.k === 'had' ? `<span class="vw-mut" style="flex:none">${t('packHad')}</span>` : `<button class="vw-btn fill" data-pack="${i}" ${S.readable.packs && !Pk.busy ? '' : 'disabled'}>${t(Pk.busy === f.pack.uid ? 'making' : s.k === 'news' ? 'packSee' : 'packAdd')}</button>`}</div>` }).join('')}</div>`
+  if (!S.found?.length && !S.unread.length) return ''
+  const bad = S.unread.slice(0, 5).map(({ path, e }) => `<p class="vw-mut">${esc(path.split('/').pop())} · ${esc(errText(e))}</p>`).join('') + (S.unread.length > 5 ? `<p class="vw-mut">${t('moreRows', { n: fmt(S.unread.length - 5) })}</p>` : '')
+  return `<div class="vw-sec" style="margin-top:44px">${t([...S.found, ...S.unread].some((f) => /(^|\/)market-/.test(f.path)) ? 'fromMarket' : 'fromVault')}</div>${S.readable.packs ? '' : `<p class="vw-mut">${t('e.packs')}</p>`}${bad}${S.found.length ? `<div class="vw-card vw-rows">${S.found.map((f, i) => { const s = packState(f), n = f.pack.words.length; return `<div class="vw-row">${ic('book-open', 18)}<span><b>${esc(f.pack.name || t('blankName'))}</b><small>${langName(f.pack.lang)} · ${t('words', { n: fmt(n) })}${s.k === 'lost' ? ` · ${t('packLost')}` : s.k === 'news' ? ` · ${t('packNew', { n: fmt(s.news.length) })}` : ''}</small></span>${s.k === 'had' ? `<span class="vw-mut" style="flex:none">${t('packHad')}</span>` : `<button class="vw-btn fill" data-pack="${i}" ${S.readable.packs && !Pk.busy ? '' : 'disabled'}>${t(Pk.busy === f.pack.uid ? 'making' : s.k === 'news' ? 'packSee' : 'packAdd')}</button>`}</div>` }).join('')}</div>` : ''}`
 }
-const Pk = { busy: '' }
+const Pk = { busy: '' }, picsLeft = (n) => (n ? ` ${t('packLeft', { n: fmt(n) })}` : '')
 async function onPack(i) {
   const f = S.found?.[i], s = f && packState(f); if (!f || Pk.busy) return
   if (s.k === 'news') return newsDialog(f, s)
   Pk.busy = f.pack.uid; redraw()
-  try { await addPack(f.pack, fromVault(f.path)); say(t('packDone', { b: f.pack.name }), { key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
+  try { const left = await addPack(f.pack, fromVault(f.path)); say(t('packDone', { b: f.pack.name }) + picsLeft(left), { key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
   Pk.busy = ''; redraw()
 }
 function newsDialog(f, s) {
-  const run = (yes) => async () => { try { const n = await mergePack(f, yes); if (yes) say(t('newsDone', { n, b: s.book.name }), { key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false } }
+  const run = (yes) => async () => { try { const { n, left } = await mergePack(f, yes); if (yes) say(t('newsDone', { n, b: s.book.name }) + picsLeft(left), { key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false } }
   ctx.ui.openDialog({ title: t('newsT', { b: s.book.name, n: fmt(s.news.length) }), body: t('newsD'), width: 'md', actions: [{ label: t('newsNo'), run: run(false) }, { label: t('newsYes'), primary: true, run: run(true) }], mount(el) { el.append(htm('vwd', `<div class="vw-news">${s.news.slice(0, 200).map((x) => `<div class="ln"><b>${esc(x.w)}</b><span>${esc(core.parseMean(x.mean)[0]?.m || '')}</span></div>`).join('')}</div>${s.news.length > 200 ? `<p class="msg">${t('moreRows', { n: fmt(s.news.length - 200) })}</p>` : ''}`)) } })
 }
 
@@ -2358,7 +2403,7 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
   if (!awake) return
   if (events.some((e) => e.kind === 'vault')) return void load()
   for (const e of events) if (e.kind === 'rename' && (e.folder || /\.db$/i.test(e.path))) void moved(e.from, e.path, e.folder)
-  if (events.some((e) => core.PACK_FILE.test(e.path || '') || core.PACK_FILE.test(e.from || '') || (e.kind === 'rename' && e.folder))) { clearTimeout(refind); refind = setTimeout(() => { if (!S.gone && S.phase === 'ready') void findPacks() }, 900) }
+  if (events.some((e) => core.PACK_FILE.test(e.path || '') || core.PACK_FILE.test(e.from || '') || (e.kind === 'rename' && e.folder))) { clearTimeout(refind); refind = setTimeout(() => { if (!S.gone && S.phase === 'ready') void findPacks() }, 1600) } // 宿主的文件清单缓存 1.5 秒，早了可能拿到旧的
   // 改动已有的表由订阅通知；只有一种例外：之前读坏、现在修好的词书
   if (events.some((e) => (/\.db$/i.test(e.path || '') && (e.kind !== 'modify' || (!book(e.path) && (S.links[e.path] || S.sync[e.path])))) || (e.kind === 'rename' && e.folder))) { clearTimeout(rescan); rescan = setTimeout(() => { if (!S.gone && S.phase === 'ready') void load() }, 700) }
 }))

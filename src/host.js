@@ -14,7 +14,7 @@ const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true
 
 // 一个窗口一份状态，几个视图共用
 const S = {
-  gone: false, home: undefined, phase: 'loading', error: null, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, readable: { books: true, sync: true, packs: true },
+  gone: false, home: undefined, phase: 'loading', error: null, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], readable: { books: true, sync: true, packs: true },
   cards: new Map(), days: new Map(), bad: 0, last: 0, fresh: true, unsaved: [], saveFail: false, late: false, note: '', page: 'home', set: structuredClone(DEFAULTS), setOk: true,
 }
 const listeners = new Set()
@@ -82,27 +82,28 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
-// ── 智库里的两份小文件 ────────────────────────────────────────────────────
-/** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的。 */
-async function readSmall(name) {
+// ── 智库里的几份小文件 ────────────────────────────────────────────────────
+/** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的；keep 的那份不动它，也不写新的。 */
+async function readSmall(name, keep) {
   let raw
   try { raw = await ctx.storage.vault().readText(name) } catch { return { data: null, ok: false } }
   if (raw === null) return { data: null, ok: true }
   try { const d = JSON.parse(raw); if (d?.v === 1) return { data: d, ok: true } } catch { /* 往下走 */ }
+  if (keep) return { data: null, ok: false }
   try { await ctx.storage.vault().move(name, `${name}.broken-${Date.now()}`); return { data: null, ok: true } } catch { return { data: null, ok: false } }
 }
 let writing = Promise.resolve() // 一份一份写；重读之前也等它写完，免得读回上一版
-/** key 那一层按词书的路径合并：别的窗口记下、这个窗口还不知道的词书留着。读不出来就不写。 */
-function writeSmall(name, key, data, home) {
+/** key 那一层按词书的路径合并（join 可以换一种合法）：别的窗口记下、这个窗口还不知道的词书留着。读不出来就不写。写成了返回合好的那一层。 */
+function writeSmall(name, key, data, home, join = (was, now) => ({ ...was, ...now })) {
   const mine = structuredClone(data), ok = () => S.readable[{ [BOOKS]: 'books', [SYNC]: 'sync', [PACKS]: 'packs' }[name]] && root() === home
   return (writing = writing.then(() => navigator.locks.request(`${LOCK}-${name}`, async () => {
     if (!ok()) return false
     try {
-      const raw = await ctx.storage.vault().readText(name), was = raw === null ? {} : JSON.parse(raw)
-      if (!ok()) return false
-      await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...mine, [key]: { ...was[key], ...mine[key] } })); return true
+      const raw = await ctx.storage.vault().readText(name), was = raw === null ? { v: 1 } : JSON.parse(raw)
+      if (!ok() || was?.v !== 1) return false
+      const all = join(was[key], mine[key]); await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...mine, [key]: all })); return all
     } catch (e) { console.error('[vocab] 没存上', name, e); return false }
   })))
 }
@@ -126,14 +127,14 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
   try {
     for (let i = 0; !ctx.storage.vault(); i++) { if (i > 40) throw core.fail('tables'); await wait(250); if (stale()) return }
     await writing
-    const [cards, books, sync, packs] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC), readSmall(PACKS)])
+    const [cards, books, sync, packs] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC), readSmall(PACKS, true)])
     if (stale()) return
     if (!study.busy()) { takeCards(cards); for (const l of S.unsaved) remember(l); unstash() }
     S.readable = { books: books.ok, sync: sync.ok, packs: packs.ok }; S.packs = packs.data?.packs || {}
@@ -141,20 +142,22 @@ async function load() {
     S.links = books.data?.links || {}; S.sync = sync.data?.books || {}; S.cur = books.data?.cur || S.cur
     await Promise.all([loadDict(), P.ok === true ? null : loadPics()])
     const tables = await allTables(home); if (stale()) return
+    for (const m of moves.splice(0)) void applyMove(...m)
     relink(tables)
     take(tables)
     S.phase = 'ready'; watch(); redraw(); void findPacks()
     if (!study.busy() && S.books.some((b) => b.map.status && core.editsFor(b, S.cards, S.sync[b.path]?.at, S.sync[b.path]?.hold).length)) void flush() // 上次学到一半关掉、或没落盘的，补写一次
   } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
 }
-/** 宿主说改名了：指定关系、上次看到的格子、正在背哪本都跟着换到新路径。folder = 整个文件夹改名。 */
-function moved(from, to, folder) {
-  if (S.phase !== 'ready') return
+/** 宿主说改名了：指定关系、上次看到的格子、正在背哪本都跟着换到新路径。folder = 整个文件夹改名。还在读的先记着，读完再换。 */
+const moves = []
+function moved(...m) { if (S.phase === 'ready') return applyMove(...m); if (S.phase === 'loading') moves.push(m) }
+function applyMove(from, to, folder) {
   const at = (p) => (p === from ? to : folder && p.startsWith(`${from}/`) ? to + p.slice(from.length) : '')
   for (const map of [S.links, S.sync]) for (const p of Object.keys(map)) { const n = at(p); if (n && !map[n]) map[n] = map[p] }
   if (at(S.cur)) S.cur = at(S.cur)
-  let pk = false; for (const e of Object.values(S.packs)) for (const k of ['path', 'made']) if (e[k] && at(e[k])) { e[k] = at(e[k]); pk = true }
-  if (pk) void savePacks().catch(() => {})
+  const pk = {}; for (const [uid, e] of Object.entries(S.packs)) for (const k of ['path', 'made']) if (e[k] && at(e[k])) (pk[uid] ||= {})[k] = at(e[k])
+  if (Object.keys(pk).length) { S.packs = core.joinPacks(S.packs, pk); void savePacks(pk).catch(() => {}) }
   return Promise.all([saveBooks(), S.unsaved.length || flushing || S.late ? null : saveSync()])
 }
 /** Forsion 没开着的时候改的名：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。原来那条留着，表回来了照样认得。 */

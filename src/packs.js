@@ -1,7 +1,13 @@
 // ── 词书包：打成一个 zip 给别人，收进别人给的 ──
 // 每个智库一份 packs.json，按包的编号记：made / ver 自己打过的那本和版本，path / seen 加进来的那本和当时见过的词。
 /** S.found：智库里找到的词书包，同一个编号只留最新的一版。null = 还没找过。 */
-const savePacks = async () => { if (!(await writeSmall(PACKS, 'packs', { packs: S.packs }, S.home))) throw core.fail('packs') }
+/** 只写这次改的几项，和盘上的合在一起；写成了，这个窗口也换成合好的，再告诉别的窗口。 */
+async function savePacks(patch) {
+  const home = S.home, all = await writeSmall(PACKS, 'packs', { packs: patch }, home, core.joinPacks); if (!all) throw core.fail('packs')
+  if (S.home === home) S.packs = all; bus?.postMessage('packs')
+}
+/** 别的窗口可能刚记过：动手之前重读一遍。 */
+async function readPacks() { await writing; const home = S.home, r = await readSmall(PACKS, true); if (S.home === home && root() === home) { S.readable.packs = r.ok; if (r.ok) S.packs = r.data?.packs || {} } }
 const packIn = (uid) => { const e = S.packs[uid]; return e?.path ? { e, book: book(e.path) } : null }
 /** add 没加过；lost 加过，那本找不到了；news 有新词；had 都有了。 */
 function packState({ pack }) {
@@ -9,19 +15,22 @@ function packState({ pack }) {
   if (!had.book) return { k: 'lost' }
   const news = core.packNews(pack, had.e.seen || [], had.book.byId); return news.length ? { k: 'news', news, ...had } : { k: 'had', ...had }
 }
-let finding = null
+let finding = null, findAgain = false
+/** 正在找的时候又有变动，找完再找一遍。 */
 function findPacks() {
   if (!ctx.app.listFiles) return
-  const home = S.home
-  return (finding ||= (async () => {
-    const by = new Map(), all = (await ctx.app.listFiles()).filter((p) => core.PACK_FILE.test(p)).slice(0, 300)
-    for (const path of all) {
-      let pack; try { const raw = await ctx.app.readFile(path); if (raw === null) continue; pack = core.readPack(raw) } catch { continue }
-      if (!(by.get(pack.uid)?.pack.rev >= pack.rev)) by.set(pack.uid, { path, pack })
-    }
-    if (S.gone || root() !== home) return
-    S.found = [...by.values()].sort((a, b) => a.pack.name.localeCompare(b.pack.name)); redraw()
-  })().catch((e) => console.error('[vocab] 找词书包', e?.message)).then(() => { finding = null }))
+  if (finding) { findAgain = true; return finding }
+  return (finding = scanPacks().catch((e) => console.error('[vocab] 找词书包', e?.message)).then(() => { finding = null; if (findAgain && !S.gone) { findAgain = false; return findPacks() } }))
+}
+async function scanPacks() {
+  const home = S.home, off = () => S.gone || root() !== home, by = new Map(), unread = []
+  for (const path of (await ctx.app.listFiles()).filter((p) => core.PACK_FILE.test(p))) {
+    if (off()) return
+    let pack; try { const raw = await ctx.app.readFile(path); if (raw === null) continue; pack = core.readPack(raw) } catch (e) { unread.push({ path, e }); continue }
+    if (!(by.get(pack.uid)?.pack.rev >= pack.rev)) by.set(pack.uid, { path, pack })
+  }
+  if (off()) return
+  S.found = [...by.values()].sort((a, b) => a.pack.name.localeCompare(b.pack.name)); S.unread = unread; redraw()
 }
 
 // ── 打包 ──
@@ -36,60 +45,69 @@ function packPics(b) {
   }
   return { list, web }
 }
-/** 返回 { zip, file, pics, left }，left = 有几张图没带上。 */
+/** 返回 { zip, file, pics, left, cut }，left = 有几张图没带上，cut = 有几格太长没带全。 */
 async function makePack(b, { name, cols }) {
-  if (!S.readable.packs) throw core.fail('packs'); if (P.ok === false) throw core.fail('pics')
-  const mine = Object.entries(S.packs).find(([, e]) => e.made === b.path), uid = mine?.[0] || `${core.hash(`${b.path}|${Date.now()}`)}${core.rid(Math.random)}`.slice(0, 20), version = core.nextVer(mine?.[1].ver)
-  const { list } = packPics(b), pics = new Map(), files = new Map(), done = new Map(); let bytes = 0, left = 0
+  if (P.ok === false) throw core.fail('pics')
+  await readPacks(); if (!S.readable.packs) throw core.fail('packs')
+  const enc = new TextEncoder(), M = core.PACK_MAX; if (b.words.length > M.words || cols.length > M.cols) throw core.fail('pack_big')
+  const mine = Object.entries(S.packs).find(([, e]) => e.made === b.path), uid = mine?.[0] || `${core.hash(`${b.path}|${Date.now()}`)}${core.rid(Math.random)}`.slice(0, 20), version = core.nextVer(mine?.[1].ver), rev = Math.max((mine?.[1].rev || 0) + 1, Date.now()), nm = core.fileName(name) || b.name
+  if (!mine) await savePacks({ [uid]: { made: b.path } }) // 先把编号记下：别的窗口这时也打这本，用的是同一个
+  const { list } = packPics(b), pics = new Map(), files = new Map(), done = new Map(), text = (p) => core.toPack(b, { uid, rev, name: nm, cols, pics: p }), size = (s) => enc.encode(s).length, bare = size(text(new Map()).text); if (bare > M.file) throw core.fail('pack_big')
+  let room = M.total - 65536 - bare - list.length * 90, left = 0 // 文字和清单先占地方，剩下的给图；90 = 一个词写上图名多出来的字节，往多里算
   for (const p of list) {
     if (!done.has(p.key)) {
       let at = ''; const raw = await p.read().catch(() => null), kind = core.picKind(raw)
-      if (kind) { const g = await picFit(raw, kind, 1000, 3e5).catch(() => null); if (g && g.kind !== 'avif' && files.size < core.PACK_MAX.files && bytes + g.bytes.length < core.PACK_MAX.bytes) { at = `img/${core.hash(Array.from(g.bytes.subarray(0, 4096)).join() + g.bytes.length)}-${g.bytes.length.toString(36)}.${g.kind}`; if (!files.has(at)) { files.set(at, g.bytes); bytes += g.bytes.length } } }
+      if (kind) { const g = await picFit(raw, kind, 1000, 3e5).catch(() => null); if (g && g.kind !== 'avif' && g.bytes.length <= M.file) { const f = `img/${core.picName(g.bytes)}.${g.kind}`; if (files.has(f)) at = f; else if (files.size < M.files && g.bytes.length <= room) { files.set(f, g.bytes); room -= g.bytes.length; at = f } } }
       done.set(p.key, at)
     }
     if (done.get(p.key)) pics.set(p.id, done.get(p.key)); else left++
   }
-  const nm = core.fileName(name) || b.name, zip = await core.makeZip([{ name: 'manifest.json', data: core.packManifest({ uid, name: nm, version, n: b.words.length }) }, { name: `content/${uid}.vocab.json`, data: core.toPack(b, { uid, rev: Date.now(), name: nm, cols, pics }) }, ...[...files].map(([k, v]) => ({ name: `content/${k}`, data: v }))])
-  S.packs[uid] = { ...S.packs[uid], made: b.path, ver: version }; await savePacks()
-  return { zip, file: `${nm}.zip`, pics: pics.size, left }
+  const { text: body, cut } = text(pics); if (size(body) > M.file) throw core.fail('pack_big')
+  const zip = await core.makeZip([{ name: 'manifest.json', data: core.packManifest({ uid, name: nm, version, n: b.words.length }) }, { name: `content/${uid}.vocab.json`, data: body }, ...[...files].map(([k, v]) => ({ name: `content/${k}`, data: v }))])
+  await savePacks({ [uid]: { made: b.path, ver: version, rev } })
+  return { zip, file: `${nm}.zip`, pics: pics.size, left, cut }
 }
 
 // ── 收进来 ──
-/** 图拷到词书旁边：包所在的文件夹会随退订一起进回收站。名字按内容取，拷过的不重拷。 */
-async function takePics(pack, words, readImg, home) {
-  const dir = `pics-${pack.uid}`, to = new Map()
+const dirOf = (path) => path.replace(/[^/]*$/, '')
+/** 图拷到词书旁边：包所在的文件夹会随退订一起进回收站。名字按内容取，拷过的不重拷。返回 { to: 包里的图 → 相对词书的路径, left: 没拷成的张数 }。 */
+async function takePics(pack, words, readImg, home, dir) {
+  const to = new Map(); let left = 0
   for (const k of new Set(words.map((x) => x.pic).filter(Boolean))) {
-    const b = await readImg(k).catch(() => null), kind = core.picKind(b); if (!kind || b.length > 1e7) continue
-    const f = `${dir}/${k.slice(4).replace(/\.\w+$/, '')}.${kind}`, at = `${ctx.app.workFolder()}/${f}`
+    const b = await readImg(k).catch(() => null), kind = core.picKind(b); if (!kind || b.length > core.PACK_MAX.file) { left++; continue }
+    const f = `pics-${pack.uid}/${core.picName(b)}.${kind}`, at = `${dir}${f}`
     if (root() !== home) throw core.fail('vault')
     try { if ((await ctx.app.readBytes(at))?.length !== b.length) await ctx.app.writeBytes(at, b); to.set(k, f) } catch { throw core.fail('write') }
   }
-  return to
+  return { to, left }
 }
-const fromVault = (path) => (k) => ctx.app.readBytes(`${path.replace(/[^/]*$/, '')}${k}`)
-/** 建成自己的一本普通词书。 */
+const fromVault = (path) => (k) => ctx.app.readBytes(`${dirOf(path)}${k}`)
+/** 建成自己的一本普通词书。返回没拷成的图有几张。 */
 async function addPack(pack, readImg) {
   if (!S.readable.packs) throw core.fail('packs')
-  const home = S.home, to = await takePics(pack, pack.words, readImg, home)
+  await savePacks({ [pack.uid]: {} }) // 先确认记录写得进去，免得书建好了却没记下
+  const home = S.home, { to, left } = await takePics(pack, pack.words, readImg, home, `${ctx.app.workFolder()}/`)
   const path = await createBook({ name: pack.name, lang: pack.lang, words: pack.words.map((x) => ({ ...x, pic: to.get(x.pic) || '' })), extra: pack.cols.map((name, i) => ({ i, name })) })
-  S.packs[pack.uid] = { ...S.packs[pack.uid], path, seen: pack.words.map((x) => x.id) }; await savePacks(); redraw(); return path
+  const e = { [pack.uid]: { path, seen: pack.words.map((x) => x.id) } }; S.packs = core.joinPacks(S.packs, e); await savePacks(e); redraw(); return left
 }
-/** 作者后来加的词：并进去，或者记成看过了、不再问。书里已有的行一格不动。 */
+/** 作者后来加的词：并进去，或者记成看过了、不再问。书里已有的行一格不动。返回 { n, left }。 */
 async function mergePack({ pack, path }, yes) {
-  const { news, e, book: b } = packState({ pack }), home = S.home; if (!news) return 0
-  if (!S.readable.packs) throw core.fail('packs')
+  await readPacks(); if (!S.readable.packs) throw core.fail('packs')
+  const { news, book: b } = packState({ pack }), home = S.home; if (!news) return { n: 0, left: 0 }
+  let left = 0
   if (yes) {
-    const to = await takePics(pack, news, fromVault(path), home), dir = b.path.replace(/[^/]*$/, ''), work = `${ctx.app.workFolder()}/`, rel = (f) => (dir === work ? f : `${work}${f}`)
-    const rows = news.map((x) => ({ ...x, row: core.rid(Math.random), pic: to.has(x.pic) ? rel(to.get(x.pic)) : '' })), cols = pack.cols.map((name) => ({ name, id: `x-${core.rid(Math.random)}` }))
+    const got = await takePics(pack, news, fromVault(path), home, dirOf(b.path)), ids = news.map((x) => x.id); left = got.left
+    const rows = news.map((x) => ({ ...x, row: core.rid(Math.random), pic: got.to.get(x.pic) || '' })), cols = pack.cols.map((name) => ({ name, id: `x-${core.rid(Math.random)}` })), ui = uiLang()
     await navigator.locks.request(LOCK, async () => {
-      let none = false; const ok = ctx.databases.mutate(b.path, (d) => { if (root() !== home) return null; const r = core.addRows(d, b.map, rows, cols, uiLang()); none = !r; return r })
-      if (!ok && !none) throw core.fail('write')
-      if (ok && !(await rowsOnDisk(b.path, rows[0].row, home))) throw core.fail('write')
+      if (root() !== home) throw core.fail('vault')
+      // 回调只看给它的表：落盘时宿主可能在新内容上重放一遍
+      if (!ctx.databases.mutate(b.path, (d) => core.addRows(d, b.map, rows, cols, ui)) && !ids.every((id) => book(b.path)?.byId.has(id))) throw core.fail('write')
+      if (!(await wordsOnDisk(b, ids, home))) throw core.fail('write')
     })
   }
-  S.packs[pack.uid] = { ...e, seen: [...new Set([...(e.seen || []), ...pack.words.map((x) => x.id)])] }; await savePacks(); redraw(); return news.length
+  await savePacks({ [pack.uid]: { seen: pack.words.map((x) => x.id) } }); redraw(); return { n: news.length, left }
 }
-async function rowsOnDisk(path, row, home) {
-  for (let i = 0; i < 20; i++) { await wait(i ? 500 : 300); if (S.gone || root() !== home) return false; try { if (JSON.parse(await ctx.app.readFile(path)).rows.some((r) => r.id === row)) return true } catch { /* 再看 */ } }
+async function wordsOnDisk(b, ids, home) {
+  for (let i = 0; i < 20; i++) { await wait(i ? 500 : 300); if (S.gone || root() !== home) return false; try { if (core.hasWords(JSON.parse(await ctx.app.readFile(b.path)), b.map, ids)) return true } catch { /* 再看 */ } }
   return false
 }

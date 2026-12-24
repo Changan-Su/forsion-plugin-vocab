@@ -472,7 +472,7 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
   if (!awake) return
   if (events.some((e) => e.kind === 'vault')) return void load()
   for (const e of events) if (e.kind === 'rename' && (e.folder || /\.db$/i.test(e.path))) void moved(e.from, e.path, e.folder)
-  if (events.some((e) => core.PACK_FILE.test(e.path || '') || core.PACK_FILE.test(e.from || '') || (e.kind === 'rename' && e.folder))) { clearTimeout(refind); refind = setTimeout(() => { if (!S.gone && S.phase === 'ready') void findPacks() }, 900) }
+  if (events.some((e) => core.PACK_FILE.test(e.path || '') || core.PACK_FILE.test(e.from || '') || (e.kind === 'rename' && e.folder))) { clearTimeout(refind); refind = setTimeout(() => { if (!S.gone && S.phase === 'ready') void findPacks() }, 1600) } // 宿主的文件清单缓存 1.5 秒，早了可能拿到旧的
   // 改动已有的表由订阅通知；只有一种例外：之前读坏、现在修好的词书
   if (events.some((e) => (/\.db$/i.test(e.path || '') && (e.kind !== 'modify' || (!book(e.path) && (S.links[e.path] || S.sync[e.path])))) || (e.kind === 'rename' && e.folder))) { clearTimeout(rescan); rescan = setTimeout(() => { if (!S.gone && S.phase === 'ready') void load() }, 700) }
 }))

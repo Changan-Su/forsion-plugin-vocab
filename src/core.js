@@ -38,7 +38,7 @@ const core = (() => {
   // ── 读文件 ──────────────────────────────────────────────────────────────
   const u16 = (b, i) => b[i] | (b[i + 1] << 8)
   const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0
-  async function inflate(data, how = 'deflate-raw') {
+  async function inflate(data, how = 'deflate-raw', max = MAX) {
     const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream(how)).getReader()
     const list = []
     let n = 0
@@ -46,7 +46,7 @@ const core = (() => {
       const { done, value } = await reader.read()
       if (done) break
       n += value.byteLength
-      if (n > MAX) { reader.cancel().catch(() => {}); throw fail('too_big') }
+      if (n > max) { reader.cancel().catch(() => {}); throw fail('too_big') }
       list.push(value)
     }
     const out = new Uint8Array(n)
@@ -67,17 +67,17 @@ const core = (() => {
     let p = u32(b, end + 16)
     for (let k = 0; k < u16(b, end + 10) && u32(b, p) === 0x02014b50; k++) {
       const len = u16(b, p + 28)
-      out.push({ name: decode(b.subarray(p + 46, p + 46 + len)), locked: !!(u16(b, p + 8) & 1), method: u16(b, p + 10), size: u32(b, p + 20), local: u32(b, p + 42) })
+      out.push({ name: decode(b.subarray(p + 46, p + 46 + len)), locked: !!(u16(b, p + 8) & 1), method: u16(b, p + 10), crc: u32(b, p + 16), size: u32(b, p + 20), local: u32(b, p + 42) })
       p += 46 + len + u16(b, p + 30) + u16(b, p + 32)
     }
     return out
   }
-  async function unzip(b, e) {
+  async function unzip(b, e, max = MAX) {
     if (e.locked || e.method === 99) throw fail('locked')
     const from = e.local + 30 + u16(b, e.local + 26) + u16(b, e.local + 28), data = b.subarray(from, from + e.size)
-    if (e.method === 0) return data
+    if (e.method === 0) { if (data.length > max) throw fail('too_big'); return data }
     if (e.method !== 8) throw fail('broken')
-    try { return await inflate(data) } catch (x) { throw x.code ? x : fail('broken') }
+    try { return await inflate(data, 'deflate-raw', max) } catch (x) { throw x.code ? x : fail('broken') }
   }
   const unxml = (s) => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (_, e) => {
     if (e[0] === '#') { const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '' }
@@ -546,37 +546,50 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   // ── 词书包 ──────────────────────────────────────────────────────────────
   // 别人能直接用的一份词书：一个 zip，content/ 里是「编号.vocab.json」和 img/ 里的图。照 Forsion 的「内容拓展」来：没有代码，名字只用英文字母和数字。
   // uid 跟着这本书不变，rev 每打一次包就变大：收到的人靠它俩认出「同一本的新版」。
-  const PACK_KIND = 'forsion-vocab-book', PACK_FILE = /\.vocab\.json$/i, PACK_IMG = /^img\/[\w-]{1,60}\.(png|jpe?g|gif|webp)$/i, PACK_MAX = { words: 50000, cols: 20, files: 480, bytes: 45 * 1024 * 1024 }
+  const PACK_KIND = 'forsion-vocab-book', PACK_FILE = /\.vocab\.json$/i, PACK_IMG = /^img\/[\w-]{1,60}\.(png|jpe?g|gif|webp)$/i
+  // files / file / total 照宿主对内容拓展的上限（500 个文件、单个 10 MB、合计 50 MB）；其余是一格最多几个字
+  const PACK_MAX = { words: 50000, cols: 20, files: 480, file: 10 * 1024 * 1024, total: 50 * 1024 * 1024, w: 200, ph: 2000, text: 20000 }
   const mineCols = new Set(Object.values(NAMES).flatMap((n) => [n.status, n.due, n.miss]))
-  /** 只写词书本身的内容。状态、下次复习、记错不写；自建的列只写点名的；pics：词 id → 包里的图。 */
+  /** 只写词书本身的内容。状态、下次复习、记错不写；自建的列只写点名的；pics：词 id → 包里的图。返回 { text, cut }，cut = 有几格太长、只写了前面一段。 */
   function toPack(b, { uid, rev, name, cols = [], pics = new Map() }) {
-    const keep = cols.filter((c) => !mineCols.has(c))
-    return JSON.stringify({
-      kind: PACK_KIND, v: 1, uid, rev, name, lang: b.lang, ...(keep.length ? { cols: keep } : {}),
-      words: b.words.map((x) => {
-        const own = Object.fromEntries(x.extra.filter((e) => keep.includes(e[0]))), mean = x.raw || x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；')
-        return { w: x.art + x.w, ...(mean ? { mean } : {}), ...(x.ph ? { ph: x.ph } : {}), ...(x.ex ? { ex: x.ex } : {}), ...(pics.has(x.id) ? { pic: pics.get(x.id) } : {}), ...(Object.keys(own).length ? { own } : {}) }
-      }),
-    }, null, 1)
+    let cut = 0; const lim = (v, n) => (v.length > n ? (cut++, v.slice(0, n)) : v), keep = cols.filter((c) => b.words.some((x) => x.extra.some((e) => e[0] === c)))
+    const words = b.words.map((x) => {
+      const own = Object.fromEntries(x.extra.filter((e) => keep.includes(e[0])).map(([k, v]) => [k, lim(v, PACK_MAX.text)])), mean = x.raw || x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；')
+      return { w: lim(x.art + x.w, PACK_MAX.w), ...(mean ? { mean: lim(mean, PACK_MAX.text) } : {}), ...(x.ph ? { ph: lim(x.ph, PACK_MAX.ph) } : {}), ...(x.ex ? { ex: lim(x.ex, PACK_MAX.text) } : {}), ...(pics.has(x.id) ? { pic: pics.get(x.id) } : {}), ...(Object.keys(own).length ? { own } : {}) }
+    })
+    return { text: JSON.stringify({ kind: PACK_KIND, v: 1, uid, rev, name, lang: b.lang, ...(keep.length ? { cols: keep } : {}), words }, null, 1), cut }
   }
-  /** 读别人给的词书包。里面写什么都不当真：只取认得的几项，限长，去重；own 换成按列的序号存，和导入的词一个样。 */
+  /** 读别人给的词书包。里面写什么都不当真：只取认得的几项，限长，去重；own 换成按列的序号存，和导入的词一个样。列名和「状态」这几列撞了就加个 2，只当普通文字。 */
   function readPack(raw) {
+    if (raw.length > PACK_MAX.file) throw fail('pack_big')
     let d; try { d = JSON.parse(raw) } catch { throw fail('pack') }
     if (d?.kind !== PACK_KIND) throw fail('pack')
     if (d.v !== 1) throw fail('pack_newer')
-    if (!LANGS[d.lang] || !Array.isArray(d.words) || d.words.length > PACK_MAX.words || !/^[a-z0-9]{6,32}$/.test(d.uid || '')) throw fail('pack')
-    const s = (v, n) => (typeof v === 'string' ? clean(v.slice(0, n)) : ''), cols = [...new Set((Array.isArray(d.cols) ? d.cols : []).map((c) => s(c, 60)).filter((c) => c && !mineCols.has(c)))].slice(0, PACK_MAX.cols), seen = new Set(), words = []
+    if (typeof d.lang !== 'string' || !Object.hasOwn(LANGS, d.lang) || !Array.isArray(d.words) || !/^[a-z0-9]{6,32}$/.test(d.uid || '')) throw fail('pack')
+    if (d.words.length > PACK_MAX.words) throw fail('pack_big')
+    const s = (v, n) => (typeof v === 'string' ? clean(v.slice(0, n)) : ''), keys = [...new Set((Array.isArray(d.cols) ? d.cols.slice(0, PACK_MAX.cols) : []).filter((c) => s(c, 60)))], seen = new Set(), words = []
     for (const x of d.words) {
-      const w = s(x?.w, 200), id = kid(d.lang, w); if (!id || seen.has(id)) continue
-      seen.add(id); const own = {}; cols.forEach((c, i) => { const v = x.own && Object.hasOwn(x.own, c) ? s(x.own[c], 2000) : ''; if (v) own[i] = v })
-      words.push({ id, w, mean: s(x.mean, 2000), ph: s(x.ph, 200), ex: s(x.ex, 2000), pic: PACK_IMG.test(x.pic || '') ? x.pic : '', own })
+      const w = s(x?.w, PACK_MAX.w), id = kid(d.lang, w); if (!id || seen.has(id)) continue
+      seen.add(id); const own = {}; keys.forEach((c, i) => { const v = x.own && Object.hasOwn(x.own, c) ? s(x.own[c], PACK_MAX.text) : ''; if (v) own[i] = v })
+      words.push({ id, w, mean: s(x.mean, PACK_MAX.text), ph: s(x.ph, PACK_MAX.ph), ex: s(x.ex, PACK_MAX.text), pic: PACK_IMG.test(x.pic || '') ? x.pic : '', own })
     }
-    return { uid: d.uid, rev: Number.isFinite(d.rev) ? d.rev : 0, name: fileName(s(d.name, 200)), lang: d.lang, cols, words }
+    return { uid: d.uid, rev: Number.isFinite(d.rev) ? d.rev : 0, name: fileName(s(d.name, 200)), lang: d.lang, cols: keys.map((c) => s(c, 60)).map((c) => (mineCols.has(c) ? `${c} 2` : c)), words }
+  }
+  /** 词书包的记录：把这次改的几项并进原来的。见过的词取并集，版本和版次取大的，别的窗口刚记下的不丢。 */
+  function joinPacks(was, patch) {
+    const out = { ...was }
+    for (const [uid, e] of Object.entries(patch)) {
+      const o = was?.[uid] || {}, ver = [o.ver, e.ver].filter(Boolean).sort((a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] }).at(-1)
+      out[uid] = { ...o, ...e, ...(ver ? { ver } : {}), ...(o.rev || e.rev ? { rev: Math.max(o.rev || 0, e.rev || 0) } : {}), ...(o.seen || e.seen ? { seen: [...new Set([...(o.seen || []), ...(e.seen || [])])] } : {}) }
+    }
+    return out
   }
   const packManifest = ({ uid, name, version, n }) => JSON.stringify({ id: `vocab-${uid}`, name, version, apiVersion: 2, description: `${name}（${n} 个词）`, extends: { id: 'vocab' }, content: { root: 'content' } }, null, 2)
   const nextVer = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || ''); return m ? `${m[1]}.${m[2]}.${+m[3] + 1}` : '1.0.0' }
   /** 作者后来加的词：加进来时没见过、书里现在也没有的。用户自己删掉的词不会又冒出来。 */
   const packNews = (pack, seen, have) => { const s = new Set(seen); return pack.words.filter((x) => !s.has(x.id) && !have.has(x.id)) }
+  /** 这几个词是不是都在表里了。 */
+  const hasWords = (db, map, ids) => { const have = new Set(db.rows.map((r) => kid(map.lang, rowWord(db, map, r)))); return ids.every((id) => have.has(id)) }
   /** 往已有的词书后面加几行。纯函数：行号和列号都由调用方先定好。已经在书里的词跳过；没有要加的返回 null。 */
   function addRows(db, map, list, cols, ui) {
     const have = new Set(db.rows.map((r) => kid(map.lang, rowWord(db, map, r)))), add = list.filter((x) => !have.has(kid(map.lang, x.w))); if (!add.length) return null
@@ -587,6 +600,8 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
   const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
   const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+  /** 图片按内容起名：内容不同，名字就不同。 */
+  const picName = (b) => `${hash(Array.from(b.subarray(0, 4096)).join())}${crc32(b).toString(36)}-${b.length.toString(36)}`
   async function deflate(b) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) }
   /** [{ name, data }] → zip。文字压一压，图片原样放。 */
   async function makeZip(files) {
@@ -601,17 +616,25 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     }
     return new Uint8Array(await new Blob([...parts, ...dir, le([0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [at, 4], [0, 2])]).arrayBuffer())
   }
-  /** 选进来的文件是不是词书包：单独的 JSON，或者整个 zip。不是返回 null。img：包里的图 → 字节。 */
+  /** 选进来的文件是不是词书包：单独的 JSON，或者整个 zip。不是返回 null。img：包里的图 → 字节，坏的、太大的、不是图片的不在里面。 */
   async function openPack(bytes, name) {
     if (bytes.length > MAX) throw fail('too_big')
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       if (!/\.zip$/i.test(name)) return null
-      const list = zipEntries(bytes), one = list.filter((e) => PACK_FILE.test(e.name)); if (!one.length) throw fail('pack')
-      const pack = readPack(decode(await unzip(bytes, one[0]))), dir = one[0].name.replace(/[^/]*$/, ''), want = new Set(pack.words.map((x) => x.pic).filter(Boolean)), img = new Map()
-      for (const e of list) { const k = e.name.startsWith(dir) ? e.name.slice(dir.length) : ''; if (want.has(k) && e.size <= 1e7) img.set(k, await unzip(bytes, e)) }
+      const list = zipEntries(bytes), one = list.find((e) => PACK_FILE.test(e.name) && !/(^|\/)(__MACOSX\/|\._)/.test(e.name)); if (!one) throw fail('pack')
+      const big = (e) => { throw e.code === 'too_big' ? fail('pack_big') : e }, raw = await unzip(bytes, one, PACK_MAX.file).catch(big); if (crc32(raw) !== one.crc) throw fail('broken')
+      const pack = readPack(decode(raw)), dir = one.name.replace(/[^/]*$/, ''), want = new Set(pack.words.map((x) => x.pic).filter(Boolean)), img = new Map(); let all = raw.length, left = PACK_MAX.files
+      for (const e of list) {
+        const k = e.name.startsWith(dir) ? e.name.slice(dir.length) : ''; if (!want.delete(k)) continue
+        if (--left < 0) break
+        const b = await unzip(bytes, e, PACK_MAX.file).catch(() => null); if (!b) continue
+        if ((all += b.length) > PACK_MAX.total) throw fail('pack_big')
+        if (crc32(b) === e.crc && picKind(b)) img.set(k, b)
+      }
       return { pack, img }
     }
     if (!/\.json$/i.test(name)) return null
+    if (bytes.length > PACK_MAX.file) throw fail('pack_big')
     return { pack: readPack(decode(bytes)), img: new Map() }
   }
 
@@ -740,6 +763,6 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
     grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
-    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
+    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()

@@ -66,12 +66,15 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 "Make a word pack" in a word book's menu (the "⋯" under its cover) gives you a zip you can send to someone.
 
 - Included: words, meanings, phonetics, examples, your own pictures, picture files that belong to the word book, and the columns of your own that you switch on.
-- Left out: status, next review, missed counts, your notes, columns you didn't switch on, pictures found online, and pictures given as web addresses. Up to 480 pictures are included; those longer than 1000 pixels on a side or over 300 KB are made smaller.
+- Left out: status, next review, missed counts, your notes, columns you didn't switch on, pictures found online, and pictures given as web addresses. Up to 480 pictures are included; those longer than 1000 pixels on a side or over 300 KB are made smaller. GIFs keep their size, and one over 10 MB is left out.
+- Limits: 50,000 words, 20 columns of your own, 10 MB of text, 50 MB in total. A word can have 200 characters, a phonetic 2,000 and any other cell 20,000; the rest is cut off. You are told how many pictures were left out and how many cells were cut.
 - Making a pack of the same book again keeps its ID and raises the version, so people who have it can tell it is a new version.
 
-To use a pack, choose the whole zip under Add word book → Import. Choosing only the `.vocab.json` inside also works, but without the pictures. Status values and web picture addresses in a pack are ignored.
+To use a pack, choose the whole zip under Add word book → Import. Choosing only the `.vocab.json` inside also works, but without the pictures. Learning status and web picture addresses in a pack are ignored. A column of the author's own that is named like Status, Next review or Missed gets a 2 after its name and is treated as plain text.
 
-The zip uses Forsion's content add-on format. Packs you subscribe to in the Workshop (or a `.vocab.json` you put in the vault yourself) are listed at the bottom of the Word books page. "Add" makes your own copy, pictures included, so unsubscribing later doesn't affect it. When the author publishes a new version, only the new words are listed and you decide whether to add them. Existing words, your changes and words you deleted are left alone.
+The zip uses Forsion's content add-on format. Packs you subscribe to in the Workshop (or a `.vocab.json` you put in the vault yourself) are listed at the bottom of the Word books page. "Add" makes your own copy, pictures included, so unsubscribing later doesn't affect it. When the author publishes a new version, only the new words are listed and you decide whether to add them. Existing words, your changes and words you deleted are left alone. If a `.vocab.json` in the vault can't be read, the reason is shown in the same place.
+
+Which books you packed and which packs you added is recorded in `packs.json` in the plugin's data, one file per vault. If that file is damaged, the plugin leaves it alone and stops making and adding packs. Rename or delete it and reload the plugin to start over: new packs then get new IDs, and packs you already added show up as not added.
 
 A `.vocab.json` looks like this:
 
@@ -84,7 +87,7 @@ A `.vocab.json` looks like this:
 }
 ```
 
-`uid` is 6 to 32 lowercase letters and digits and never changes for the same book. `rev` must grow with every version. `lang` is one of en, ja, fr, de, es, it, pt, ko, ru. Only `w` is required for a word. Pictures go into `img/` in the same folder, named with English letters and digits, as PNG, JPG, GIF or WebP.
+`uid` is 6 to 32 lowercase letters and digits and never changes for the same book. `rev` must grow with every version. `lang` is one of en, ja, fr, de, es, it, pt, ko, ru. Only `w` is required for a word. Pictures go into `img/` in the same folder, named with English letters, digits, underscores and hyphens (60 characters at most), as PNG, JPG, GIF or WebP.
 
 ## Where progress is stored
 
