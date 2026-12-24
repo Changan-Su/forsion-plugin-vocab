@@ -85,8 +85,8 @@ const PAGE = {
   },
   learn() {
     const { g, q } = study; if (!q) return ''
-    const x = study.word(), n = g.ids.length, left = new Set(g.queue).size, tr = g.kind === 'try'
-    const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${Math.min(n - left + 1, n)} / ${n}</span>${bar(core.progress(g))}`
+    const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
+    const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
     const head = top(mid, tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`, 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const more = extraHtml(x), side = !!info?.isOpen, open = !side && more && (S.set.rich || narrow())
@@ -143,7 +143,7 @@ function impHtml() {
 async function impSave() {
   const B = I.sum; if (!B || B.bad || !B.words.length || I.saving) return
   I.saving = true; redraw()
-  try { await createBook({ name: I.name, lang: I.r.lang, words: B.words, extra: B.extra }); Object.assign(I, { raw: '', file: '', r: null, sum: null, name: '' }); S.page = 'books'; say(t('made'), { level: 'success', key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
+  try { await createBook({ name: I.name, lang: I.r.lang, words: B.words, extra: B.extra }); Object.assign(I, { raw: '', file: '', r: null, sum: null, name: '' }); S.page = 'books' } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
   I.saving = false; redraw()
 }
 function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); say(t('exported', { f: name }), { key: 'vocab' }) }
@@ -165,7 +165,7 @@ async function examDialog() {
       btn.onclick = async () => {
         for (const b of box.querySelectorAll('button')) b.disabled = true
         ln.querySelector('span').textContent = t('making')
-        try { await createBook({ name, lang: 'en', words: list.map((d) => ({ w: d.w, mean: d.m, ph: d.ph })) }); S.page = 'books'; say(t('made'), { level: 'success', key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
+        try { await createBook({ name, lang: 'en', words: list.map((d) => ({ w: d.w, mean: d.m, ph: d.ph })) }); S.page = 'books' } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
         dlg.close(); redraw()
       }
       box.append(ln)
@@ -203,11 +203,11 @@ async function linkDialog() {
     paint(); return () => ctl.forEach((c) => c.dispose())
   }, actions: [{ label: t('cancel') }, { label: t('linkGo'), primary: true, run: async () => {
     if (!p.word) return false
-    try { const { path, ...link } = p; for (const k of ['mean', 'ph', 'ex']) if (link[k] === link.word) link[k] = ''; await linkBook(path, link); S.page = 'books'; redraw(); say(t('made'), { level: 'success', key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false }
+    try { const { path, ...link } = p; for (const k of ['mean', 'ph', 'ex']) if (link[k] === link.word) link[k] = ''; await linkBook(path, link); S.page = 'books'; redraw() } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false }
   } }] })
 }
 const addMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [
-  { icon: 'upload', label: t('sFile'), run: () => goto('imp') }, { icon: 'graduation-cap', label: t('sExam'), disabled: !DATA.dict, run: () => void examDialog() },
+  { icon: 'upload', label: t('sFile'), run: () => goto('imp') }, ...(DATA.dict ? [{ icon: 'graduation-cap', label: t('sExam'), run: () => void examDialog() }] : []),
   { icon: 'database', label: t('sLink'), run: () => void linkDialog() }, { icon: 'new-page', label: t('sBlank'), run: blankDialog },
 ])
 function bookMenu(anchor, path) {
@@ -260,8 +260,8 @@ function mountMain(el, view) {
       if (S.phase === 'novault') return mid({ icon: 'languages', title: t('noVaultT'), line: t('noVaultD') })
       if (S.phase === 'unsupported') return mid({ icon: 'languages', title: t('oldT'), line: t('oldD') })
       if (S.phase === 'error') return mid({ icon: 'warning', title: t('errT'), line: errText(S.error), action: { label: t('retry'), run: () => { S.phase = 'loading'; void load() } } })
-      mid({ icon: 'languages', title: t('emptyT'), line: t('emptyD'), action: { label: t('sFile'), icon: 'upload', run: () => goto('imp') }, secondary: DATA.dict ? { label: t('sExam'), run: () => void examDialog() } : { label: t('sBlank'), run: blankDialog } })
-      const more = document.createElement('button'); more.className = 'vw-btn'; more.dataset.a = 'add'; more.style.cssText = 'margin:14px auto 0;display:flex'; more.textContent = t('more'); main.firstChild.firstChild.append(more); return
+      mid({ icon: 'languages', title: t('emptyT'), line: t(DATA.dict ? 'emptyD' : 'emptyD0'), action: { label: t('sFile'), icon: 'upload', run: () => goto('imp') }, secondary: DATA.dict ? { label: t('sExam'), run: () => void examDialog() } : { label: t('sBlank'), run: blankDialog } })
+      return
     }
     // 重画前后守住光标、选区和滚动位置
     const a = document.activeElement, k = box.contains(a) && a.dataset?.k, sel = k && [a.selectionStart, a.selectionEnd], key = pg + (study.q ? study.q.id + study.q.phase + study.q.kind : '') + (pg === 'words' ? W.path : ''), keep = key === lastKey ? main.querySelector('[data-keep]')?.scrollTop || 0 : 0
@@ -400,7 +400,7 @@ function mountInfo(el) {
   return () => { listeners.delete(draw); rec?.dispose(); box.remove() }
 }
 /** 笔记就是这条记录的正文，用宿主自己的编辑器写。 */
-function note(el, b, x) { try { return ctx.ui.mountRecord?.(el, { path: b.path, rowId: x.row, body: true, hideColumns: S.cols.get(b.path) || [] }) || null } catch { return null } }
+function note(el, b, x) { try { return ctx.ui.mountRecord?.(el, { path: b.path, rowId: x.row, body: true, hideColumns: b.cols }) || null } catch { return null } }
 function recordDialog(b, x) { let r = null; ctx.ui.openDialog({ title: disp(x), width: 'md', actions: [{ label: t('done'), primary: true }], mount(el) { try { r = ctx.ui.mountRecord?.(el, { path: b.path, rowId: x.row, body: true }) } catch { /* 这张表刚被挪走 */ } return () => r?.dispose() } }) }
 
 // ── 接进 Forsion ──────────────────────────────────────────────────────────

@@ -128,7 +128,7 @@ const core = (() => {
   const strip = (c) => clean(unxml(c.replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\[sound:[^\]]*\]/g, '')))
   /** 文字 → { fmt, rows, head, roles, lang }；认不出返回 null。 */
   function parseText(raw, name) {
-    let s = String(raw).replace(/^\uFEFF/, ''), d = null, html = false, anki = false, colNames = null
+    let s = String(raw).replace(/^\uFEFF/, ''), d = null, plain = false, html = false, anki = false, colNames = null
     for (let m; (m = /^#([\w ]+):([^\r\n]*)(\r?\n|$)/.exec(s));) {
       const k = m[1].toLowerCase(), v = m[2]; anki = true
       if (k === 'separator') d = SEP[v.trim().toLowerCase()] || v[0] || null
@@ -141,13 +141,13 @@ const core = (() => {
       for (const c of ['\t', ',', ';', '，', '|']) { const r = splitRows(s, c); if (r.length && r.filter((x) => x.length > 1).length >= Math.max(1, r.length * 0.7)) { d = c; break } }
       if (!d) { // 「canal 运河」：外文后面空一格接中文
         const ls = s.split(/\r?\n|\r/).filter((x) => x.trim()), re = /^(\S.*?)\s+((?:[a-z]{1,5}\.\s*)?[\u4e00-\u9fff（].*)$/i
-        if (ls.length && ls.filter((x) => re.test(x.trim()) && !/^[\u3040-\u30ff\u4e00-\u9fff]/.test(x.trim())).length >= ls.length * 0.7) { d = '\t'; s = ls.map((x) => x.trim().replace(re, '$1\t$2')).join('\n') }
+        if (ls.length && ls.filter((x) => re.test(x.trim()) && !/^[\u3040-\u30ff\u4e00-\u9fff]/.test(x.trim())).length >= ls.length * 0.7) { d = '\t'; plain = true; s = ls.map((x) => x.trim().replace(re, '$1\t$2')).join('\n') }
       }
     }
     let rows = splitRows(s, d)
     if (html || anki) rows = rows.map((r) => r.map(strip)).filter((r) => r.some(Boolean))
     const ext = (/\.(\w+)$/.exec(name || '') || [])[1]?.toLowerCase()
-    return shape(rows, { name, head: colNames && d ? splitRows(colNames, d)[0] : null, fmt: anki ? 'Anki' : d === '\t' ? (ext === 'csv' ? 'CSV' : 'TSV') : d ? 'CSV' : 'TXT' })
+    return shape(rows, { name, head: colNames && d ? splitRows(colNames, d)[0] : null, fmt: anki ? 'Anki' : plain ? 'TXT' : d === '\t' ? (ext === 'csv' ? 'CSV' : 'TSV') : d ? 'CSV' : 'TXT' })
   }
   const KANA = /[\u3040-\u30ff]/, HAN = /[\u4e00-\u9fff]/, IPA = /[ˈˌəɪʊɔæɑʃʒθðŋɛʁɡː̃]|^[/[].*[/\]]$/
   const frac = (a, re) => (a.length ? a.filter((x) => re.test(x)).length / a.length : 0)
@@ -282,7 +282,7 @@ const core = (() => {
       const x = { id, row: r.id, lang: map.lang, w, art, raw, m: parseMean(raw || d?.m || ''), ph: g('ph') || d?.ph || '', ex: g('ex'), extra: extra.map((c) => [c.name, text(r.cells[c.id])]).filter((e) => e[1]) }
       words.push(x); byId.set(id, x)
     }
-    return { path: db.path, name: db.name, lang: map.lang, map, words, byId, rows }
+    return { path: db.path, name: db.name, lang: map.lang, map, words, byId, rows, cols: db.columns.map((c) => c.id) }
   }
 
   // ── 排期：FSRS-4.5，权重和「记忆闪卡」同一套 ────────────────────────────
@@ -360,6 +360,7 @@ const core = (() => {
    * 一行的对齐。base = 上次看到的三格（没有 = 这张表还没对齐过），now = 现在的三格原文。
    * 返回要换上的进度；没有要换的返回 undefined。
    * - 和上次一样：不动。空格子不算用户的意思。
+   * - 表被同步或备份退回旧版：旧的「下次复习」不会晚于上次学它的那天，这样的行整行不算数，进度不跟着倒退。
    * - 不认识的写法（用户自己加的选项、不是日期的内容）：不动，也不会被覆盖。
    * - 没对齐过、插件也没有这个词的进度：表里写着什么就从什么开始（换电脑、智库从别处同步过来）。
    */
@@ -369,6 +370,7 @@ const core = (() => {
       if (st && st[0] !== '?' && st !== 'new' && !has) return { ...applyStatus(card, st, today, due), miss: Math.max(0, Math.round(num(now[2], 0))) }
       return st === 'easy' && !card.easy ? applyStatus(card, 'easy', today) : undefined
     }
+    if (due && due !== base[1] && has && (card.easy || (due <= card.last && !(due === today && eqSt(st, mine[0]))))) return undefined
     let c
     if (st && st[0] !== '?' && now[0] !== base[0] && !eqSt(st, mine[0])) c = applyStatus(card, st, today, now[1] !== base[1] ? due : '')
     else if (due && now[1] !== base[1] && due !== mine[1] && has && !card.easy) c = { ...card, due }
@@ -376,11 +378,11 @@ const core = (() => {
     if (now[2] !== base[2] && Number.isInteger(n) && n >= 0 && String(n) !== mine[2] && (c || has) && (c || card).s > 0) c = { ...(c || card), miss: n }
     return c
   }
-  /** 要写回表的格子。from = 现在的原文，落盘那一刻对不上就跳过。 */
-  function editsFor(book, cards, since) {
+  /** 要写回表的格子。from = 现在的原文，落盘那一刻对不上就跳过。hold[行] = 这一行等到比它更晚的作答才写。 */
+  function editsFor(book, cards, since, hold = {}) {
     const out = []
     for (const r of book.rows) {
-      const c = cards.get(r.id); if (!c || c.t <= since) continue
+      const c = cards.get(r.id); if (!c || c.t <= Math.max(since, hold[r.row] || 0)) continue
       const to = cellsOf(c), st = stKey(r.now[0]), e = { row: r.row, from: r.now, to, set: [] }
       if (st[0] !== '?' && !eqSt(st, to[0])) e.set.push(0)
       if ((r.now[1] === '' || isDay(r.now[1])) && r.now[1] !== to[1]) e.set.push(1)
@@ -507,7 +509,8 @@ const core = (() => {
     if (!g.queue.length && !g.tail && g.kind === 'new' && g.on.type) { g.tail = true; g.queue = g.ids.filter((i) => !g.easy[i] && KINDS.type.can(g.words.get(i))) }
     return g.queue.length > 0
   }
-  const progress = (g) => { const n = g.ids.length; return g.tail ? (n - g.queue.length) / n : g.ids.reduce((a, i) => a + Math.min(g.need, g.easy[i] ? g.need : g.hits[i] || 0), 0) / (n * g.need) }
+  /** 走到第几步，一共几步。新词每个要答对两次，所以按「答对的次数」数，不然头一遍一直停在第一个。 */
+  const steps = (g) => { const n = g.ids.length; return g.tail ? [n - g.queue.length, n] : [g.ids.reduce((a, i) => a + Math.min(g.need, g.easy[i] ? g.need : g.hits[i] || 0), 0), n * g.need] }
 
   // ── 声音 ────────────────────────────────────────────────────────────────
   // 系统列表里排第一的常是趣味音色（Albert、Bad News……），所以点名挑。
@@ -539,6 +542,6 @@ const core = (() => {
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, progress, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
   }
 })()

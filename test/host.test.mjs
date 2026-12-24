@@ -109,3 +109,11 @@ test('加词、改释义：重复的不加，格子刚被别处改过就不覆�
   const { h, app } = await host(); done(t)(app); assert.equal(await app.addWord(app.book(), ' Canal ', ''), false); assert.equal(await app.addWord(app.book(), 'quay', '码头'), true); await app.until(() => app.book().byId.has('en:quay'), '新词')
   const x = app.book().byId.get('en:canal'); h.edit(P, setCell('canal', core.COL.mean, '别处改的')); app.setMean(app.book(), x, '我改的'); eq(cell(h, 'canal', core.COL.mean), '别处改的')
 })
+test('sync.json 没了，表里的状态又和进度不一样：先不动那一行，再次答到才写', async (t) => {
+  const { h, app } = await host(); await app.play('new'); await app.settled(); app.dispose(); h.vdata.delete('sync.json'); const d = h.db(P); setCell('canal', ST, '已掌握')(d); h.vault.set(P, JSON.stringify(d)); h.snap.clear()
+  const b = await h.boot(); done(t)(b); await b.flush(); await b.settled(); eq([cell(h, 'canal'), cell(h, 'ferry')], ['已掌握', '在学']); await b.setStatus('en:canal', 'easy'); await b.settled(); eq(cell(h, 'canal'), '太简单')
+})
+test('整张表被同步退回旧版：进度不丢，也不把旧状态当成用户改的', async (t) => {
+  const { h, app } = await host(); done(t)(app); const old = h.vault.get(P); await app.play('new'); await app.settled(); const was = JSON.stringify([...app.S.cards].map(([k, c]) => [k, c.s, c.due]))
+  h.put(P, old); await sleep(60); await app.settled(); assert.equal(JSON.stringify([...app.S.cards].map(([k, c]) => [k, c.s, c.due])), was); assert.equal(app.counts().fresh, 0)
+})

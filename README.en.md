@@ -1,0 +1,83 @@
+# Words
+
+Learn vocabulary in Forsion. A word book is a database in your vault, in any language. Three question types are mixed (word to meaning, sound to meaning, type the word), and reviews are scheduled by how well you remember. The plugin never goes online.
+
+[中文](README.md)
+
+## How to use it
+
+1. Click Words on the left, then "Add word book": import a list, point to a database you already have, or start a blank one.
+2. Click New. A group is 10 words. Each word has to be answered correctly twice, with other words in between, and you type the whole group once at the end.
+3. Due words show up under Review, collected from all your word books.
+
+The left panel closes while you study and comes back when you leave.
+
+| Key | What it does |
+|---|---|
+| 1–4 | Pick an answer |
+| Space | Show the answer; after answering, go on |
+| Enter | Check what you typed; after answering, go on |
+| H | Hint |
+| P | Play the word |
+| I | Open the details panel, where you can write notes (only after answering) |
+
+Requires Forsion Desktop 2.15.0 or later and a local vault.
+
+## Importing
+
+Drop a file, choose one, or paste text. The plugin detects the format, guesses what each column is, then lists duplicates, words already in other books and words without a meaning. Nothing is written until you save the word book.
+
+| Format | Notes |
+|---|---|
+| TXT | One word per line, or a word followed by its Chinese meaning |
+| CSV / TSV | With or without a header row; UTF-8, UTF-16 and GB18030 |
+| Excel | `.xlsx`, first sheet. Save old `.xls` or password-protected files as a new file first |
+| Anki | Export as plain text from Anki; `.apkg` cannot be read directly |
+
+Each import creates a new word book and never adds to an existing one. Duplicate words become one row, with empty cells filled from the later ones. Words without a meaning are not asked until you add one in the word list.
+
+## Word books
+
+- Books made by the plugin live in `Plugins/vocab/` in your vault. They are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
+- When you point to an existing database, only three columns are added: Status, Next review and Missed.
+- Those three columns are written once, when you finish or leave a group. They stay empty for words you have not learned.
+- Changing Status in the table counts: "Too easy" retires a word, "New" starts it over. Clearing the cell or using an option of your own does not change your progress, and the plugin will not overwrite it.
+- If you send a word book to someone, the progress in those three columns goes with it.
+
+## Where progress is stored
+
+Progress is kept in the plugin's own data folder on this computer, by language and word. The same word in several books shares one record, and deleting a book does not lose it. In French, `le canal` and `canal` are the same word.
+
+- Progress is saved after each word, so closing the window halfway loses nothing.
+- On another computer, the plugin picks up from the three columns in the table.
+- If the progress file cannot be read, the plugin stops and names the file. It does not treat your words as new.
+
+## Marking and scheduling
+
+- In English, one wrong letter counts as close. In French, case and accents are ignored and the article is optional. In Japanese, kanji and kana are both accepted.
+- A word you missed or asked the answer for comes back tomorrow. One you got with a hint or one wrong letter comes back sooner than the rest. Intervals use the default FSRS-4.5 parameters, in whole days.
+- A word counts as Known when its interval reaches 21 days.
+- 20 new words and up to 100 reviews a day by default. Change this in settings.
+
+## Sound
+
+The plugin uses your system voices and picks one for the book's language. If there is no voice for that language, the speaker buttons and listening questions are left out.
+
+## Known limits
+
+- Desktop only.
+- Opening a book with thousands of words as a table is slow (about 4 seconds for 5,500 words). Browsing words inside the plugin uses its own list and is not affected.
+
+## Development
+
+```bash
+node tools/build.mjs            # joins src/ into main.js; commit the result
+node --test test/*.test.mjs     # unit tests
+./install.sh                    # installs into the Forsion on this computer
+```
+
+The walk-through in a real window is `test/ui.cjs`; run it inside the Forsion workspace.
+
+Question types are rows in the `KINDS` table in `src/core.js`. To add one, add a row there and its drawing in `BODY` in `src/ui.js`.
+
+Apache-2.0. Third-party content is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

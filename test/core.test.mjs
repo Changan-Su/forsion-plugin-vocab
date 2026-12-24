@@ -15,7 +15,7 @@ test('TXT：一行一个；一行里带中文释义也认', () => {
   const a = core.parseText('canal\n\nharbour\r\nferry\n', '我的词.txt')
   eq([a.fmt, a.name, a.lang, a.roles, a.rows.map((r) => r[0])], ['TXT', '我的词', 'en', ['word'], ['canal', 'harbour', 'ferry']])
   const b = core.parseText('canal 运河\ngive up v. 放弃\nharbour n. 港口')
-  eq([b.roles, b.rows], [['word', 'mean'], [['canal', '运河'], ['give up', 'v. 放弃'], ['harbour', 'n. 港口']]])
+  eq([b.fmt, b.roles, b.rows], ['TXT', ['word', 'mean'], [['canal', '运河'], ['give up', 'v. 放弃'], ['harbour', 'n. 港口']]])
 })
 test('CSV：引号、换行、表头，没表头靠内容猜', () => {
   const a = core.parseText('单词,音标,释义,例句,笔记\ncanal,kəˈnæl,"n. 运河, 水道","A ""big"" canal\nruns here.",x\n', 'a.csv')
@@ -135,6 +135,13 @@ test('对齐：用户改了状态就当真；清空、自己的选项、原样�
   eq([go(['在学', '2027-01-05', '3'], null, null)].map((x) => [core.statusOf(x), x.due, x.miss])[0], ['learning', '2027-01-05', 3]); assert.equal(go(['在学', '2027-01-05', ''], null), undefined)
 })
 
+test('对齐：表被退回旧版时进度不倒退；从别的电脑同步来的更晚的日期照收', () => {
+  const c = { ...core.grade({ s: 20, d: 5, due: D, last: '2026-12-04', reps: 4, miss: 0 }, 3, D), t: 5 }, base = ['已掌握', c.due, '']
+  assert.equal(core.statusOf(c), 'known'); assert.equal(core.mergeRow(c, base, ['在学', D, ''], D), undefined); assert.equal(core.mergeRow(c, base, ['在学', '2026-12-04', ''], '2027-01-03'), undefined); assert.equal(core.mergeRow(c, base, ['', '', ''], D), undefined)
+  assert.equal(core.mergeRow({ ...c, easy: true }, ['太简单', '', ''], ['在学', '2027-01-20', ''], D), undefined)
+  assert.equal(core.statusOf(core.mergeRow(c, base, ['在学', c.due, ''], D)), 'learning'); assert.equal(core.mergeRow(c, base, ['已掌握', '2027-06-01', ''], D).due, '2027-06-01'); assert.equal(core.mergeRow(c, base, ['已掌握', D, ''], D).due, D)
+})
+
 // ── 出题和一组的走法 ──
 const POOL = [w('canal', 'n. 运河；水道'), w('ferry', 'n. 渡船'), w('harbour', 'n. 港口'), w('narrow', 'adj. 狭窄的'), w('drift', 'v. 漂流'), w('channel', 'n. 水道，海峡'), w('anchor', 'n. 锚')]
 test('选项：四个、只有一个对、意思和答案重叠的不当干扰项、先挑同词性', () => {
@@ -145,7 +152,7 @@ function run(g, env, answer) { const log = []; for (let n = 0; n < 500; n++) { c
 test('新词：隔开答对两次才算会，最后每个词打一遍', () => {
   const words = POOL.slice(0, 5), g = core.newGroup({ kind: 'new', words, on: { audio: true, type: true } }), log = run(g, env, () => 'ok'), of = log.filter((x) => x[0] === 'en:canal')
   assert.equal(log.length, 15); eq(of.map((x) => x[1]), ['mean', 'audio', 'type']); eq(of.map((x) => x[3]), [false, true, true]); eq(of.map((x) => x[4]), [true, false, false])
-  const at = log.map((x, i) => (x[0] === 'en:canal' ? i : -1)).filter((i) => i >= 0); assert.ok(at[1] - at[0] >= 3); assert.equal(core.progress(g), 1); assert.equal(core.gradeOf(g, 'en:canal'), 3)
+  const at = log.map((x, i) => (x[0] === 'en:canal' ? i : -1)).filter((i) => i >= 0); assert.ok(at[1] - at[0] >= 3); eq(core.steps(g), [5, 5]); assert.equal(core.gradeOf(g, 'en:canal'), 3)
 })
 test('答错的很快再来一次，记成重来；提示记成困难；听不了就不出听音', () => {
   const words = POOL.slice(0, 5), g = core.newGroup({ kind: 'new', words, on: { audio: true, type: false } }); let missed = 0

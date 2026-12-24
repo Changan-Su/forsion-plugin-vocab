@@ -78,9 +78,13 @@ async function readSmall(name) {
   try { const d = JSON.parse(raw); if (d?.v === 1) return { data: d, ok: true } } catch { /* 往下走 */ }
   try { await ctx.storage.vault().move(name, `${name}.broken-${Date.now()}`); return { data: null, ok: true } } catch { return { data: null, ok: false } }
 }
-async function writeSmall(name, data, home) {
-  if (!S.readable[name === BOOKS ? 'books' : 'sync'] || root() !== home) return false
-  try { await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...data })); return true } catch (e) { console.error('[vocab] 没存上', name, e); return false }
+let writing = Promise.resolve() // 一份一份写；重读之前也等它写完，免得读回上一版
+function writeSmall(name, data, home) {
+  const text = JSON.stringify({ v: 1, ...data })
+  return (writing = writing.then(async () => {
+    if (!S.readable[name === BOOKS ? 'books' : 'sync'] || root() !== home) return false
+    try { await ctx.storage.vault().write(name, text); return true } catch (e) { console.error('[vocab] 没存上', name, e); return false }
+  }))
 }
 const saveBooks = () => writeSmall(BOOKS, { cur: S.cur, links: S.links }, S.home)
 const saveSync = () => writeSmall(SYNC, { books: S.sync }, S.home)
@@ -105,6 +109,7 @@ async function load() {
   redraw()
   try {
     for (let i = 0; !ctx.storage.vault(); i++) { if (i > 40) throw core.fail('tables'); await wait(250); if (stale()) return }
+    await writing
     const [cards, books, sync] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC)])
     if (stale()) return
     if (!study.busy()) { takeCards(cards); for (const l of S.unsaved) remember(l) }
@@ -151,14 +156,16 @@ function align() {
   const list = [], day = today(); let moved = false
   for (const b of S.books) {
     if (!b.map.status) continue
-    const led = S.sync[b.path], rows = led?.rows || {}, next = {}
+    const led = S.sync[b.path], rows = led?.rows || {}, next = {}, hold = led?.hold || {}
     for (const r of b.rows) {
       const c = core.mergeRow(S.cards.get(r.id), led ? rows[r.row] || ['', '', ''] : null, r.now, day)
       if (c) { list.push([r.id, c, 'user']); S.cards.set(r.id, { ...c, id: r.id, t: S.last }) } // 同一轮里别的词书要看到换过的
       if (r.now.some(Boolean)) next[r.row] = r.now
+      // 头一次见这张表：格子里已经有字，又和进度不一样，分不清是旧的还是用户改的，先不写，等再次答到
+      if (!led && r.now.some(Boolean) && S.cards.has(r.id) && core.cellsOf(S.cards.get(r.id)).join('|') !== [core.stKey(r.now[0]), r.now[1], r.now[2]].join('|')) hold[r.row] = S.last
     }
     if (!led || JSON.stringify(next) !== JSON.stringify(rows)) moved = true
-    S.sync[b.path] = { at: led?.at ?? 0, rows: next }
+    S.sync[b.path] = { at: led?.at ?? 0, rows: next, hold }
   }
   // 先记进度，再记「看到了哪些格子」：反过来的话，中间断掉这次改动就再也认不出来了
   const save = () => { if (!S.unsaved.length && !flushing && !S.late) void saveSync() } // 上次写表没落盘时，内存里看到的格子还不作数
@@ -179,7 +186,7 @@ async function doFlush() {
     let late = false
     for (const path of S.books.map((b) => b.path)) {
       const b = book(path); if (!b?.map.status || S.gone || root() !== home) continue
-      const led = () => (S.sync[path] ||= { at: 0, rows: {} }), upto = S.last, edits = core.editsFor(b, S.cards, led().at)
+      const led = () => (S.sync[path] ||= { at: 0, rows: {} }), upto = S.last, edits = core.editsFor(b, S.cards, led().at, led().hold)
       if (!edits.length) { led().at = upto; continue }
       let nothing = false
       const ok = ctx.databases.mutate(path, (d) => { if (root() !== home) return null; const x = core.applyEdits(d, edits, uiLang()); nothing = !x; return x })
