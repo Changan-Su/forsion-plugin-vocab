@@ -1,11 +1,13 @@
 /**
  * 动画检查：无头浏览器里跑真的 main.js（去掉大词典），宿主是假的，不占屏幕，不用起服务。约 20 秒。
  *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs          全部；截图写进 .raw/motion/（VOCAB_SHOTS 可改）
+ *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs --zoom=1.1  界面缩放不是 100% 时再跑一遍：位置差要按缩放折算
  *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs --neg    负对照：去掉「放到哪了」的判断，「同一状态重画不重放」应当变红，变红时退出码是 0
  * 每条动画停住、按 60 帧一格一格读位置和深浅。声音是假的 speechSynthesis，真的响不响要在有声音的窗口里听。
  */
 const fs = require('fs'), path = require('path'), DESK = process.env.GENESIS_DESKTOP || path.resolve(__dirname, '../../../Forsion-Genesis/desktop')
 const { chromium } = require(path.join(DESK, 'node_modules/playwright-core')), { findChromium } = require(path.join(DESK, 'scripts/lib/find-chromium.cjs'))
+const ZOOM = process.argv.find((a) => a.startsWith('--zoom='))?.slice(7) || '' // 界面缩放，和 Forsion 一样写在 body 上
 const NEG = process.argv.includes('--neg'), SHOTS = process.env.VOCAB_SHOTS || path.join(__dirname, '../.raw/motion')
 let good = 0; const bad = []
 const ok = (name, v, info = '') => { if (v) good++; else bad.push(name); console.log(`${v ? 'PASS' : 'FAIL'}  ${name}${info === '' ? '' : `  | ${info}`}`) }
@@ -69,11 +71,11 @@ function boot({ src, ICONS, WORDS, PIC }) {
     /** 把正在放的停住，一格一格读。 */
     film(sels = {}, ms = 420) {
       const as = R.live(); as.forEach((a) => a.pause()); const was = as.map((a) => a.currentTime), out = Object.fromEntries(Object.keys(sels).map((k) => [k, []]))
-      for (let t = 0; t <= ms; t += 1000 / 60) { as.forEach((a) => { a.currentTime = t }); for (const [k, s] of Object.entries(sels)) { const n = $(s), r = n.getBoundingClientRect(), c = getComputedStyle(n); out[k].push({ x: r.left, y: r.top, w: r.width, o: +c.opacity, mix: parseFloat(c.getPropertyValue('--vw-mix')) || 0, n: +c.getPropertyValue('--vw-n') || 0 }) } }
+      for (let t = 0; t <= ms; t += 1000 / 60) { as.forEach((a) => { a.currentTime = t }); for (const [k, s] of Object.entries(sels)) { const n = $(s), r = R.box(s), c = getComputedStyle(n); out[k].push({ ...r, o: +c.opacity, mix: parseFloat(c.getPropertyValue('--vw-mix')) || 0, n: +c.getPropertyValue('--vw-n') || 0 }) } }
       const names = as.map((a) => { const e = a.effect.getComputedTiming(); return { name: a.animationName, end: Math.round(e.endTime), delay: Math.round(e.delay), cls: a.effect.target.getAttribute('class') || a.effect.target.tagName } })
       as.forEach((a, i) => { a.currentTime = was[i]; a.play() }); return { out, names }
     },
-    box: (s) => { const r = $(s)?.getBoundingClientRect(); return r && { x: r.left, y: r.top, w: r.width } },
+    box: (s) => { const n = $(s), r = n?.getBoundingClientRect(), z = n?.currentCSSZoom || 1; return r && { x: r.left / z, y: r.top / z, w: r.width / z } }, // 折回元素自己的像素，各种界面缩放下用同一套数
   })
   R.remount(); return (async () => { for (let i = 0; i < 200 && S.phase !== 'ready'; i++) await wait(20); await H.saveSet({ group: 5, pics: false, auto: false }); return S.phase })()
 }
@@ -81,7 +83,7 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
 
 ;(async () => {
   const t0 = Date.now(), b = await chromium.launch({ executablePath: findChromium() }), errs = []
-  const open = async ({ reduce, size = { width: 760, height: 600 } } = {}) => { const c = await b.newContext({ viewport: size, reducedMotion: reduce ? 'reduce' : 'no-preference' }), p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); await p.setContent(`<!doctype html><html lang="zh" data-mode="light"><style>${HOST}</style><body><div id="app"></div></body></html>`); const s = await p.evaluate(boot, { src, ICONS, WORDS, PIC }); if (s !== 'ready') throw new Error(`插件没起来：${s}`); return p }
+  const open = async ({ reduce, size = { width: 760, height: 600 } } = {}) => { const c = await b.newContext({ viewport: { width: Math.round(size.width * (ZOOM || 1)), height: Math.round(size.height * (ZOOM || 1)) }, reducedMotion: reduce ? 'reduce' : 'no-preference' }), p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); await p.setContent(`<!doctype html><html lang="zh" data-mode="light"><style>${HOST}</style><body style="zoom:${ZOOM || 1}"><div id="app"></div></body></html>`); const s = await p.evaluate(boot, { src, ICONS, WORDS, PIC }); if (s !== 'ready') throw new Error(`插件没起来：${s}`); return p }
   const finish = async () => { ok('没有报错', !errs.length, errs.slice(0, 3).join(' | ')); console.log(`\n${good} 过 ${bad.length} 不过${bad.length ? `：${bad.join('；')}` : ''}，${((Date.now() - t0) / 1000).toFixed(0)} 秒`); await b.close() }
   const P = await open(), run = (f, a) => P.evaluate(f, a)
   /** 摆好 → 量 → 走一步 → 逐格读。prep / go 是写在页面里跑的代码。 */

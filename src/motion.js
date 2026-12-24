@@ -28,10 +28,10 @@ function mountMotion(main) {
   }
 
   const rectOf = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width } }
-  /** 从 from 滑到现在的位置：差多少写进 --vw-dx / --vw-dy，关键帧 vw-move 用。没挪就返回 false。 */
+  /** 从 from 滑到现在的位置。量到的是屏幕像素，translate 用元素自己的像素，界面缩放不是 100% 时要折算。差多少写进 --vw-dx / --vw-dy，关键帧 vw-move 用。没挪就返回 false。 */
   function shift(el, from) {
     const r = rectOf(el); if (!r || !from) return false
-    const dx = from.x - r.x, dy = from.y - r.y; if (Math.abs(dx) + Math.abs(dy) < 0.5) return false
+    const z = el.currentCSSZoom || 1, dx = (from.x - r.x) / z, dy = (from.y - r.y) / z; if (Math.abs(dx) + Math.abs(dy) < 0.5) return false
     el.style.setProperty('--vw-dx', `${dx}px`); el.style.setProperty('--vw-dy', `${dy}px`); return true
   }
   const veil = (n) => { const c = getComputedStyle(n); return { o: +c.opacity, y: parseFloat(c.translate.split(' ')[1]) || 0 } }
@@ -45,7 +45,7 @@ function mountMotion(main) {
     if (reduced.matches || prev?.page !== 'learn') return {}
     for (const r of runs.values()) { const now = r.el?.getAnimations().find((x) => x.animationName)?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
     const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
-    return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).w / i.parentNode.clientWidth) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
+    return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).w / rectOf(i.parentNode).w) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
   }
 
   const step = (n) => Math.min(25, 100 / Math.max(1, n - 1)) // 一个比一个晚多少：缺省 25ms，个数多就压短，最后一个最晚 100ms 起步
