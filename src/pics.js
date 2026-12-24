@@ -151,17 +151,22 @@ async function picCands(x, q) {
   return { q: q || '', list: q ? await picSearch(from, q) : [] }
 }
 const picChoose = async (x, c, q) => picSave(x, await picTake(c.img), { ...credit(c, q), u: 1 })
+/** 打不开的不收；边长或大小超过的缩一缩，动图保持原样。 */
+async function picFit(bytes, kind, side, most) {
+  if (typeof createImageBitmap !== 'function') return { bytes, kind }
+  let b; try { b = await createImageBitmap(new Blob([bytes])) } catch { throw core.fail('pic_file') }
+  const k = Math.min(1, side / Math.max(b.width, b.height))
+  if (kind !== 'gif' && (k < 1 || bytes.length > most || kind === 'avif')) {
+    const c = new OffscreenCanvas(Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height)
+    bytes = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.86 })).arrayBuffer()); kind = 'webp'
+  }
+  b.close(); return { bytes, kind }
+}
 async function picOwn(x, file) {
   if (file.size > 30 * 1024 * 1024) throw core.fail('pic_big')
-  let bytes = new Uint8Array(await file.arrayBuffer()), kind = core.picKind(bytes); if (!kind) throw core.fail('pic_file')
-  if (typeof createImageBitmap === 'function') { // 打不开的不收；太大的缩一缩，动图保持原样
-    let b; try { b = await createImageBitmap(new Blob([bytes])) } catch { throw core.fail('pic_file') }
-    const k = Math.min(1, 1600 / Math.max(b.width, b.height))
-    if (kind !== 'gif' && (k < 1 || bytes.length > 2e6 || kind === 'avif')) { const c = new OffscreenCanvas(Math.round(b.width * k), Math.round(b.height * k)); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); bytes = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.86 })).arrayBuffer()); kind = 'webp' }
-    b.close()
-  }
-  if (bytes.length > 1e7) throw core.fail('pic_big')
-  await picSave(x, { bytes, kind }, { k: 'own', q: P.map.get(x.id)?.q })
+  const raw = new Uint8Array(await file.arrayBuffer()), kind = core.picKind(raw); if (!kind) throw core.fail('pic_file')
+  const got = await picFit(raw, kind, 1600, 2e6); if (got.bytes.length > 1e7) throw core.fail('pic_big')
+  await picSave(x, got, { k: 'own', q: P.map.get(x.id)?.q })
 }
 const picNone = (x) => putPics([{ id: x.id, k: 'none', q: P.map.get(x.id)?.q }])
 /** 收回上面的决定，回到缺省的顺序。 */

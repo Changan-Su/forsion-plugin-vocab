@@ -6,7 +6,7 @@ const real = globalThis.setTimeout, SPEED = 60
 export const sleep = (ms) => new Promise((r) => real(r, ms))
 const END = '\nreturn () => { S.gone = true'
 if (SRC.split(END).length !== 2) throw new Error('main.js 的结尾变了，测试钩子插不进去')
-const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, loadPics, askPics })${END}`)
+const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics })${END}`)
 
 function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
@@ -58,12 +58,12 @@ export function makeHost() {
       storage: { ...store(() => h.data, ''), vault: () => { const r = h.root; return r ? store(() => { if (h.root !== r) throw new Error('库已经换了'); return (root0[r] ||= r === '/v' ? h.vdata : new Map()) }, 'v:') : null } },
       app: {
         vaultRoot: () => h.root, workFolder: () => 'Plugins/vocab', openFile() {}, onVaultEvent: (f) => { h.events = f; return () => {} },
-        readFile: async (p) => h.vault.get(p) ?? null,
+        readFile: async (p) => h.vault.get(p) ?? null, listFiles: async () => [...h.vault.keys()], readBytes: async (p) => { const v = h.vault.get(p); return v === undefined ? null : typeof v === 'string' ? new TextEncoder().encode(v) : v }, writeBytes: async (p, b) => { h.vault.set(p, b); h.writes.push(p) },
         writeFileScoped: async (p, x, root, { create } = {}) => { if (root !== h.root) return false; if (create && h.vault.has(p)) return false; h.put(p, x); h.writes.push(p); return true },
       },
       databases: {
         subscribe: (cb, paths) => {
-          const s = () => cb({ ready: h.ready, databases: h.ready ? (paths || [...h.vault.keys()]).map((p) => [p, table(p)]).filter((x) => x[1]).map(([path, d]) => ({ path, name: d.name, kind: h.notes_?.has(path) ? 'notes' : 'table', columns: d.columns.map((c) => ({ id: c.id, name: c.name, base: c.type })), rows: d.rows.map((r) => ({ id: r.id, name: '', cells: r.cells })) })) : [] })
+          const s = () => cb({ ready: h.ready, databases: h.ready ? (paths || [...h.vault.keys()].filter((p) => /\.db$/.test(p))).map((p) => [p, table(p)]).filter((x) => x[1]).map(([path, d]) => ({ path, name: d.name, kind: h.notes_?.has(path) ? 'notes' : 'table', columns: d.columns.map((c) => ({ id: c.id, name: c.name, base: c.type })), rows: d.rows.map((r) => ({ id: r.id, name: '', cells: r.cells })) })) : [] })
           h.subs.add(s); s(); return () => h.subs.delete(s)
         },
         setCell: (p, row, col, v, exp) => { const d = table(p), r = d?.rows.find((x) => x.id === row); if (!r || (exp && (r.cells[col] ?? null) !== exp.value)) return false; h.edit(p, (q) => { const c = q.rows.find((x) => x.id === row).cells; if (v === undefined) delete c[col]; else c[col] = v }); return true },

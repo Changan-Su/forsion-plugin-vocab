@@ -114,7 +114,7 @@ const PAGE = {
   modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = d.sound && !env.voice(book()?.lang || 'en'), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute ? 'd_audioNo' : `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
     <div class="vw-books">${S.books.map((b) => { const n = b.words.length, a = learnedOf(b), cur = b === book(); return `<div class="vw-bk"><button class="vw-cover ${shade(b)}" data-open="${esc(b.path)}"><b>${esc(b.name)}</b><i>${t('words', { n: fmt(n) })}</i><u>${langMark(b.lang)}</u></button><h4><span style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</span>${cur ? `<span class="vw-tag">${t('current')}</span>` : ''}</h4>${bar(n ? a / n : 0)}<div class="r vw-num"><span>${fmt(a)} / ${fmt(n)}</span><span style="display:flex;margin-right:-6px">${cur ? '' : `<button class="vw-btn" data-use="${esc(b.path)}">${t('use')}</button>`}<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button></span></div></div>` }).join('')}</div>
-    <p class="vw-mut" style="margin:40px 0 0">${t('booksNote')}</p></div></div></div>`,
+    ${packsHtml()}<p class="vw-mut" style="margin:40px 0 0">${t('booksNote')}</p></div></div></div>`,
   words() {
     const b = book(W.path); if (!b) { S.page = 'books'; return PAGE.books() }
     return `<div class="vw-in">${top(`<b>${esc(b.name)}</b><span class="vw-num vw-mut vw-meta vw-hide" style="margin-left:10px">${t('words', { n: fmt(b.words.length) })}</span>`, `<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button>${b === book() ? `<span class="vw-tag" style="margin:0 8px">${t('current')}</span>` : `<button class="vw-pri" data-use="${esc(b.path)}" style="height:30px;min-width:0;padding:0 14px!important">${t('use')}</button>`}`, 'books')}
@@ -123,7 +123,7 @@ const PAGE = {
       <div class="vw-list" data-keep="list" data-list><div></div></div></div>`
   },
   imp: () => `<div class="vw-in">${top(`<b>${t('imT')}</b>`, '', 'books')}<div class="vw-page" data-keep="imp"><div class="vw-wrap"><div class="vw-imp"><div class="vw-drop"><textarea spellcheck="false" data-k="raw" data-in="raw" aria-label="${t('drop')}" placeholder="${t('drop')}">${esc(I.raw)}</textarea><div><button class="vw-btn fill" data-a="pickfile">${ic('upload', 15)}${t('pick')}</button><span class="vw-mut vw-meta" style="margin-left:6px">${esc(I.file)}</span></div></div>
-    <div class="vw-sup"><div class="vw-mut vw-meta">${t('kindsT')}</div>${['txt', 'csv', 'xls', 'anki'].map((k) => `<div>${t(`f_${k}`)}<small>${t(`f_${k}D`)}</small></div>`).join('')}</div></div><div class="vw-out">${impHtml()}</div></div></div></div>`,
+    <div class="vw-sup"><div class="vw-mut vw-meta">${t('kindsT')}</div>${['txt', 'csv', 'xls', 'anki', 'pack'].map((k) => `<div>${t(`f_${k}`)}<small>${t(`f_${k}D`)}</small></div>`).join('')}</div></div><div class="vw-out">${impHtml()}</div></div></div></div>`,
 }
 /** 首页那张小卡：有词书、开关没动过、这台设备上用得了，才出现。 */
 const askPics = () => S.set.pics === null && S.setOk && P.ok === true && S.books.length > 0 && canPics()
@@ -132,35 +132,46 @@ const warn = () => { const w = warnText(); return w ? `<div class="vw-warn">${es
 let narrow = () => false
 
 // ── 导入页的三步：认格式 → 对列 → 汇总 ──
-const I = { raw: '', file: '', r: null, name: '', err: '', busy: false, sum: null }
+const I = { raw: '', file: '', r: null, pack: null, name: '', err: '', busy: false, sum: null }
 const W = { path: '', q: '', f: 'all', adding: false, aw: '', am: '', rows: [] }
 function impSum() { I.sum = I.r ? core.buildImport(I.r, { have: new Set(S.books.flatMap((b) => [...b.byId.keys()])), dict, colName: (n) => t('colN', { n }) }) : null }
 function impRead(r, name) { I.r = r; I.err = r ? '' : t('noParse'); if (r) I.name = core.fileName(name || r.name || '') || t('pasted'); impSum() }
 async function impFile(f) {
-  Object.assign(I, { raw: '', file: f.name, r: null, sum: null, err: '', busy: true }); redraw()
+  Object.assign(I, { raw: '', file: f.name, r: null, pack: null, sum: null, err: '', busy: true }); redraw()
   try {
     if (f.size > core.MAX) throw core.fail('too_big')
-    const bytes = new Uint8Array(await f.arrayBuffer()), r = await core.parseFile(bytes, f.name)
-    impRead(r, f.name.replace(/\.\w+$/, ''))
+    const bytes = new Uint8Array(await f.arrayBuffer()), pack = await core.openPack(bytes, f.name), r = pack ? null : await core.parseFile(bytes, f.name)
+    if (pack) { I.pack = pack; I.name = pack.pack.name || t('blankName') } else impRead(r, f.name.replace(/\.\w+$/, ''))
   } catch (e) { I.err = errText(e) }
   I.busy = false; redraw()
 }
 function impHtml() {
   const r = I.r, B = I.sum
   if (I.busy) return `<div class="vw-step"><p>${t('reading')}</p></div>`
+  if (I.pack) return packImp()
   if (!r) return I.err ? `<div class="vw-step"><p>${esc(I.err)}</p></div>` : ''
   const li = (k, list) => (list.length ? `<div data-sum="${k}"><b>${t(`m_${k}`, { n: fmt(list.length) })}</b><span class="vw-mut" style="margin-left:10px">${esc([...new Set(list)].slice(0, 6).join(uiLang() === 'zh' ? '、' : ', '))}${new Set(list).size > 6 ? '…' : ''}</span></div>` : ''), cls = (i) => ({ word: 'w', skip: 'skip' })[r.roles[i]] || 'mut'
   return `<div class="vw-step"><h3 style="display:flex;align-items:center;gap:10px">${t('got', { f: r.fmt, c: r.n, r: fmt(r.rows.length) })}<span data-ctl="lang"></span></h3><p>${t('gotS')}</p><div class="vw-tw"><table class="vw-t"><tr>${r.roles.map((q, i) => `<th>${r.head ? `<div style="padding:8px 0 5px">${esc(r.head[i])}</div>` : ''}<div data-ctl="role" data-i="${i}" style="margin:${r.head ? 0 : 8}px 0 8px"></div></th>`).join('')}</tr>${r.rows.slice(0, 6).map((w) => `<tr>${w.map((c, i) => `<td class="${cls(i)}">${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>${r.rows.length > 6 ? `<div class="vw-faint vw-meta" style="margin-top:8px">${t('moreRows', { n: fmt(r.rows.length - 6) })}</div>` : ''}</div>
     <div class="vw-step"><div class="vw-card vw-tot">${B.bad ? `<div>${t('needWord')}</div>` : `<div data-sum="total"><b>${t('m_total', { n: fmt(B.words.length) })}</b></div>${li('dup', B.dup)}${li('in', B.inb)}${li('fill', B.filled)}${li('no', B.noM)}`}</div>
     <div style="display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap"><input class="vw-name" data-k="name" data-in="name" value="${esc(I.name)}" aria-label="${t('name')}" placeholder="${t('name')}"><button class="vw-pri" data-a="impsave" ${B.bad || !B.words.length || I.saving ? 'disabled' : ''}>${t('saveBook')}</button></div></div>`
 }
+function packImp() {
+  const { pack: p, img } = I.pack, had = packIn(p.uid)?.book, lost = p.words.filter((x) => x.pic && !img.has(x.pic)).length
+  return `<div class="vw-step"><h3>${t('packGot', { l: langName(p.lang), n: fmt(p.words.length) })}</h3>${had ? `<p>${t('packIn', { b: esc(had.name) })}</p>` : ''}${lost ? `<p>${t(img.size ? 'packLeft' : 'packNoImg', { n: fmt(lost) })}</p>` : ''}<div class="vw-tw"><table class="vw-t">${p.words.slice(0, 6).map((x) => `<tr><td class="w">${esc(x.w)}</td><td class="mut">${esc(x.mean)}</td></tr>`).join('')}</table></div>${p.words.length > 6 ? `<div class="vw-faint vw-meta" style="margin-top:8px">${t('moreRows', { n: fmt(p.words.length - 6) })}</div>` : ''}</div>
+    <div class="vw-step"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><input class="vw-name" data-k="name" data-in="name" value="${esc(I.name)}" aria-label="${t('name')}" placeholder="${t('name')}"><button class="vw-pri" data-a="impsave" ${!p.words.length || I.saving ? 'disabled' : ''}>${t('saveBook')}</button></div></div>`
+}
 async function impSave() {
+  if (I.pack && !I.saving) {
+    I.saving = true; redraw()
+    try { await addPack({ ...I.pack.pack, name: core.fileName(I.name) || I.pack.pack.name }, async (k) => I.pack.img.get(k)); Object.assign(I, { file: '', pack: null, name: '' }); S.page = 'books' } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
+    I.saving = false; return redraw()
+  }
   const B = I.sum; if (!B || B.bad || !B.words.length || I.saving) return
   I.saving = true; redraw()
   try { await createBook({ name: I.name, lang: I.r.lang, words: B.words, extra: B.extra }); Object.assign(I, { raw: '', file: '', r: null, sum: null, name: '' }); S.page = 'books' } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) }
   I.saving = false; redraw()
 }
-function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); say(t('exported', { f: name }), { key: 'vocab' }) }
+function download(name, text, type = 'text/plain;charset=utf-8', more = '') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); say(t('exported', { f: name }) + more, { key: 'vocab' }) }
 
 // ── 对话框：考试词表、空白词书、已有的数据库 ──
 const field = (el, label, node) => { const d = document.createElement('div'), l = document.createElement('label'); l.textContent = label; d.append(l, node); el.append(d) }
@@ -228,7 +239,7 @@ function bookMenu(anchor, path) {
   const b = book(path); if (!b) return
   ctx.ui.contextMenu({ anchor, align: 'end' }, [
     { icon: 'database', label: t('openDb'), run: () => ctx.app.openFile(b.path) },
-    { icon: 'download', label: t('expT'), run: () => download(`${core.fileName(b.name)}.txt`, core.toTxt(b)) }, { icon: 'download', label: t('expC'), run: () => download(`${core.fileName(b.name)}.csv`, core.toCsv(b, uiLang())) },
+    { icon: 'download', label: t('expT'), run: () => download(`${core.fileName(b.name)}.txt`, core.toTxt(b)) }, { icon: 'download', label: t('expC'), run: () => download(`${core.fileName(b.name)}.csv`, core.toCsv(b, uiLang())) }, { separator: true }, { icon: 'package', label: t('packMenu'), run: () => packDialog(b) },
   ])
 }
 
@@ -265,7 +276,7 @@ function mountSettings(page) {
 function mountMain(el, view) {
   mainView = view || null
   const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
-  box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg" hidden>'
+  box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg,.json,.zip" hidden>'
   el.append(box); mainBox = box
   const [bg, main, file] = box.children
   let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
@@ -347,6 +358,7 @@ function mountMain(el, view) {
     if (d.bm) return bookMenu(n, d.bm)
     if (d.wm) return wordMenu(n, d.wm)
     if (d.go) return void window.open(d.go, '_blank')
+    if (d.pack) return void onPack(+d.pack)
     if (d.kd) return saveSet({ on: { ...S.set.on, [d.kd]: !S.set.on[d.kd] } })
     if (d.try) return begin('try', d.try)
     if (d.a) ACT[d.a]?.(d, n)
@@ -360,7 +372,7 @@ function mountMain(el, view) {
       const v = [...q.v]; main.querySelectorAll('.vw-slots s:not(.fix)').forEach((s, i) => { s.textContent = v[i] || ''; s.toggleAttribute('data-cur', i === v.length) })
     } else if (k === 'q') { W.q = n.value; W.rows = rowsOf(); const l = main.querySelector('[data-list]'); l.scrollTop = 0; drawList() } else if (k === 'aw' || k === 'am') W[k] = n.value
     else if (k === 'name') I.name = n.value
-    else if (k === 'raw') { I.raw = n.value; I.file = ''; clearTimeout(rawTimer); rawTimer = setTimeout(() => { if (I.raw.trim()) impRead(core.parseText(I.raw, ''), ''); else Object.assign(I, { r: null, sum: null, err: '' }); draw() }, 260) }
+    else if (k === 'raw') { I.raw = n.value; I.file = ''; clearTimeout(rawTimer); rawTimer = setTimeout(() => { I.pack = null; if (I.raw.trim()) impRead(core.parseText(I.raw, ''), ''); else Object.assign(I, { r: null, sum: null, err: '' }); draw() }, 260) }
   }
   box.addEventListener('input', (e) => { if (!e.isComposing) onIn(e.target) })
   box.addEventListener('compositionstart', () => { composing = true })
@@ -455,11 +467,12 @@ ctx.registerCommand({ id: 'vocab-import', title: () => t('cmdImport'), keywords:
 
 const offs = []
 offs.push(ctx.subscribeLocale?.(redraw))
-let rescan = 0
+let rescan = 0, refind = 0
 offs.push(ctx.app.onVaultEvent?.((events) => {
   if (!awake) return
   if (events.some((e) => e.kind === 'vault')) return void load()
   for (const e of events) if (e.kind === 'rename' && (e.folder || /\.db$/i.test(e.path))) void moved(e.from, e.path, e.folder)
+  if (events.some((e) => core.PACK_FILE.test(e.path || '') || core.PACK_FILE.test(e.from || '') || (e.kind === 'rename' && e.folder))) { clearTimeout(refind); refind = setTimeout(() => { if (!S.gone && S.phase === 'ready') void findPacks() }, 900) }
   // 改动已有的表由订阅通知；只有一种例外：之前读坏、现在修好的词书
   if (events.some((e) => (/\.db$/i.test(e.path || '') && (e.kind !== 'modify' || (!book(e.path) && (S.links[e.path] || S.sync[e.path])))) || (e.kind === 'rename' && e.folder))) { clearTimeout(rescan); rescan = setTimeout(() => { if (!S.gone && S.phase === 'ready') void load() }, 700) }
 }))
@@ -467,4 +480,4 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
 let day = today()
 const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
 const setReady = loadSet()
-return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }
+return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }

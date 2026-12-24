@@ -539,6 +539,78 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
   const hash = (s) => { let a = 0x811c9dc5, b = 0x1505; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0 } return (a >>> 0).toString(36) + (b >>> 0).toString(36) }
 
+  // ── 词书包 ──────────────────────────────────────────────────────────────
+  // 别人能直接用的一份词书：一个 zip，content/ 里是「编号.vocab.json」和 img/ 里的图。照 Forsion 的「内容拓展」来：没有代码，名字只用英文字母和数字。
+  // uid 跟着这本书不变，rev 每打一次包就变大：收到的人靠它俩认出「同一本的新版」。
+  const PACK_KIND = 'forsion-vocab-book', PACK_FILE = /\.vocab\.json$/i, PACK_IMG = /^img\/[\w-]{1,60}\.(png|jpe?g|gif|webp)$/i, PACK_MAX = { words: 50000, cols: 20, files: 480, bytes: 45 * 1024 * 1024 }
+  const mineCols = new Set(Object.values(NAMES).flatMap((n) => [n.status, n.due, n.miss]))
+  /** 只写词书本身的内容。状态、下次复习、记错不写；自建的列只写点名的；pics：词 id → 包里的图。 */
+  function toPack(b, { uid, rev, name, cols = [], pics = new Map() }) {
+    const keep = cols.filter((c) => !mineCols.has(c))
+    return JSON.stringify({
+      kind: PACK_KIND, v: 1, uid, rev, name, lang: b.lang, ...(keep.length ? { cols: keep } : {}),
+      words: b.words.map((x) => {
+        const own = Object.fromEntries(x.extra.filter((e) => keep.includes(e[0]))), mean = x.raw || x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；')
+        return { w: x.art + x.w, ...(mean ? { mean } : {}), ...(x.ph ? { ph: x.ph } : {}), ...(x.ex ? { ex: x.ex } : {}), ...(pics.has(x.id) ? { pic: pics.get(x.id) } : {}), ...(Object.keys(own).length ? { own } : {}) }
+      }),
+    }, null, 1)
+  }
+  /** 读别人给的词书包。里面写什么都不当真：只取认得的几项，限长，去重；own 换成按列的序号存，和导入的词一个样。 */
+  function readPack(raw) {
+    let d; try { d = JSON.parse(raw) } catch { throw fail('pack') }
+    if (d?.kind !== PACK_KIND) throw fail('pack')
+    if (d.v !== 1) throw fail('pack_newer')
+    if (!LANGS[d.lang] || !Array.isArray(d.words) || d.words.length > PACK_MAX.words || !/^[a-z0-9]{6,32}$/.test(d.uid || '')) throw fail('pack')
+    const s = (v, n) => (typeof v === 'string' ? clean(v.slice(0, n)) : ''), cols = [...new Set((Array.isArray(d.cols) ? d.cols : []).map((c) => s(c, 60)).filter((c) => c && !mineCols.has(c)))].slice(0, PACK_MAX.cols), seen = new Set(), words = []
+    for (const x of d.words) {
+      const w = s(x?.w, 200), id = kid(d.lang, w); if (!id || seen.has(id)) continue
+      seen.add(id); const own = {}; cols.forEach((c, i) => { const v = x.own && Object.hasOwn(x.own, c) ? s(x.own[c], 2000) : ''; if (v) own[i] = v })
+      words.push({ id, w, mean: s(x.mean, 2000), ph: s(x.ph, 200), ex: s(x.ex, 2000), pic: PACK_IMG.test(x.pic || '') ? x.pic : '', own })
+    }
+    return { uid: d.uid, rev: Number.isFinite(d.rev) ? d.rev : 0, name: fileName(s(d.name, 200)), lang: d.lang, cols, words }
+  }
+  const packManifest = ({ uid, name, version, n }) => JSON.stringify({ id: `vocab-${uid}`, name, version, apiVersion: 2, description: `${name}（${n} 个词）`, extends: { id: 'vocab' }, content: { root: 'content' } }, null, 2)
+  const nextVer = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || ''); return m ? `${m[1]}.${m[2]}.${+m[3] + 1}` : '1.0.0' }
+  /** 作者后来加的词：加进来时没见过、书里现在也没有的。用户自己删掉的词不会又冒出来。 */
+  const packNews = (pack, seen, have) => { const s = new Set(seen); return pack.words.filter((x) => !s.has(x.id) && !have.has(x.id)) }
+  /** 往已有的词书后面加几行。纯函数：行号和列号都由调用方先定好。已经在书里的词跳过；没有要加的返回 null。 */
+  function addRows(db, map, list, cols, ui) {
+    const have = new Set(db.rows.map((r) => kid(map.lang, rowWord(db, map, r)))), add = list.filter((x) => !have.has(kid(map.lang, x.w))); if (!add.length) return null
+    const more = [], pic = map.pic || COL.pic; if (add.some((x) => x.pic) && !db.columns.some((c) => c.id === pic)) more.push({ id: COL.pic, name: NAMES[ui].pic, type: 'file' })
+    const at = cols.map((c, i) => { if (!add.some((x) => x.own?.[i])) return ''; const old = db.columns.find((k) => k.name === c.name && k.type === 'text' && !Object.values(map).includes(k.id)); if (!old) more.push({ id: c.id, name: c.name, type: 'text' }); return old?.id || c.id })
+    const rows = add.map((x) => { const cells = { [map.word]: x.w }; for (const k of ['mean', 'ph', 'ex']) if (map[k] && x[k]) cells[map[k]] = x[k]; if (x.pic) cells[pic] = x.pic; at.forEach((id, i) => { if (id && x.own?.[i]) cells[id] = x.own[i] }); return { id: x.row, cells } })
+    return { ...db, columns: more.length ? [...db.columns, ...more] : db.columns, rows: [...db.rows, ...rows] }
+  }
+  const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+  async function deflate(b) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) }
+  /** [{ name, data }] → zip。文字压一压，图片原样放。 */
+  async function makeZip(files) {
+    const enc = new TextEncoder(), parts = [], dir = []; let at = 0, size = 0
+    const le = (...xs) => { const out = []; for (const [v, n] of xs) for (let i = 0; i < n; i++) out.push((v >>> (8 * i)) & 255); return new Uint8Array(out) }
+    for (const f of files) {
+      const name = enc.encode(f.name), raw = typeof f.data === 'string' ? enc.encode(f.data) : f.data, zip = typeof f.data === 'string', data = zip ? await deflate(raw) : raw, crc = crc32(raw)
+      const head = [[20, 2], [0x800, 2], [zip ? 8 : 0, 2], [0, 2], [0x5a21, 2], [crc, 4], [data.length, 4], [raw.length, 4], [name.length, 2], [0, 2]] // 日期固定成 2025-01-01：内容一样，打出来的 zip 就一样
+      const local = le([0x04034b50, 4], ...head); parts.push(local, name, data)
+      const entry = [le([0x02014b50, 4], [20, 2], ...head, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]), name]; dir.push(...entry); size += entry[0].length + name.length
+      at += local.length + name.length + data.length
+    }
+    return new Uint8Array(await new Blob([...parts, ...dir, le([0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [at, 4], [0, 2])]).arrayBuffer())
+  }
+  /** 选进来的文件是不是词书包：单独的 JSON，或者整个 zip。不是返回 null。img：包里的图 → 字节。 */
+  async function openPack(bytes, name) {
+    if (bytes.length > MAX) throw fail('too_big')
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      if (!/\.zip$/i.test(name)) return null
+      const list = zipEntries(bytes), one = list.filter((e) => PACK_FILE.test(e.name)); if (!one.length) throw fail('pack')
+      const pack = readPack(decode(await unzip(bytes, one[0]))), dir = one[0].name.replace(/[^/]*$/, ''), want = new Set(pack.words.map((x) => x.pic).filter(Boolean)), img = new Map()
+      for (const e of list) { const k = e.name.startsWith(dir) ? e.name.slice(dir.length) : ''; if (want.has(k) && e.size <= 1e7) img.set(k, await unzip(bytes, e)) }
+      return { pack, img }
+    }
+    if (!/\.json$/i.test(name)) return null
+    return { pack: readPack(decode(bytes)), img: new Map() }
+  }
+
   // ── 判分 ────────────────────────────────────────────────────────────────
   const letters = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M}]/gu, '')
   const fold = (s) => letters(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').toLowerCase()
@@ -664,6 +736,6 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
     grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
-    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, picKind, hash,
+    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
   }
 })()

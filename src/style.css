@@ -178,6 +178,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-cand button{display:block;width:100%;height:104px;border:0;padding:0;border-radius:var(--radius-sm);background:var(--overlay-light) center/cover no-repeat;cursor:pointer}.vw-cand button:disabled{cursor:default}.vw-cand button:hover:not(:disabled),.vw-cand button[data-on]{outline:2px solid var(--vw-line);outline-offset:2px}
 .vw-cand small{display:block;margin-top:5px;font-size:var(--ui-font-caption);color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vw-acts{display:flex;flex-wrap:wrap;gap:8px}
 .vw-trial{display:flex;justify-content:space-between;gap:24px;min-height:176px}.vw-trial:empty{min-height:0}.vw-trial .vw-w{font-size:30px;margin-bottom:6px}.vw-trial .vw-fig button{border:0;background:none;padding:0;cursor:pointer}
+.vwd .vw-sw{border:0;padding:0;cursor:pointer}.vw-news{max-height:320px;overflow:auto;scrollbar-width:thin}.vw-news .ln span{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vw-opt[data-cut]{opacity:.32;pointer-events:none}
 .vw-two u{display:block;text-decoration:none;margin-top:2px;font-size:var(--ui-font-meta);color:var(--text-faint)}
 @container vocab (max-width:620px){
