@@ -68,7 +68,7 @@ const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = 
       } else if (q.key) {
         const w = Object.keys(WORDS).find((k) => first(k).replace(/\s/g, '') === q.mean.replace(/\s/g, '')); if (!w) { check('打字题认得出', false, JSON.stringify(q)); break }
         if (w === 'ferry' && !got.near) { got.near = 1; await win.keyboard.type('fery'); await once('08-type'); await win.keyboard.press('Enter'); await s.sleep(80); await once('09-near') }
-        await win.keyboard.type(w); await win.keyboard.press('Enter'); await s.sleep(80); await once('10-typed'); await win.keyboard.press('Enter')
+        await win.keyboard.type(w); if (got.near === 1) { got.near = 2; check('重打时第一个字母没丢', (await s.ev(() => document.querySelector('.vw-key').value)) === w) } await win.keyboard.press('Enter'); await s.sleep(80); await once('10-typed'); await win.keyboard.press('Enter')
       } else { if (await s.ev(() => !document.querySelector('.vw-opts') && !document.querySelector('.vw-key'))) await once('11-card'); await win.keyboard.press(' ') }
       await s.sleep(50)
     }

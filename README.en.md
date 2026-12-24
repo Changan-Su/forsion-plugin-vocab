@@ -1,6 +1,6 @@
 # Words
 
-Learn vocabulary in Forsion. A word book is a database in your vault, in any language. Three question types are mixed (word to meaning, sound to meaning, type the word), and reviews are scheduled by how well you remember. The plugin never goes online.
+Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Three question types are mixed (word to meaning, sound to meaning, type the word), and reviews are scheduled by how well you remember. The plugin never goes online.
 
 [中文](README.md)
 
@@ -38,7 +38,7 @@ Each import creates a new word book and never adds to an existing one. Duplicate
 
 ## Word books
 
-- Books made by the plugin live in `Plugins/vocab/` in your vault. They are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
+- Books made by the plugin live in `Plugins/vocab/` in your vault by default, or in the plugin folder you chose in Forsion. They are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
 - When you point to an existing database, only three columns are added: Status, Next review and Missed.
 - Those three columns are written once, when you finish or leave a group. If you close the window halfway, they are written the next time you open Words. Marking a word "Too easy" or "Learn again from the start" in the word list writes them right away. They stay empty for words you have not learned.
 - Changing Status in the table counts: "Too easy" retires a word, "New" starts it over. Clearing the cell or using an option of your own does not change your progress, and the plugin will not overwrite it.

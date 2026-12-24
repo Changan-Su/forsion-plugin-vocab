@@ -286,7 +286,7 @@ const core = (() => {
     return { path: db.path, name: db.name, lang: map.lang, map, words, byId, rows, cols: db.columns.map((c) => c.id) }
   }
 
-  // ── 排期：FSRS-4.5，权重和「记忆闪卡」同一套 ────────────────────────────
+  // ── 排期：FSRS-4.5 的缺省参数 ────────────────────────────
   // 组内重复已经是学习步，所以间隔只按天算：重来 = 明天，其余 = 稳定度取整，至少一天。
   const W = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755]
   const num = (v, d) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d), MAX_IVL = 36500, KNOWN = 21
@@ -662,12 +662,21 @@ function saveCards(list) {
   for (const [id, c, k] of list) { const l = { id, t: Math.max(Date.now(), S.last + 1), k, ...c }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
   return pushCards()
 }
+/** 没存上的几条在浏览器存储里也留一份：这时重载或停用插件，下次打开还能补上。 */
+const STASH = 'forsion-vocab-unsaved'
+function stash() { try { if (S.unsaved.length) localStorage.setItem(STASH, JSON.stringify(S.unsaved)); else localStorage.removeItem(STASH) } catch { /* 存不下就只留在内存里 */ } }
+function unstash() {
+  let list = []
+  try { list = JSON.parse(localStorage.getItem(STASH)) || [] } catch { return }
+  for (const l of list) if (l?.id && !S.unsaved.some((x) => x.id === l.id && x.t === l.t) && !(S.cards.get(l.id)?.t >= l.t)) { S.unsaved.push(l); remember(l) }
+  if (S.unsaved.length) void pushCards()
+}
 let pushing = Promise.resolve()
 const pushCards = () => (pushing = pushing.then(async () => {
   const batch = S.unsaved.slice(); if (!batch.length) return
   // 每条前面都换行：上次断电留下的半行不会粘坏这一条
   const text = `${S.fresh ? `${core.HEADER}` : ''}\n${batch.map((x) => JSON.stringify(x)).join('\n')}\n`
-  try { await ctx.storage.append(CARDS, text); S.fresh = false; S.unsaved.splice(0, batch.length); S.saveFail = false; bus?.postMessage('cards') } catch (e) { console.error('[vocab] 进度没存上', e); if (!S.saveFail) { S.saveFail = true; redraw() } }
+  try { await ctx.storage.append(CARDS, text); S.fresh = false; S.unsaved.splice(0, batch.length); if (S.saveFail || S.unsaved.length) stash(); S.saveFail = false; bus?.postMessage('cards') } catch (e) { stash(); console.error('[vocab] 进度没存上', e); if (!S.saveFail) { S.saveFail = true; redraw() } }
 }))
 /** 每答一题一行，按月分文件。进度页用，这一步只记不读。 */
 function logAnswer(q, r, kind) {
@@ -712,7 +721,7 @@ function allTables(home, ms = 60000) {
     off = ctx.databases.subscribe(({ ready, databases }) => { if (root() !== home) end(() => no(core.fail('vault'))); else if (ready) end(() => ok(databases)) })
   })
 }
-// 设置窗口里也会跑一份插件。只有画出界面的那份才读词书、写进度，免得几份一起忙
+// 设置窗口里也会跑一份插件。画过界面的那份才读词书、写进度，免得几份一起忙
 let awake = false
 function wake() { if (!awake) { awake = true; void load() } }
 let turn = 0, offDb = null
@@ -728,7 +737,7 @@ async function load() {
     await writing
     const [cards, books, sync] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC)])
     if (stale()) return
-    if (!study.busy()) { takeCards(cards); for (const l of S.unsaved) remember(l) }
+    if (!study.busy()) { takeCards(cards); for (const l of S.unsaved) remember(l); unstash() }
     S.readable = { books: books.ok, sync: sync.ok }
     if (!books.ok) S.note = t('n.books')
     S.links = books.data?.links || {}; S.sync = sync.data?.books || {}; S.cur = books.data?.cur || S.cur
@@ -781,12 +790,12 @@ function align() {
   const list = [], day = today(); let changed = false
   for (const b of S.books) {
     if (!b.map.status) continue
-    const led = S.sync[b.path], rows = led?.rows || {}, next = {}, hold = {}, quiet = !led || (!flushing && !S.late)
+    const led = S.sync[b.path], rows = led?.rows || {}, next = {}, hold = {}, quiet = !led || !flushing
     for (const r of b.rows) {
       const c = core.mergeRow(S.cards.get(r.id), led ? rows[r.row] || ['', '', ''] : null, r.now, day)
       if (c) { list.push([r.id, c, 'user']); S.cards.set(r.id, { ...c, id: r.id, t: S.last }) } // 同一轮里别的词书要看到换过的
       if (r.now.some(Boolean)) next[r.row] = r.now
-      // 格子变过、又没当成用户的意思（清空、旧版表格、头一次见这张表就对不上）：先不写，等再次答到。写表还没落定时的来回不算
+      // 格子变过、又没当成用户的意思（清空、旧版表格、头一次见这张表就对不上）：先不写，等再次答到。正在写表时的来回不算
       const k = S.cards.get(r.id), was = led?.hold?.[r.row] || 0
       if (k && quiet && !c && r.now.join('|') !== (led ? rows[r.row] || ['', '', ''] : ['', '', '']).join('|') && core.cellsOf(k).join('|') !== [core.stKey(r.now[0]), r.now[1], r.now[2]].join('|')) hold[r.row] = S.last
       else if (k && k.t <= was) hold[r.row] = was
@@ -1003,8 +1012,9 @@ const study = {
     const { g, q } = study; if (!g || g.kind === 'try') return
     const id = q.id, x = study.word(), was = S.cards.get(id), snap = structuredClone({ ...g, words: null, prev: null }), qs = structuredClone(q), keep = { words: g.words, prev: g.prev }
     g.easy[id] = 1; g.last = true
-    void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']])
+    void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']]); const mine = S.cards.get(id).t
     say(t('easyToast', { w: x.art + x.w }), { key: 'vocab', undo: true, action: { label: t('undo'), run: () => {
+      if (S.cards.get(id)?.t !== mine) return // 之后又有了新的进度（别的窗口、表里改过），旧的不盖回去
       const back = was ? { ...was } : core.applyStatus(null, 'new', today()); delete back.id; delete back.t; delete back.k
       void saveCards([[id, { easy: false, ...back }, 'undo']])
       if (study.g === g) { Object.assign(g, snap, keep); study.q = qs; redraw() } else { redraw(); void flush() }
@@ -1308,7 +1318,7 @@ const PAGE = {
     const b = book(W.path); if (!b) { S.page = 'books'; return PAGE.books() }
     return `<div class="vw-in">${top(`<b>${esc(b.name)}</b><span class="vw-num vw-mut vw-meta vw-hide" style="margin-left:10px">${t('words', { n: fmt(b.words.length) })}</span>`, `<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button>${b === book() ? `<span class="vw-tag" style="margin:0 8px">${t('current')}</span>` : `<button class="vw-pri" data-use="${esc(b.path)}" style="height:30px;min-width:0;padding:0 14px!important">${t('use')}</button>`}`, 'books')}
       <div class="vw-tools"><input class="vw-name" data-k="q" data-in="q" value="${esc(W.q)}" placeholder="${t('search')}" aria-label="${t('search')}"><div data-ctl="filter"></div><div class="sp"></div><button class="vw-btn" data-a="adding" ${W.adding ? 'data-on' : ''}>${ic('plus', 15)}${t('addW')}</button></div>
-      ${W.adding ? `<form class="vw-addrow" data-f="add"><input class="vw-name" data-k="aw" data-in="aw" value="${esc(W.aw)}" placeholder="${t('wW')}" aria-label="${t('wW')}" lang="${b.lang}"><input class="vw-name" data-k="am" data-in="am" value="${esc(W.am)}" placeholder="${t('wM')}" aria-label="${t('wM')}"><button class="vw-btn fill" style="height:32px">${t('add')}</button></form>` : ''}
+      ${W.adding ? `<form class="vw-addrow" data-f="add"><input class="vw-name" data-k="aw" data-in="aw" value="${esc(W.aw)}" placeholder="${t('wW')}" aria-label="${t('wW')}" lang="${b.lang}"><input class="vw-name" data-k="am" data-in="am" value="${esc(W.am)}" placeholder="${t(DATA.dict ? 'wM' : 'r_mean')}" aria-label="${t('r_mean')}"><button class="vw-btn fill" style="height:32px">${t('add')}</button></form>` : ''}
       <div class="vw-list" data-keep="list" data-list><div></div></div></div>`
   },
   imp: () => `<div class="vw-in">${top(`<b>${t('imT')}</b>`, '', 'books')}<div class="vw-page" data-keep="imp"><div class="vw-wrap"><div class="vw-imp"><div class="vw-drop"><textarea spellcheck="false" data-k="raw" data-in="raw" aria-label="${t('drop')}" placeholder="${t('drop')}">${esc(I.raw)}</textarea><div><button class="vw-btn fill" data-a="pickfile">${ic('upload', 15)}${t('pick')}</button><span class="vw-mut vw-meta" style="margin-left:6px">${esc(I.file)}</span></div></div>
@@ -1326,6 +1336,7 @@ function impRead(r, name) { I.r = r; I.err = r ? '' : t('noParse'); if (r) I.nam
 async function impFile(f) {
   Object.assign(I, { raw: '', file: f.name, r: null, sum: null, err: '', busy: true }); redraw()
   try {
+    if (f.size > core.MAX) throw core.fail('too_big')
     const bytes = new Uint8Array(await f.arrayBuffer()), r = await core.parseFile(bytes, f.name)
     impRead(r, f.name.replace(/\.\w+$/, ''))
   } catch (e) { I.err = errText(e) }
@@ -1425,6 +1436,7 @@ async function loadSet() {
   redraw()
 }
 async function saveSet(patch) {
+  if (!setRead && S.setOk) await setReady // 刚启动还没读完就改：等读完再改，不然会被读到的旧值盖掉
   Object.assign(S.set, patch); redraw()
   if (!S.setOk) return
   try { await ctx.saveData?.(S.set); bus?.postMessage('set') } catch (e) { console.error('[vocab] 设置没存上', e); say(t('n.set'), { level: 'warning', key: 'vocab' }) }
@@ -1641,5 +1653,5 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
 // 智库是启动后才恢复的；日期过了零点，今天的量也要跟着换
 let day = today()
 const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
-void loadSet()
+const setReady = loadSet()
 return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }

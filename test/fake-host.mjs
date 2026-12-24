@@ -31,7 +31,7 @@ export function makeHost() {
     append: async (p, x) => { if (h.writeFails?.(p)) throw new Error('EIO'); map().set(p, (map().get(p) || '') + x); h.writes.push(tag + p) },
     move: async (a, b) => { map().set(b, map().get(a)); map().delete(a) }, hostPath: async (p) => `/home/${p}`,
   })
-  const Bus = makeBus()
+  const Bus = makeBus(), kept = new Map(), local = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
   h.boot = async (wait = true) => {
     let t; const root0 = {}
     const ctx = {
@@ -62,7 +62,7 @@ export function makeHost() {
       },
     }
     const intervals = [], st = (fn, ms) => real(fn, ms / SPEED), si = (fn, ms) => { const i = setInterval(fn, ms / SPEED); i.unref(); intervals.push(i); return i }
-    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'console', h.dict ? HOOKED.replace('"dict":""', `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, {}, Bus, { ...console, error() {}, warn() {} })
+    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace('"dict":""', `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, {}, Bus, local, { ...console, error() {}, warn() {} })
     await sleep(1); t.wake()
     const until = async (f, what) => { for (let i = 0; i < 1500; i++) { if (f()) return; await sleep(2) } throw new Error(`等不到：${what}；现在是 ${t.S.phase}`) }
     const settled = async () => { await until(() => t.S.phase !== 'loading', '读完'); await until(() => !t.isFlushing(), '写完'); await sleep(30) }
