@@ -124,3 +124,30 @@ test('退回到一份带旧状态和旧日期的表：进度不倒退，那几�
   h.edit(P, (d) => { setCell('canal', ST, '在学')(d); setCell('canal', DUE, old)(d) }); await sleep(60); await b.settled(); eq([b.S.cards.get('en:canal').due, core.statusOf(b.S.cards.get('en:canal'))], [next, 'known'])
   await b.flush(); await b.settled(); eq([cell(h, 'canal'), cell(h, 'canal', DUE)], ['在学', old]); await b.setStatus('en:canal', 'easy'); await b.settled(); eq([cell(h, 'canal'), cell(h, 'canal', DUE)], ['太简单', undefined])
 })
+test('学到一半用户清空了刚答过的词：这次不填回去，再次答到才写', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.saveSet({ on: { audio: false, type: false } }); await app.play('new'); await app.settled(); assert.equal(cell(h, 'canal'), '在学')
+  await app.setStatus('en:canal', 'new'); await app.settled(); assert.equal(cell(h, 'canal'), undefined); let k = 0
+  h.edit(P, setCell('canal', ST, '以后再说')); await sleep(60); await app.play('new', () => { if (++k === 2) h.edit(P, setCell('canal', ST, undefined)); return 'ok' }); await app.settled()
+  eq([cell(h, 'canal'), core.statusOf(app.S.cards.get('en:canal'))], [undefined, 'learning']); await app.setStatus('en:canal', 'easy'); await app.settled(); eq(cell(h, 'canal'), '太简单')
+})
+test('两个窗口：一边在背，另一边标了太简单，结束时不盖掉；词书关联也不互相丢', async (t) => {
+  const { h, app } = await host(); const b = await h.boot(); done(t)(app, b)
+  await app.play('new', () => 'ok', 3); await b.setStatus('en:canal', 'easy'); await sleep(40); while (app.study.g) { const q = app.study.q; if (q.kind === 'type') { q.v = app.study.word().w; app.study.submit() } else app.study.pick(q.opts.findIndex((o) => o.id === q.id)); app.study.go(); if (app.study.q?.phase === 'card') app.study.advance() }
+  await app.settled(); eq([core.statusOf(h.cards().get('en:canal')), cell(h, 'canal'), cell(h, 'ferry')], ['easy', '太简单', '在学']); eq(core.statusOf(b.S.cards.get('en:ferry')), 'learning'); assert.ok(!h.data.get('cards.jsonl').split('\n').some((l) => /"en:canal"/.test(l) && /"k":"new"/.test(l)), '标过太简单以后又记了一条')
+  h.put('生词.db', { version: 2, name: '生词', columns: [{ id: 'a', name: '词', type: 'text' }], rows: [{ id: 'r1', cells: { a: 'quay' } }] }); await app.linkBook('生词.db', { lang: 'en', word: 'a', mean: '', ph: '', ex: '' }); b.useBook(P); await sleep(40); assert.ok(JSON.parse(h.vdata.get('books.json')).links['生词.db'])
+})
+test('开着的时候改名：用户随后在新路径上改的状态照样当真', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new'); await app.settled(); const d = h.db(P); h.put(P, null); setCell('canal', ST, '已掌握')(d); h.put('新/名.db', d); h.events([{ kind: 'rename', path: '新/名.db', from: P }]); await sleep(60)
+  await app.until(() => app.S.books[0]?.path === '新/名.db' && core.statusOf(app.S.cards.get('en:canal')) === 'known', '认出改动')
+})
+test('词书文件读坏又修好：自己回来，中间不写它', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new'); await app.settled(); const good = h.vault.get(P); h.put(P, '{"version":2,"colu'); await sleep(60); await app.until(() => app.S.phase === 'ready' && !app.S.books.length, '看不到坏表'); assert.equal(h.vault.get(P), '{"version":2,"colu')
+  h.put(P, good); h.events([{ kind: 'modify', path: P }]); await app.until(() => app.S.books.length === 1, '修好后回来'); assert.equal(app.counts().new, 0)
+})
+test('笔记视图不当词书；断电留下的半行不粘坏后面的', async (t) => {
+  const { h, app } = await host({ boot: false }); h.notes_ = new Set([P]); const a = await h.boot(); eq(a.S.books, []); a.dispose(); h.notes_ = null
+  const b = await h.boot(); await b.setStatus('en:canal', 'easy'); await b.settled(); b.dispose(); h.data.set('cards.jsonl', `${h.data.get('cards.jsonl')}{"id":"en:ferry","t":17`); const c = await h.boot(); done(t)(c); await c.setStatus('en:harbour', 'easy'); await c.settled(); eq([h.cards().size, core.parseCards(h.data.get('cards.jsonl')).bad], [2, 1])
+})
+test('两个窗口同时导入同名词书：各建各的，不覆盖', async (t) => {
+  const { h, app } = await host(); const b = await h.boot(); done(t)(app, b); const [x, y] = await Promise.all([app, b].map((w, i) => w.createBook({ name: '同名', lang: 'en', words: [{ w: `w${i}`, mean: '意' }] }))); assert.notEqual(x, y); eq([h.db(x).rows.length, h.db(y).rows.length], [1, 1])
+})

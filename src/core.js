@@ -270,11 +270,12 @@ const core = (() => {
     return { lang: link.lang, word: link.word, mean: has(link.mean), ph: has(link.ph), ex: has(link.ex), ...st, linked: true }
   }
   const text = (v) => (Array.isArray(v) ? v.join('，') : v === undefined || v === null || typeof v === 'boolean' ? '' : String(v))
+  const rowWord = (db, map, r) => text(r.cells[map.word] ?? (db.columns[0]?.id === map.word ? r.name : ''))
   /** 快照里的一张表 → 词书。没有词的行跳过；同一个词的第二行只参与状态对齐，不重复考。 */
   function readBook(db, map, dict = () => undefined) {
     const words = [], byId = new Map(), rows = [], known = new Set(Object.values(map)), extra = db.columns.filter((c) => !known.has(c.id) && !Object.values(COL).includes(c.id))
     for (const r of db.rows) {
-      const { art, w } = splitArt(map.lang, text(r.cells[map.word] ?? (db.columns[0]?.id === map.word ? r.name : ''))), id = kid(map.lang, w)
+      const { art, w } = splitArt(map.lang, rowWord(db, map, r)), id = kid(map.lang, w)
       if (!id) continue
       rows.push({ id, row: r.id, now: [text(r.cells[map.status]), text(r.cells[map.due]), text(r.cells[map.miss])] })
       if (byId.has(id)) continue
@@ -383,7 +384,7 @@ const core = (() => {
     const out = []
     for (const r of book.rows) {
       const c = cards.get(r.id); if (!c || c.t <= Math.max(since, hold[r.row] || 0)) continue
-      const to = cellsOf(c), st = stKey(r.now[0]), e = { row: r.row, from: r.now, to, set: [] }
+      const to = cellsOf(c), st = stKey(r.now[0]), e = { row: r.row, id: r.id, from: r.now, to, set: [] }
       if (st[0] !== '?' && !eqSt(st, to[0])) e.set.push(0)
       if ((r.now[1] === '' || isDay(r.now[1])) && r.now[1] !== to[1]) e.set.push(1)
       if ((r.now[2] === '' || Number.isFinite(+r.now[2])) && r.now[2] !== to[2]) e.set.push(2)
@@ -391,13 +392,13 @@ const core = (() => {
     }
     return out
   }
-  /** 写表的唯一入口，纯函数：只改三列里「还是刚才那个值」的格子。没有要改的返回 null。 */
-  function applyEdits(db, edits, ui = 'zh') {
+  /** 写表的唯一入口，纯函数：只改三列里「还是刚才那个值」的格子；这一行的词已经换成别的，就整行跳过。没有要改的返回 null。 */
+  function applyEdits(db, edits, map, ui = 'zh') {
     const todo = new Map(edits.map((e) => [e.row, e])), ids = [COL.status, COL.due, COL.miss], have = ids.map((id) => db.columns.some((c) => c.id === id))
     const opts = db.columns.find((c) => c.id === COL.status)?.options || [], i = opts.some((o) => Object.values(ST).some((x) => x[0] === o)) ? 0 : opts.some((o) => Object.values(ST).some((x) => x[1] === o)) ? 1 : ui === 'zh' ? 0 : 1
     const used = new Set(); let n = 0
     const rows = db.rows.map((r) => {
-      const e = todo.get(r.id); if (!e) return r
+      const e = todo.get(r.id); if (!e || kid(map.lang, rowWord(db, map, r)) !== e.id) return r
       const cells = { ...r.cells }; let hit = false
       for (const k of e.set) {
         if (!have[k] || text(cells[ids[k]]) !== e.from[k]) continue
@@ -412,10 +413,10 @@ const core = (() => {
     const more = [...used].filter((o) => !opts.includes(o))
     return { ...db, columns: more.length ? db.columns.map((c) => (c.id === COL.status ? { ...c, options: [...opts, ...more] } : c)) : db.columns, rows }
   }
-  /** 盘上的表里，这批改动是不是都有了着落（写成了，或者那一格已经被别人改成别的）。 */
-  function landed(db, edits) {
+  /** 盘上的表里，这批改动是不是都有了着落（写成了，或者那一格、那一行的词已经被别人改成别的）。 */
+  function landed(db, edits, map) {
     const rows = new Map((db?.rows || []).map((r) => [r.id, r])), ids = [COL.status, COL.due, COL.miss]
-    return edits.every((e) => { const r = rows.get(e.row); return !r || e.set.every((k) => !db.columns.some((c) => c.id === ids[k]) || text(r.cells[ids[k]]) !== e.from[k]) })
+    return edits.every((e) => { const r = rows.get(e.row); return !r || kid(map.lang, rowWord(db, map, r)) !== e.id || e.set.every((k) => !db.columns.some((c) => c.id === ids[k]) || text(r.cells[ids[k]]) !== e.from[k]) })
   }
 
   // ── 判分 ────────────────────────────────────────────────────────────────
@@ -466,7 +467,7 @@ const core = (() => {
   /** kind：new 新学、review 复习、try 试一题。words = 这一组的词；prev = 各词开始前的进度。 */
   const newGroup = ({ kind, words, on = {}, force = '', prev = new Map() }) => ({
     kind, ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
-    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, tail: false, rot: 0, force, on: { ...on, mean: true }, last: true,
+    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, tail: false, rot: 0, force, on: { ...on, mean: true }, last: true,
   })
   function nextKind(g, x, env) {
     const can = (k) => g.on[k] && KINDS[k].can(x, env)

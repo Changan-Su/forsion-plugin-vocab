@@ -74,7 +74,7 @@ const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = 
     }
     check('背完一组到小结', await page('summary'), `${steps} 步`); await s.shot('12-summary')
     const cards = await s.ev(() => window.__ctx.storage.readText('cards.jsonl')); check('进度记下来了', new Set(cards.split('\n').filter((l) => /"id"/.test(l)).map((l) => JSON.parse(l).id)).size === 10)
-    const disk = await s.ev(() => window.__ctx.storage.hostPath('cards.jsonl')); check('进度真的在盘上', disk && fs.readFileSync(disk, 'utf8') === cards, disk && path.relative(home, disk))
+    const disk = walk(home).find((f) => f.endsWith('cards.jsonl')); check('进度真的在盘上', disk && fs.readFileSync(disk, 'utf8') === cards, disk && path.relative(home, disk))
     check('状态写回表', await until(() => db().rows.filter((r) => r.cells['vocab-status'] === '在学' && r.cells['vocab-due']).length === 10)); check('别的列没动', db().rows.every((r) => WORDS[r.cells['vocab-word-en']] === r.cells['vocab-mean']))
     await act('home').click(); await page('home'); await s.sleep(500); check('学完左栏回来', Math.abs((await wide()) - w0) < 4, String(await wide())); await s.shot('13-home-after')
 

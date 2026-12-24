@@ -12,6 +12,8 @@ function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
   return { request(name, cb) { const p = (tail.get(name) || Promise.resolve()).then(() => cb({ name })); tail.set(name, p.catch(() => {})); return p } }
 }
+/** 同一台电脑上几个窗口之间的广播。 */
+const makeBus = () => { const all = new Set(); return class { constructor() { all.add(this) } postMessage(data) { for (const x of all) if (x !== this) real(() => x.onmessage?.({ data }), 1) } close() { all.delete(this) } } }
 export function makeHost() {
   const h = { root: '/v', vault: new Map(), data: new Map(), vdata: new Map(), notes: [], writes: [], locks: makeLocks(), subs: new Set(), snap: new Map(), locale: 'zh', ready: true, settings: null, events: null, closed: 0 }
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
@@ -29,13 +31,14 @@ export function makeHost() {
     append: async (p, x) => { if (h.writeFails?.(p)) throw new Error('EIO'); map().set(p, (map().get(p) || '') + x); h.writes.push(tag + p) },
     move: async (a, b) => { map().set(b, map().get(a)); map().delete(a) }, hostPath: async (p) => `/home/${p}`,
   })
+  const Bus = makeBus()
   h.boot = async (wait = true) => {
     let t; const root0 = {}
     const ctx = {
       test: (x) => { t = x }, getLocale: () => h.locale, notify: (m, o) => h.notes.push([m, o]), registerView() {}, registerCommand() {}, registerSettingsPage() {}, addStyle() {}, openView() {}, closeView() {}, viewLocations: ['left', 'main', 'right', 'bottom'],
       loadData: async () => { if (h.setFails) throw new Error('EIO'); return h.settings }, saveData: async (d) => { h.settings = structuredClone(d) },
       ui: { contextMenu() {}, openDialog() {}, icon: () => null },
-      storage: { ...store(() => h.data, ''), vault: () => (h.root ? store(() => { const m = (root0[h.root] ||= h.root === '/v' ? h.vdata : new Map()); return m }, 'v:') : null) },
+      storage: { ...store(() => h.data, ''), vault: () => { const r = h.root; return r ? store(() => { if (h.root !== r) throw new Error('库已经换了'); return (root0[r] ||= r === '/v' ? h.vdata : new Map()) }, 'v:') : null } },
       app: {
         vaultRoot: () => h.root, workFolder: () => 'Plugins/vocab', openFile() {}, onVaultEvent: (f) => { h.events = f; return () => {} },
         readFile: async (p) => h.vault.get(p) ?? null,
@@ -43,7 +46,7 @@ export function makeHost() {
       },
       databases: {
         subscribe: (cb, paths) => {
-          const s = () => cb({ ready: h.ready, databases: h.ready ? (paths || [...h.vault.keys()]).map((p) => [p, table(p)]).filter((x) => x[1]).map(([path, d]) => ({ path, name: d.name, kind: 'table', columns: d.columns.map((c) => ({ id: c.id, name: c.name, base: c.type })), rows: d.rows.map((r) => ({ id: r.id, name: '', cells: r.cells })) })) : [] })
+          const s = () => cb({ ready: h.ready, databases: h.ready ? (paths || [...h.vault.keys()]).map((p) => [p, table(p)]).filter((x) => x[1]).map(([path, d]) => ({ path, name: d.name, kind: h.notes_?.has(path) ? 'notes' : 'table', columns: d.columns.map((c) => ({ id: c.id, name: c.name, base: c.type })), rows: d.rows.map((r) => ({ id: r.id, name: '', cells: r.cells })) })) : [] })
           h.subs.add(s); s(); return () => h.subs.delete(s)
         },
         setCell: (p, row, col, v, exp) => { const d = table(p), r = d?.rows.find((x) => x.id === row); if (!r || (exp && (r.cells[col] ?? null) !== exp.value)) return false; h.edit(p, (q) => { const c = q.rows.find((x) => x.id === row).cells; if (v === undefined) delete c[col]; else c[col] = v }); return true },
@@ -59,7 +62,7 @@ export function makeHost() {
       },
     }
     const intervals = [], st = (fn, ms) => real(fn, ms / SPEED), si = (fn, ms) => { const i = setInterval(fn, ms / SPEED); i.unref(); intervals.push(i); return i }
-    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'console', HOOKED)(ctx, st, si, { locks: h.locks }, {}, undefined, { ...console, error() {}, warn() {} })
+    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'console', HOOKED)(ctx, st, si, { locks: h.locks }, {}, Bus, { ...console, error() {}, warn() {} })
     await sleep(1); t.wake()
     const until = async (f, what) => { for (let i = 0; i < 1500; i++) { if (f()) return; await sleep(2) } throw new Error(`等不到：${what}；现在是 ${t.S.phase}`) }
     const settled = async () => { await until(() => t.S.phase !== 'loading', '读完'); await until(() => !t.isFlushing(), '写完'); await sleep(30) }

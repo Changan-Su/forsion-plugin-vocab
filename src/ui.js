@@ -427,11 +427,13 @@ offs.push(ctx.subscribeLocale?.(redraw))
 let rescan = 0
 offs.push(ctx.app.onVaultEvent?.((events) => {
   if (!awake) return
-  if (events.some((e) => (e.type || e.kind) === 'vault')) return void load()
-  if (events.some((e) => /\.db$/i.test(e.path || '') && ['create', 'delete', 'rename'].includes(e.type || e.kind))) { clearTimeout(rescan); rescan = setTimeout(() => { if (!S.gone && S.phase === 'ready') void load() }, 700) }
+  if (events.some((e) => e.kind === 'vault')) return void load()
+  for (const e of events) if (e.kind === 'rename' && (e.folder || /\.db$/i.test(e.path))) void moved(e.from, e.path, e.folder)
+  // 改动已有的表由订阅通知；只有一种例外：之前读坏、现在修好的词书
+  if (events.some((e) => (/\.db$/i.test(e.path || '') && (e.kind !== 'modify' || (!book(e.path) && (S.links[e.path] || S.sync[e.path])))) || (e.kind === 'rename' && e.folder))) { clearTimeout(rescan); rescan = setTimeout(() => { if (!S.gone && S.phase === 'ready') void load() }, 700) }
 }))
 // 智库是启动后才恢复的；日期过了零点，今天的量也要跟着换
 let day = today()
-const timer = setInterval(() => { if (!awake) return; if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
+const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
 void loadSet()
 return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }

@@ -113,18 +113,22 @@ test('给已有的表加列：只加没有的，别的原样', () => {
   const d = { version: 2, columns: [{ id: 'q', name: 'Q', type: 'text' }], rows: [{ id: 'r', cells: { q: 'x' } }], views: [1] }, x = core.addStatusCols(d, 'zh')
   eq([x.columns.slice(0, 1), x.rows, x.views, x.columns.length], [d.columns, d.rows, d.views, 4]); assert.equal(core.addStatusCols(x, 'zh'), null)
 })
-const S = core.COL.status, DUE = core.COL.due, MISS = core.COL.miss
+const M = { lang: 'en', word: 'vocab-word-en' }, S = core.COL.status, DUE = core.COL.due, MISS = core.COL.miss
 test('写回：只改三列；别的格子、列、视图一个字不动', () => {
   const d = { ...table(), views: [{ id: 'v' }], custom: 7 }; d.rows[0].cells.mine = '我的笔记'
-  const c = { ...core.grade(null, 3, D), t: 9 }, e = core.editsFor(bookOf(d), new Map([['en:canal', c]]), 0), x = core.applyEdits(d, e)
+  const c = { ...core.grade(null, 3, D), t: 9 }, e = core.editsFor(bookOf(d), new Map([['en:canal', c]]), 0), x = core.applyEdits(d, e, M)
   const strip = (q) => ({ ...q, rows: q.rows.map((r) => ({ ...r, cells: Object.fromEntries(Object.entries(r.cells).filter(([k]) => ![S, DUE, MISS].includes(k))) })) })
-  eq(strip(x), strip(d)); eq([x.rows[0].cells[S], x.rows[0].cells[DUE], x.rows[1].cells[S]], ['在学', c.due, undefined]); assert.ok(core.landed(x, e)); assert.ok(!core.landed(d, e)); assert.equal(core.applyEdits(x, e), null)
+  eq(strip(x), strip(d)); eq([x.rows[0].cells[S], x.rows[0].cells[DUE], x.rows[1].cells[S]], ['在学', c.due, undefined]); assert.ok(core.landed(x, e, M)); assert.ok(!core.landed(d, e, M)); assert.equal(core.applyEdits(x, e, M), null)
+})
+test('写回：那一行的词已经换成别的，就整行跳过，也算有了着落', () => {
+  const d = table(), e = core.editsFor(bookOf(d), new Map([['en:canal', { ...core.grade(null, 3, D), t: 9 }]]), 0), now = structuredClone(d); now.rows[0].cells['vocab-word-en'] = 'quay'
+  assert.equal(core.applyEdits(now, e, M), null); assert.ok(core.landed(now, e, M)); now.rows[0].cells['vocab-word-en'] = ' Canal'; assert.equal(core.applyEdits(now, e, M).rows[0].cells[S], '在学')
 })
 test('写回：落盘那一刻格子已经被改成别的，就跳过那一格；自己加的选项不覆盖；英文表写英文', () => {
   const d = table(), b = bookOf(d), cards = new Map([['en:canal', { ...core.grade(null, 3, D), t: 9 }], ['en:ferry', { ...core.grade(null, 3, D), t: 9 }]]), e = core.editsFor(b, cards, 0)
-  const now = structuredClone(d); now.rows[0].cells[S] = '太简单'; const x = core.applyEdits(now, e); eq([x.rows[0].cells[S], x.rows[1].cells[S]], ['太简单', '在学'])
+  const now = structuredClone(d); now.rows[0].cells[S] = '太简单'; const x = core.applyEdits(now, e, M); eq([x.rows[0].cells[S], x.rows[1].cells[S]], ['太简单', '在学'])
   const own = structuredClone(d); own.rows[0].cells[S] = '以后再说'; own.rows[0].cells[DUE] = '月底'; assert.equal(core.editsFor(bookOf(own), cards, 0).find((k) => k.row === own.rows[0].id), undefined)
-  const en = core.newTable({ name: 'B', lang: 'en', ui: 'en', words: [{ w: 'canal' }] }); assert.equal(core.applyEdits(en, core.editsFor(bookOf(en), cards, 0), 'zh').rows[0].cells[S], 'Learning')
+  const en = core.newTable({ name: 'B', lang: 'en', ui: 'en', words: [{ w: 'canal' }] }); assert.equal(core.applyEdits(en, core.editsFor(bookOf(en), cards, 0), M, 'zh').rows[0].cells[S], 'Learning')
   assert.equal(core.editsFor(b, cards, 9).length, 0)
 })
 test('对齐：用户改了状态就当真；清空、自己的选项、原样都不动', () => {
