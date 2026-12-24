@@ -657,10 +657,12 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   // ── 题型表。加一种题 = 加一行，流程不用动 ──────────────────────────────
   /** typed 要打字；pick 从选项里挑；can 这个词能不能出；env = { voice(lang) }。 */
   const KINDS = {
-    mean: { pick: 'mean', always: true, icon: 'languages', can: (x) => x.m.length > 0 },
+    mean: { pick: 'mean', always: true, shows: true, icon: 'languages', can: (x) => x.m.length > 0 },
     audio: { pick: 'mean', sound: true, icon: 'ear', can: (x, env) => x.m.length > 0 && env.voice(x.lang) },
     type: { typed: true, tail: true, icon: 'keyboard', can: (x) => x.m.length > 0 && letters(x.w).length > 0 },
   }
+  /** 自动朗读在哪一刻读：'ask' 出题时，'done' 答完时。题目不显示单词的（没有 shows）要等答完，不然漏答案；听音题的题目就是声音，关了也读。 */
+  const sayAt = (kind, auto) => (KINDS[kind].sound ? 'ask' : !auto ? '' : KINDS[kind].shows ? 'ask' : 'done')
   const usable = (x) => x.m.length > 0
   /** 三个干扰项：同语言，意思不重叠，先挑同词性的。 */
   function options(x, pool, rnd = Math.random, more = []) {
@@ -762,7 +764,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()
@@ -773,6 +775,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 const TEXT = {
   zh: {
     app: '单词', learn: '新学', review: '复习', todo: '个词', today: '今天', prac: '练习', books: '词书', all: '全部', modes: '练习方式', info: '资料', addBook: '加词书', back: '返回', more: '更多', streak: '连续 {n} 天', firstDay: '今天开始',
+    auto: '自动朗读', autoOn: '自动朗读开着，点一下关', autoOff: '自动朗读关着，点一下开', autoD: '每道题读一遍。打单词等答完再读；听音选义不管开关都会读', sound: '发音',
     easy: '太简单', hint: '提示', reveal: '看答案', go: '继续', next: '下一词', check: '检查', skip: '跳过', retype: '重打一遍', play: '播放', done: '完成', undo: '撤销', cancel: '取消',
     allDone: '今天的学完了', moreGroup: '点一下再学一组', later: '另有 {n} 个排到明天', noNew: '这本词书里没有要学的词了', noReview: '现在没有要复习的词', cantTry: '这本词书里没有能用这种题的词', needMean: '{n} 个词缺释义，补上才会考',
     kAsk: '1–4 选　空格 看答案　H 提示　P 发音', kAskM: '1–4 选　空格 看答案　H 提示', kCard: '空格 下一词　P 发音　I 资料', kCardM: '空格 下一词　I 资料', kDone: '空格 继续　P 发音　I 资料', kDoneM: '空格 继续　I 资料', kType: '回车 检查', kRe: '照着正确写法再打一遍，回车',
@@ -811,6 +814,7 @@ const TEXT = {
   },
   en: {
     app: 'Words', learn: 'New', review: 'Review', todo: 'words', today: 'Today', prac: 'Practice', books: 'Word books', all: 'All', modes: 'Practice types', info: 'Details', addBook: 'Add word book', back: 'Back', more: 'More', streak: '{n}-day streak', firstDay: 'Starts today',
+    auto: 'Read aloud', autoOn: 'Reading aloud is on. Click to turn it off', autoOff: 'Reading aloud is off. Click to turn it on', autoD: 'Reads each word once. Typing questions wait until you answer; listening questions always play', sound: 'Pronunciation',
     easy: 'Too easy', hint: 'Hint', reveal: 'Show answer', go: 'Continue', next: 'Next word', check: 'Check', skip: 'Skip', retype: 'Type it again', play: 'Play', done: 'Done', undo: 'Undo', cancel: 'Cancel',
     allDone: 'Done for today', moreGroup: 'Click for one more group', later: '{n} more moved to tomorrow', noNew: 'No new words left in this book', noReview: 'Nothing to review right now', cantTry: 'No word in this book fits this type', needMean: '{n} words have no meaning yet, so they are not asked',
     kAsk: '1–4 choose   Space show answer   H hint   P play', kAskM: '1–4 choose   Space show answer   H hint', kCard: 'Space next word   P play   I details', kCardM: 'Space next word   I details', kDone: 'Space continue   P play   I details', kDoneM: 'Space continue   I details', kType: 'Enter to check', kRe: 'Type the correct spelling once, then Enter',
@@ -861,7 +865,7 @@ const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
 // pics：null 没动过，true 开，false 关（点过「不用了」也算关）
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false, left: false, pics: null }
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, auto: true, bg: 'paper', rich: false, left: false, pics: null }
 
 // 一个窗口一份状态，几个视图共用
 const S = {
@@ -1196,6 +1200,7 @@ function speak(text, tag) {
   const v = voiceFor(tag); if (!v || !text) return
   try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92; synth.speak(u) } catch { /* 没有声音就不出声 */ }
 }
+const hush = () => { try { synth?.cancel() } catch { /* 本来就没在读 */ } }
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
@@ -1216,15 +1221,22 @@ const study = {
   next() {
     const g = study.g, x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
-    if (core.KINDS[study.q.kind].sound) study.say()
+    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say()
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
   say(tag) { const x = study.word(); if (x) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
+  /** 学习页顶上的开关。打开时当场读一遍（答案还没出来就不读），关上马上停。 */
+  toggleAuto() {
+    const on = !S.set.auto, q = study.q
+    void saveSet({ auto: on })
+    if (!on) hush(); else if (q && (q.phase === 'done' || q.phase === 'card' || (q.phase === 'ask' && core.sayAt(q.kind, true) === 'ask'))) study.say()
+  },
   settle(r) {
     const { g, q } = study, ready = core.settle(g, q, r)
     if (g.kind !== 'try') logAnswer(q, r, g.kind)
     if (ready) study.record(q.id)
+    if (core.sayAt(q.kind, S.set.auto) === 'done') study.say()
     redraw()
   },
   /** 从这个词开始前的进度算起，所以同一组里记几次都不会叠加；结果没变就不再记。 */
@@ -1261,7 +1273,7 @@ const study = {
   /** 学完，或者中途离开：把已经记下的写回表。 */
   finish(quit) {
     const { g } = study; if (!g) return
-    study.g = null; study.q = null
+    study.g = null; study.q = null; hush()
     if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
     if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
     align(); onStudyEnd(); redraw(); void flush()
@@ -1935,6 +1947,7 @@ const fmt = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 const ic = (n, s) => `<s data-ic="${n}" data-s="${s || 16}" style="text-decoration:none;display:contents"></s>`
 // 宿主词表里没有的几个，线条取自 lucide（ISC 许可）
 const LUCIDE = {
+  'volume-off': '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
 }
@@ -1990,6 +2003,7 @@ function goto(page) { if (study.g) study.finish(true); S.page = page; redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
+const autoBtn = (x) => (env.voice(x.lang) ? `<button class="vw-btn" data-a="auto" aria-pressed="${!!S.set.auto}" aria-label="${t('auto')}" title="${t(S.set.auto ? 'autoOn' : 'autoOff')}" ${S.set.auto ? 'data-on' : ''}>${ic(S.set.auto ? 'volume' : 'volume-off')}<span class="lb">${t('auto')}</span></button>` : '')
 const foot = (btns, keys = '') => `<div class="vw-foot"><div>${btns}</div><div class="vw-keys">${keys}</div></div>`
 const optsHtml = (q) => { const dn = q.phase !== 'ask', tg = dn ? 'div' : 'button'; return `<div class="vw-opts">${q.opts.map((o, i) => { const r = !dn ? '' : o.id === q.id ? 'ok' : i === q.pick ? 'no' : 'dim'; return `<${tg} class="vw-opt" ${dn ? '' : `data-pick="${i}"`} ${r ? `data-r="${r}"` : ''} ${!dn && q.cut.includes(i) ? 'data-cut tabindex="-1"' : ''}><kbd>${i + 1}</kbd><small>${esc(o.pos)}</small><span>${esc(o.m)}</span>${r === 'no' ? `<em>${esc(o.w)}</em>` : r === 'ok' ? ic('check', 18) : ''}</${tg}>` }).join('')}</div>` }
 function slots(q, x) { // 一格一个字母，连字符和撇号不用打
@@ -2029,7 +2043,7 @@ const PAGE = {
     const { g, q } = study; if (!q) return ''
     const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
     const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
-    const head = top(mid, tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`, 'quit')
+    const head = top(mid, autoBtn(x) + (tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const more = extraHtml(x), side = !!info?.isOpen, open = !side && more && (S.set.rich || narrow())
     return `<div class="vw-in">${head}<div class="vw-col"><div class="vw-scroll" data-keep="card"><div class="vw-chead"><div>${title(x)}${phon(x)}${means(x)}</div>${fig(x)}</div>${x.ex ? `<div class="vw-c vw-card">${exHtml(x)}</div>` : ''}${open ? `<div class="vw-sec">${t('extra')}</div><div class="vw-c vw-card vw-stack">${more}</div>` : ''}</div>
@@ -2197,6 +2211,7 @@ function mountSettings(page) {
       { type: 'segmented', id: 'cap', title: t('cap'), desc: t('capD'), ...pickOf([50, 100, 200], S.set.cap, (n) => ({ cap: n })) },
     ] },
     { id: 'kinds', title: t('kinds'), items: Object.entries(core.KINDS).filter(([, d]) => !d.always).map(([k]) => ({ type: 'switch', id: k, title: t(`t_${k}`), desc: t(`d_${k}`), value: !!S.set.on[k], onChange: (v) => saveSet({ on: { ...S.set.on, [k]: v } }) })) },
+    { id: 'sound', title: t('sound'), items: [{ type: 'switch', id: 'auto', title: t('auto'), desc: t('autoD'), value: !!S.set.auto, onChange: (v) => { if (!v) hush(); void saveSet({ auto: v }) } }] },
     { id: 'look', title: t('look'), items: [{ type: 'segmented', id: 'bg', title: t('bg'), value: S.set.bg, options: BGS.map((k) => ({ value: k, label: t(`bg_${k}`) })), onChange: (v) => saveSet({ bg: v }) }] },
     ...(pic?.group() || []),
   ] })
@@ -2276,7 +2291,7 @@ function mountMain(el, view) {
 
   const ACT = {
     home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
-    say: (d) => study.say(d.l), hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
+    say: (d) => study.say(d.l), auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
   }

@@ -657,10 +657,12 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   // ── 题型表。加一种题 = 加一行，流程不用动 ──────────────────────────────
   /** typed 要打字；pick 从选项里挑；can 这个词能不能出；env = { voice(lang) }。 */
   const KINDS = {
-    mean: { pick: 'mean', always: true, icon: 'languages', can: (x) => x.m.length > 0 },
+    mean: { pick: 'mean', always: true, shows: true, icon: 'languages', can: (x) => x.m.length > 0 },
     audio: { pick: 'mean', sound: true, icon: 'ear', can: (x, env) => x.m.length > 0 && env.voice(x.lang) },
     type: { typed: true, tail: true, icon: 'keyboard', can: (x) => x.m.length > 0 && letters(x.w).length > 0 },
   }
+  /** 自动朗读在哪一刻读：'ask' 出题时，'done' 答完时。题目不显示单词的（没有 shows）要等答完，不然漏答案；听音题的题目就是声音，关了也读。 */
+  const sayAt = (kind, auto) => (KINDS[kind].sound ? 'ask' : !auto ? '' : KINDS[kind].shows ? 'ask' : 'done')
   const usable = (x) => x.m.length > 0
   /** 三个干扰项：同语言，意思不重叠，先挑同词性的。 */
   function options(x, pool, rnd = Math.random, more = []) {
@@ -762,7 +764,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()

@@ -177,3 +177,41 @@ test('随包带的词典：六份考试词表的词数对得上，每个词都�
   const h = makeHost(), a = await h.boot(); done(t)(a); const map = await a.loadDict(), n = (bit) => [...map.values()].filter((d) => d.tag & bit).length
   eq([1, 2, 4, 8, 16, 32].map(n), [3849, 5407, 4801, 6974, 5040, 7504]); assert.ok([...map.values()].every((d) => core.parseMean(d.m).length)); eq([map.get('en:canal').ph, core.parseMean(map.get('en:canal').m)[0]], ['kəˈnæl', { pos: 'n.', m: '运河, 水道, 管, 沟渠' }])
 })
+
+/** 假的系统语音：记下读了什么，'×' 是停。 */
+const voiced = async (set) => {
+  const h = makeHost(), said = []; globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
+  h.window = { speechSynthesis: { getVoices: () => [{ name: 'Samantha', lang: 'en-US' }], addEventListener() {}, cancel: () => said.push('×'), speak: (u) => said.push(u.text) } }
+  if (set) h.settings = set
+  const app = await h.boot(); await app.createBook({ name: '日常', lang: 'en', words: words(4), extra: [] }); said.length = 0
+  return { h, app, words: () => said.filter((x) => x !== '×'), said }
+}
+test('自动朗读：每题读一遍；打单词答完才读，不漏答案', async (t) => {
+  const v = await voiced(), { app } = v; done(t)(app); assert.equal(app.S.set.auto, true); const seen = new Set()
+  await app.begin('new')
+  for (let n = 0; n < 60 && app.study.g; n++) {
+    const q = app.study.q, w = app.study.word().w, typed = q.kind === 'type'; seen.add(q.kind)
+    eq(v.words(), typed ? [] : [w], `${q.kind} 出题时`)
+    if (typed) { q.v = w; app.study.submit() } else app.study.pick(q.opts.findIndex((o) => o.id === q.id))
+    eq(v.words(), [w], `${q.kind} 答完时`); v.said.length = 0; app.study.go()
+    if (app.study.q?.phase === 'card') { eq(v.words(), [], '词卡不再读'); app.study.advance() }
+  }
+  eq([...seen].sort(), ['audio', 'mean', 'type']); assert.equal(app.study.g, null); assert.equal(v.said.at(-1), '×', '学完就停')
+})
+test('自动朗读：关掉马上停，只有听音题还读；再打开当场读一遍；答案没出来不读', async (t) => {
+  const v = await voiced(), { h, app } = v; done(t)(app); await app.begin('new')
+  assert.equal(app.study.q.kind, 'mean'); v.said.length = 0; app.study.toggleAuto(); eq(v.said, ['×']); await app.settled(); assert.equal(h.settings.auto, false)
+  app.study.toggleAuto(); eq(v.words(), [app.study.word().w]); app.study.toggleAuto(); v.said.length = 0
+  let typed = 0
+  for (let n = 0; n < 60 && app.study.g; n++) {
+    const q = app.study.q, w = app.study.word().w
+    if (q.kind === 'type' && !typed++) { app.study.toggleAuto(); eq(v.words(), [], '打单词时打开，不把答案读出来'); app.study.toggleAuto() }
+    if (q.kind === 'type') { q.v = w; app.study.submit() } else app.study.pick(q.opts.findIndex((o) => o.id === q.id))
+    eq(v.words(), q.kind === 'audio' ? [w] : [], q.kind); v.said.length = 0; app.study.go(); if (app.study.q?.phase === 'card') app.study.advance()
+    if (app.study.q && app.study.q.kind !== 'audio') eq(v.words(), [])
+  }
+  assert.ok(typed)
+})
+test('自动朗读：以前没有这一项的设置按打开算，关过的照旧关着', async (t) => {
+  const a = await voiced({ daily: 50 }), b = await voiced({ daily: 50, auto: false }); done(t)(a.app, b.app); eq([a.app.S.set.auto, a.app.S.set.daily, b.app.S.set.auto], [true, 50, false])
+})

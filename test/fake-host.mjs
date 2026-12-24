@@ -79,7 +79,7 @@ export function makeHost() {
       },
     }
     const intervals = [], st = (fn, ms) => real(fn, ms / SPEED), si = (fn, ms) => { const i = setInterval(fn, ms / SPEED); i.unref(); intervals.push(i); return i }
-    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace(/"dict":"[^"]*"/, `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, {}, Bus, local, { ...console, error: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')), warn: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')) })
+    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace(/"dict":"[^"]*"/, `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, h.window || {}, Bus, local, { ...console, error: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')), warn: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')) })
     await sleep(1); t.wake()
     const until = async (f, what) => { for (let i = 0; i < 1500; i++) { if (f()) return; await sleep(2) } throw new Error(`等不到：${what}；现在是 ${t.S.phase}`) }
     const settled = async () => { await until(() => t.S.phase !== 'loading', '读完'); await until(() => !t.isFlushing(), '写完'); await sleep(30) }

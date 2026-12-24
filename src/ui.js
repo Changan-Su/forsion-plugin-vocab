@@ -4,6 +4,7 @@ const fmt = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 const ic = (n, s) => `<s data-ic="${n}" data-s="${s || 16}" style="text-decoration:none;display:contents"></s>`
 // 宿主词表里没有的几个，线条取自 lucide（ISC 许可）
 const LUCIDE = {
+  'volume-off': '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
 }
@@ -59,6 +60,7 @@ function goto(page) { if (study.g) study.finish(true); S.page = page; redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
+const autoBtn = (x) => (env.voice(x.lang) ? `<button class="vw-btn" data-a="auto" aria-pressed="${!!S.set.auto}" aria-label="${t('auto')}" title="${t(S.set.auto ? 'autoOn' : 'autoOff')}" ${S.set.auto ? 'data-on' : ''}>${ic(S.set.auto ? 'volume' : 'volume-off')}<span class="lb">${t('auto')}</span></button>` : '')
 const foot = (btns, keys = '') => `<div class="vw-foot"><div>${btns}</div><div class="vw-keys">${keys}</div></div>`
 const optsHtml = (q) => { const dn = q.phase !== 'ask', tg = dn ? 'div' : 'button'; return `<div class="vw-opts">${q.opts.map((o, i) => { const r = !dn ? '' : o.id === q.id ? 'ok' : i === q.pick ? 'no' : 'dim'; return `<${tg} class="vw-opt" ${dn ? '' : `data-pick="${i}"`} ${r ? `data-r="${r}"` : ''} ${!dn && q.cut.includes(i) ? 'data-cut tabindex="-1"' : ''}><kbd>${i + 1}</kbd><small>${esc(o.pos)}</small><span>${esc(o.m)}</span>${r === 'no' ? `<em>${esc(o.w)}</em>` : r === 'ok' ? ic('check', 18) : ''}</${tg}>` }).join('')}</div>` }
 function slots(q, x) { // 一格一个字母，连字符和撇号不用打
@@ -98,7 +100,7 @@ const PAGE = {
     const { g, q } = study; if (!q) return ''
     const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
     const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
-    const head = top(mid, tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`, 'quit')
+    const head = top(mid, autoBtn(x) + (tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const more = extraHtml(x), side = !!info?.isOpen, open = !side && more && (S.set.rich || narrow())
     return `<div class="vw-in">${head}<div class="vw-col"><div class="vw-scroll" data-keep="card"><div class="vw-chead"><div>${title(x)}${phon(x)}${means(x)}</div>${fig(x)}</div>${x.ex ? `<div class="vw-c vw-card">${exHtml(x)}</div>` : ''}${open ? `<div class="vw-sec">${t('extra')}</div><div class="vw-c vw-card vw-stack">${more}</div>` : ''}</div>
@@ -266,6 +268,7 @@ function mountSettings(page) {
       { type: 'segmented', id: 'cap', title: t('cap'), desc: t('capD'), ...pickOf([50, 100, 200], S.set.cap, (n) => ({ cap: n })) },
     ] },
     { id: 'kinds', title: t('kinds'), items: Object.entries(core.KINDS).filter(([, d]) => !d.always).map(([k]) => ({ type: 'switch', id: k, title: t(`t_${k}`), desc: t(`d_${k}`), value: !!S.set.on[k], onChange: (v) => saveSet({ on: { ...S.set.on, [k]: v } }) })) },
+    { id: 'sound', title: t('sound'), items: [{ type: 'switch', id: 'auto', title: t('auto'), desc: t('autoD'), value: !!S.set.auto, onChange: (v) => { if (!v) hush(); void saveSet({ auto: v }) } }] },
     { id: 'look', title: t('look'), items: [{ type: 'segmented', id: 'bg', title: t('bg'), value: S.set.bg, options: BGS.map((k) => ({ value: k, label: t(`bg_${k}`) })), onChange: (v) => saveSet({ bg: v }) }] },
     ...(pic?.group() || []),
   ] })
@@ -345,7 +348,7 @@ function mountMain(el, view) {
 
   const ACT = {
     home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
-    say: (d) => study.say(d.l), hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
+    say: (d) => study.say(d.l), auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
   }

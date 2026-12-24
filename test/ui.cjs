@@ -121,6 +121,7 @@ async function pics(s, M, act, page, tmp) {
     if (PACKS) return await packs(s, M, act, page, tmp)
     if (RELOAD) return await reload(s, page)
     if (PICS) return await pics(s, M, act, page, tmp)
+    await s.ev(() => { const y = speechSynthesis, o = y.speak.bind(y); window.__said = []; Object.defineProperty(y, 'speak', { configurable: true, value: (u) => { u.volume = 0; window.__said.push(u.text); return o(u) } }) })
     check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); if (!MORE) await s.shot('01-empty')
     if (process.argv[2] === 'exam') {
       await win.getByText('考试词表', { exact: true }).last().click(); await until(() => win.locator('[data-ex]').count()); await s.sleep(300); await s.shot('50-exam'); const rows = await win.locator('.vwd .ln').allInnerTexts(); check('六份词表和词数', rows.length === 6 && /四级[\s\S]*3,849/.test(rows[0]) && /GRE[\s\S]*7,504/.test(rows[5]), rows.join(' ').replace(/\s+/g, ' '))
@@ -162,15 +163,23 @@ async function pics(s, M, act, page, tmp) {
     const first = (w) => { const m = /^(\S+) ([^；]+)/.exec(WORDS[w]); return `${m[1]} ${m[2]}` }
     const once = async (k) => { if (!got[k]) { got[k] = 1; await s.shot(k) } }
     let wrong = 0, steps = 0
+    // 自动朗读：把真的出声调成音量 0，记下读了什么
+    const said = () => s.ev(() => window.__said.length), pressed = () => s.ev(() => document.querySelector('.vw [data-a=auto]').getAttribute('aria-pressed'))
+    const flip = async () => { await s.ev(() => document.querySelector('.vw [data-a=auto]').click()); await s.sleep(90) }
     for (; steps < 160; steps++) {
       const q = await now(); if (q.page !== 'learn') break
       if (q.asked) {
         const audio = q.big; await once(audio ? '07-audio' : '05-mean')
+        if (!audio && !got.auto) {
+          got.auto = 1; check('出题就读一遍', (await s.ev(() => window.__said.join())) === q.w, q.w); await flip(); check('顶上的开关能关', (await pressed()) === 'false'); await s.shot('05-auto-off')
+          const n = await said(); await flip(); check('再打开，当场读一遍', (await pressed()) === 'true' && (await said()) === n + 1); check('还停在这一题', (await now()).w === q.w)
+        }
         const word = q.w || null, right = word ? q.opts.findIndex((o) => { const f = /^(\S+) (.*)$/.exec(WORDS[word]); return o.startsWith(f[1]) && f[2].startsWith(o.slice(f[1].length + 1).split('；')[0]) }) : await s.ev(() => 0)
         if (audio) { await win.keyboard.press('h'); await s.sleep(60); const c = await s.ev(() => document.querySelector('.vw-hintline').textContent[0]); const i = q.opts.findIndex((o) => Object.keys(WORDS).some((k) => k[0] === c && o === first(k).split('；')[0])); await win.keyboard.press(String(i + 1)) }
         else if (word === 'harbour' && !wrong) { wrong = 1; await win.keyboard.press(String(((right + 1) % 4) + 1)); await s.sleep(80); await once('06-wrong') } else await win.keyboard.press(String(right + 1))
         await s.sleep(70); if (!audio) await once('06-right')
       } else if (q.key) {
+        if (!got.quiet) { got.quiet = 1; const n = await said(); await s.sleep(250); check('打单词时不先读出来', (await said()) === n && (await s.ev(() => window.__said.at(-1))) !== undefined) }
         const w = Object.keys(WORDS).find((k) => first(k).replace(/\s/g, '') === q.mean.replace(/\s/g, '')); if (!w) { check('打字题认得出', false, JSON.stringify(q)); break }
         if (w === 'ferry' && !got.near) { got.near = 1; await win.keyboard.type('fery'); await once('08-type'); await win.keyboard.press('Enter'); await s.sleep(80); await once('09-near') }
         await win.keyboard.type(w); if (got.near === 1) { got.near = 2; check('重打时第一个字母没丢', (await s.ev(() => document.querySelector('.vw-key').value)) === w) } await win.keyboard.press('Enter'); await s.sleep(80); await once('10-typed'); await win.keyboard.press('Enter')

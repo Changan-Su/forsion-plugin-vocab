@@ -2,6 +2,7 @@
 const TEXT = {
   zh: {
     app: '单词', learn: '新学', review: '复习', todo: '个词', today: '今天', prac: '练习', books: '词书', all: '全部', modes: '练习方式', info: '资料', addBook: '加词书', back: '返回', more: '更多', streak: '连续 {n} 天', firstDay: '今天开始',
+    auto: '自动朗读', autoOn: '自动朗读开着，点一下关', autoOff: '自动朗读关着，点一下开', autoD: '每道题读一遍。打单词等答完再读；听音选义不管开关都会读', sound: '发音',
     easy: '太简单', hint: '提示', reveal: '看答案', go: '继续', next: '下一词', check: '检查', skip: '跳过', retype: '重打一遍', play: '播放', done: '完成', undo: '撤销', cancel: '取消',
     allDone: '今天的学完了', moreGroup: '点一下再学一组', later: '另有 {n} 个排到明天', noNew: '这本词书里没有要学的词了', noReview: '现在没有要复习的词', cantTry: '这本词书里没有能用这种题的词', needMean: '{n} 个词缺释义，补上才会考',
     kAsk: '1–4 选　空格 看答案　H 提示　P 发音', kAskM: '1–4 选　空格 看答案　H 提示', kCard: '空格 下一词　P 发音　I 资料', kCardM: '空格 下一词　I 资料', kDone: '空格 继续　P 发音　I 资料', kDoneM: '空格 继续　I 资料', kType: '回车 检查', kRe: '照着正确写法再打一遍，回车',
@@ -40,6 +41,7 @@ const TEXT = {
   },
   en: {
     app: 'Words', learn: 'New', review: 'Review', todo: 'words', today: 'Today', prac: 'Practice', books: 'Word books', all: 'All', modes: 'Practice types', info: 'Details', addBook: 'Add word book', back: 'Back', more: 'More', streak: '{n}-day streak', firstDay: 'Starts today',
+    auto: 'Read aloud', autoOn: 'Reading aloud is on. Click to turn it off', autoOff: 'Reading aloud is off. Click to turn it on', autoD: 'Reads each word once. Typing questions wait until you answer; listening questions always play', sound: 'Pronunciation',
     easy: 'Too easy', hint: 'Hint', reveal: 'Show answer', go: 'Continue', next: 'Next word', check: 'Check', skip: 'Skip', retype: 'Type it again', play: 'Play', done: 'Done', undo: 'Undo', cancel: 'Cancel',
     allDone: 'Done for today', moreGroup: 'Click for one more group', later: '{n} more moved to tomorrow', noNew: 'No new words left in this book', noReview: 'Nothing to review right now', cantTry: 'No word in this book fits this type', needMean: '{n} words have no meaning yet, so they are not asked',
     kAsk: '1–4 choose   Space show answer   H hint   P play', kAskM: '1–4 choose   Space show answer   H hint', kCard: 'Space next word   P play   I details', kCardM: 'Space next word   I details', kDone: 'Space continue   P play   I details', kDoneM: 'Space continue   I details', kType: 'Enter to check', kRe: 'Type the correct spelling once, then Enter',

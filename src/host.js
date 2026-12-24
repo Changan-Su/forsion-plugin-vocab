@@ -10,7 +10,7 @@ const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
 // pics：null 没动过，true 开，false 关（点过「不用了」也算关）
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false, left: false, pics: null }
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, auto: true, bg: 'paper', rich: false, left: false, pics: null }
 
 // 一个窗口一份状态，几个视图共用
 const S = {
@@ -345,6 +345,7 @@ function speak(text, tag) {
   const v = voiceFor(tag); if (!v || !text) return
   try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92; synth.speak(u) } catch { /* 没有声音就不出声 */ }
 }
+const hush = () => { try { synth?.cancel() } catch { /* 本来就没在读 */ } }
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
@@ -365,15 +366,22 @@ const study = {
   next() {
     const g = study.g, x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
-    if (core.KINDS[study.q.kind].sound) study.say()
+    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say()
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
   say(tag) { const x = study.word(); if (x) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
+  /** 学习页顶上的开关。打开时当场读一遍（答案还没出来就不读），关上马上停。 */
+  toggleAuto() {
+    const on = !S.set.auto, q = study.q
+    void saveSet({ auto: on })
+    if (!on) hush(); else if (q && (q.phase === 'done' || q.phase === 'card' || (q.phase === 'ask' && core.sayAt(q.kind, true) === 'ask'))) study.say()
+  },
   settle(r) {
     const { g, q } = study, ready = core.settle(g, q, r)
     if (g.kind !== 'try') logAnswer(q, r, g.kind)
     if (ready) study.record(q.id)
+    if (core.sayAt(q.kind, S.set.auto) === 'done') study.say()
     redraw()
   },
   /** 从这个词开始前的进度算起，所以同一组里记几次都不会叠加；结果没变就不再记。 */
@@ -410,7 +418,7 @@ const study = {
   /** 学完，或者中途离开：把已经记下的写回表。 */
   finish(quit) {
     const { g } = study; if (!g) return
-    study.g = null; study.q = null
+    study.g = null; study.q = null; hush()
     if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
     if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
     align(); onStudyEnd(); redraw(); void flush()

@@ -130,7 +130,11 @@ If the picture column of a word book holds a web address, the picture is read st
 
 ## Sound
 
-The plugin uses your system voices and picks one for the book's language. If there is no voice for that language, the speaker buttons and listening questions are left out.
+The plugin uses your system voices and picks one for the book's language.
+
+Read aloud is on by default. Each question reads the word once, as soon as you can see it; typing questions wait until you answer, so nothing is given away. The speaker button at the top of the study page turns it on and off at any time, and so does the setting. Listening questions always play, because the sound is the question.
+
+If there is no voice for that language, the speaker buttons and listening questions are left out.
 
 ## Known limits
 
