@@ -74,7 +74,7 @@ To use a pack, choose the whole zip under Add word book → Import. Choosing onl
 
 The zip uses Forsion's content add-on format. Packs you subscribe to in the Workshop (or a `.vocab.json` you put in the vault yourself) are listed at the bottom of the Word books page. "Add" makes your own copy, pictures included, so unsubscribing later doesn't affect it. When the author publishes a new version, only the new words are listed and you decide whether to add them. Existing words, your changes and words you deleted are left alone. If a `.vocab.json` in the vault can't be read, the reason is shown in the same place.
 
-Which books you packed and which packs you added is recorded in `packs.json` in the plugin's data, one file per vault. If that file is damaged, the plugin leaves it alone and stops making and adding packs. Rename or delete it and reload the plugin to start over: new packs then get new IDs, and packs you already added show up as not added.
+Which books you packed and which packs you added is recorded in `packs.json`, one file per vault, at `~/.forsion/tangu/plugin-data/vocab/vaults/<vault ID>/packs.json`. If that file is damaged, the plugin leaves it alone and stops making and adding packs. Rename or delete it and reload the plugin to start over: new packs then get new IDs, and packs you already added show up as not added.
 
 A `.vocab.json` looks like this:
 
