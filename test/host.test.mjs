@@ -27,7 +27,7 @@ test('背完一组：每题都记进度，表只在结束时写一次；重启�
 })
 test('半路关掉窗口：已经会了的都在进度里，下次打开再写回表', async (t) => {
   const { h, app } = await host(); done(t)(app); await app.play('new', () => 'ok', 9); assert.equal(h.cards().size, 3); app.dispose()
-  eq(cell(h, 'canal'), undefined); const b = await h.boot(); done(t)(b); assert.equal(b.counts().fresh, 3); await b.flush(); eq(cell(h, 'canal'), '在学')
+  eq(cell(h, 'canal'), undefined); const b = await h.boot(); done(t)(b); assert.equal(b.counts().fresh, 3); eq(cell(h, 'canal'), '在学')
 })
 test('中途离开：已经会了的写回表，没会的不算', async (t) => {
   const { h, app } = await host(); done(t)(app); await app.play('new', () => 'ok', 7); const got = h.cards().size; assert.ok(got > 0 && got < 6); app.goto('home'); await app.settled()
@@ -58,7 +58,7 @@ test('写表没落盘：说一声，进度不丢，下次再写', async (t) => {
 })
 test('写表没落盘又重启：下次打开后还能写上，不会当成用户清空', async (t) => {
   const { h, app } = await host(); h.dropFlush = true; await app.play('new'); await app.settled(); app.dispose(); h.dropFlush = false
-  const b = await h.boot(); done(t)(b); await b.flush(); eq([cell(h, 'canal'), core.statusOf(b.S.cards.get('en:canal'))], ['在学', 'learning'])
+  const b = await h.boot(); done(t)(b); eq([cell(h, 'canal'), core.statusOf(b.S.cards.get('en:canal'))], ['在学', 'learning'])
 })
 test('进度文件读不出来或坏了：停下说明，不当成没学过，也不写任何东西', async (t) => {
   const { h } = await host({ boot: false }); h.writes.length = 0
@@ -116,4 +116,11 @@ test('sync.json 没了，表里的状态又和进度不一样：先不动那一�
 test('整张表被同步退回旧版：进度不丢，也不把旧状态当成用户改的', async (t) => {
   const { h, app } = await host(); done(t)(app); const old = h.vault.get(P); await app.play('new'); await app.settled(); const was = JSON.stringify([...app.S.cards].map(([k, c]) => [k, c.s, c.due]))
   h.put(P, old); await sleep(60); await app.settled(); assert.equal(JSON.stringify([...app.S.cards].map(([k, c]) => [k, c.s, c.due])), was); assert.equal(app.counts().fresh, 0)
+})
+test('退回到一份带旧状态和旧日期的表：进度不倒退，那几格等再次答到才更新', async (t) => {
+  const { h, app } = await host(); await app.play('new'); await app.settled(); app.dispose()
+  const day = core.dayOf(Date.now()), old = core.addDays(day, -2), next = core.addDays(day, 30), card = { id: 'en:canal', t: Date.now() + 5, k: 'review', s: 30, d: 5, due: next, last: day, reps: 4, miss: 0 }
+  h.data.set('cards.jsonl', `${h.data.get('cards.jsonl')}${JSON.stringify(card)}\n`); const b = await h.boot(); done(t)(b); eq([cell(h, 'canal'), cell(h, 'canal', DUE)], ['已掌握', next])
+  h.edit(P, (d) => { setCell('canal', ST, '在学')(d); setCell('canal', DUE, old)(d) }); await sleep(60); await b.settled(); eq([b.S.cards.get('en:canal').due, core.statusOf(b.S.cards.get('en:canal'))], [next, 'known'])
+  await b.flush(); await b.settled(); eq([cell(h, 'canal'), cell(h, 'canal', DUE)], ['在学', old]); await b.setStatus('en:canal', 'easy'); await b.settled(); eq([cell(h, 'canal'), cell(h, 'canal', DUE)], ['太简单', undefined])
 })

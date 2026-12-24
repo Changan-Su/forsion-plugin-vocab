@@ -379,7 +379,7 @@ const core = (() => {
     return c
   }
   /** 要写回表的格子。from = 现在的原文，落盘那一刻对不上就跳过。hold[行] = 这一行等到比它更晚的作答才写。 */
-  function editsFor(book, cards, since, hold = {}) {
+  function editsFor(book, cards, since = 0, hold = {}) {
     const out = []
     for (const r of book.rows) {
       const c = cards.get(r.id); if (!c || c.t <= Math.max(since, hold[r.row] || 0)) continue
@@ -726,6 +726,7 @@ async function load() {
     relink(tables)
     take(tables)
     S.phase = 'ready'; watch(); redraw()
+    if (!study.busy() && S.books.some((b) => b.map.status && core.editsFor(b, S.cards, S.sync[b.path]?.at, S.sync[b.path]?.hold).length)) void flush() // 上次学到一半关掉、或没落盘的，补写一次
   } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
 }
 /** 指定过的表改了名或挪了位置：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。 */

@@ -124,6 +124,7 @@ async function load() {
     relink(tables)
     take(tables)
     S.phase = 'ready'; watch(); redraw()
+    if (!study.busy() && S.books.some((b) => b.map.status && core.editsFor(b, S.cards, S.sync[b.path]?.at, S.sync[b.path]?.hold).length)) void flush() // 上次学到一半关掉、或没落盘的，补写一次
   } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
 }
 /** 指定过的表改了名或挪了位置：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。 */

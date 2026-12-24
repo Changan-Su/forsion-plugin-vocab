@@ -379,7 +379,7 @@ const core = (() => {
     return c
   }
   /** 要写回表的格子。from = 现在的原文，落盘那一刻对不上就跳过。hold[行] = 这一行等到比它更晚的作答才写。 */
-  function editsFor(book, cards, since, hold = {}) {
+  function editsFor(book, cards, since = 0, hold = {}) {
     const out = []
     for (const r of book.rows) {
       const c = cards.get(r.id); if (!c || c.t <= Math.max(since, hold[r.row] || 0)) continue
