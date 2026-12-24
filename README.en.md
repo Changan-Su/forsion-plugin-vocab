@@ -40,7 +40,7 @@ Each import creates a new word book and never adds to an existing one. Duplicate
 
 - Books made by the plugin live in `Plugins/vocab/` in your vault. They are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
 - When you point to an existing database, only three columns are added: Status, Next review and Missed.
-- Those three columns are written once, when you finish or leave a group. If you close the window halfway, they are written the next time you open Words. Marking a word "Too easy" or "Start over" in the word list writes them right away. They stay empty for words you have not learned.
+- Those three columns are written once, when you finish or leave a group. If you close the window halfway, they are written the next time you open Words. Marking a word "Too easy" or "Learn again from the start" in the word list writes them right away. They stay empty for words you have not learned.
 - Changing Status in the table counts: "Too easy" retires a word, "New" starts it over. Clearing the cell or using an option of your own does not change your progress, and the plugin will not overwrite it.
 - To bring back a "Too easy" word, change only its Status. If status and date change together, the row is treated as an older copy of the table and ignored.
 - If sync or a backup restores an older table, your progress does not go back with it. Those cells are updated the next time you answer the word.
