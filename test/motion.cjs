@@ -1,0 +1,155 @@
+/**
+ * 动画检查：无头浏览器里跑真的 main.js（去掉大词典），宿主是假的，不占屏幕，不用起服务。约 20 秒。
+ *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs          全部；截图写进 .raw/motion/（VOCAB_SHOTS 可改）
+ *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs --neg    负对照：去掉「放到哪了」的判断，「同一状态重画不重放」应当变红，变红时退出码是 0
+ * 每条动画停住、按 60 帧一格一格读位置和深浅。声音是假的 speechSynthesis，真的响不响要在有声音的窗口里听。
+ */
+const fs = require('fs'), path = require('path'), DESK = process.env.GENESIS_DESKTOP || path.resolve(__dirname, '../../../Forsion-Genesis/desktop')
+const { chromium } = require(path.join(DESK, 'node_modules/playwright-core')), { findChromium } = require(path.join(DESK, 'scripts/lib/find-chromium.cjs'))
+const NEG = process.argv.includes('--neg'), SHOTS = process.env.VOCAB_SHOTS || path.join(__dirname, '../.raw/motion')
+let good = 0; const bad = []
+const ok = (name, v, info = '') => { if (v) good++; else bad.push(name); console.log(`${v ? 'PASS' : 'FAIL'}  ${name}${info === '' ? '' : `  | ${info}`}`) }
+const swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`main.js 里要改的那处变了：${a}`); return s.replace(a, () => b) }
+
+let src = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8').replace(/"dict":"[^"]*"/, '"dict":""')
+src = swap(src, '\nreturn () => { S.gone = true', '\nctx.hook({ core, S, P, study, redraw, saveSet, begin, goto, speak, hush })\nreturn () => { S.gone = true')
+if (NEG) src = swap(src, 'const gone = at - r.t0', 'const gone = 0')
+
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d.map((x) => `<path d="${x}"/>`).join('')}</svg>`
+const ICONS = { volume: svg(['M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z', 'M16 9a5 5 0 0 1 0 6', 'M19.364 18.364a9 9 0 0 0 0-12.728']), check: svg(['M20 6 9 17l-5-5']), more: svg(['M5 12h.01', 'M12 12h.01', 'M19 12h.01']), other: svg(['M4 4h16v16H4z']) }
+// 宿主那一侧：颜色和圆角、动效 token、减少动态效果的守卫（Genesis base.css 的 forsion-guard）。--k 只在这里有，用来放慢
+const HOST = `:root{color-scheme:light;--font-ui:system-ui,sans-serif;--ui-font-body:13px;--ui-font-meta:12px;--ui-font-caption:11px;--ui-font-heading:14px;--ui-font-display:20px;--text:#1c1c1c;--bg:#f8f7f6;--bg-card:#fdfdfc;--text-muted:#5f5f5d;--text-faint:#726c67;--action-fill:#383837;--on-action:#fbfbfa;--action-fill-hover:#1c1c1c;--overlay-light:rgba(28,28,28,.04);--overlay-medium:rgba(28,28,28,.07);--accent-ink:#1c1c1c;--green:#4f6f52;--danger:#a3503f;--border:#eae9e7;--card-shadow-low:0 1px 2px rgba(0,0,0,.025),0 4px 10px -6px rgba(0,0,0,.07);--card-shadow:0 8px 24px -6px rgba(0,0,0,.05);--radius-md:12px;--radius-sm:8px;--radius-xs:4px;--radius-pill:999px;
+--duration-instant:calc(.1s*var(--k,1));--duration-fast:calc(.15s*var(--k,1));--duration-base:calc(.2s*var(--k,1));--duration-slow:calc(.25s*var(--k,1));--ease-surface:cubic-bezier(.22,1,.36,1);--ease-calm:cubic-bezier(.33,1,.68,1)}
+:root[data-mode=dark]{color-scheme:dark;--text:#ededed;--bg:#1a1a1a;--bg-card:#2b2b2b;--text-muted:#a3a3a3;--text-faint:#969696;--action-fill:#d4d2ce;--on-action:#161018;--overlay-light:rgba(255,255,255,.05);--overlay-medium:rgba(255,255,255,.08);--accent-ink:#f8f7f6;--green:#8fb295;--danger:#d99080;--border:rgba(255,255,255,.08)}
+@layer forsion-guard{@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important}}:root[data-motion-fade=on] *,:root[data-motion-fade=on] *::before,:root[data-motion-fade=on] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}#app{position:absolute;inset:0}`
+const PIC = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220"><rect width="320" height="220" fill="#8aa0a8"/></svg>')}`
+const WORDS = [['hinder', 'ˈhɪndə', 'vt. 阻碍，妨碍', 'Nothing could hinder her from finishing the race.'], ['resilient', 'rɪˈzɪliənt', 'adj. 有韧性的', 'The old lighthouse has stayed resilient through a century of storms.'], ['dwindle', 'ˈdwɪndl', 'vi. 逐渐减少', 'The glacier continues to dwindle year after year.'], ['reconcile', 'ˈrekənsaɪl', 'vt. 使和解', 'It took the two brothers years to reconcile.'], ['meander', 'miˈændə', 'vi. 蜿蜒而行', '']].map(([w, ph, mean, ex]) => ({ w, ph, mean, ex }))
+
+/** 在页面里跑：假声音、假宿主、摆到某一步的工具、逐格读数。 */
+function boot({ src, ICONS, WORDS, PIC }) {
+  const vs = [['Samantha', 'en-US'], ['Daniel', 'en-GB']].map(([name, lang]) => ({ name, lang, voiceURI: name, localService: true })), said = (window.said = []); let cur = null, timer = 0
+  window.mumble = false // true：念完不报
+  window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
+  Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => vs, addEventListener() {}, removeEventListener() {}, speak(u) { said.push(u.text); cur = u; setTimeout(() => cur === u && u.onstart?.(), 5); if (!window.mumble) timer = setTimeout(() => { cur = null; u.onend?.() }, 300) }, cancel() { clearTimeout(timer); const u = cur; cur = null; if (u) setTimeout(() => u.onerror?.(), 0) } } })
+  const vault = new Map(), subs = new Set(), views = {}, parse = (t) => JSON.parse(t ?? 'null'), files = new Map()
+  const store = { readText: async (p) => files.get(p) ?? null, write: async (p, x) => void files.set(p, x), append: async (p, x) => void files.set(p, (files.get(p) || '') + x), readBytes: async () => null, remove: async () => {}, url: () => PIC, list: async () => [], move: async () => {}, hostPath: async (p) => p }
+  const emit = () => { for (const s of [...subs]) s() }
+  let settings = null
+  const ctx = {
+    hook: (x) => { window.H = x }, getLocale: () => 'zh', subscribeLocale: () => () => {}, viewLocations: ['left', 'main', 'right', 'bottom'], notify() {}, registerView: (v) => { views[v.id] = v }, registerCommand() {}, registerSettingsPage() {}, openView() {}, closeView() {},
+    addStyle: (c) => { const s = document.createElement('style'); s.textContent = c; document.head.append(s) }, loadData: async () => settings, saveData: async (d) => { settings = structuredClone(d) },
+    net: { request: async () => { throw new Error('不联网') } }, secrets: { get: async () => null, set: async () => {}, delete: async () => {}, has: async () => false }, tangu: { complete: async () => { throw new Error('没有模型') } }, tts: { available: () => false },
+    ui: { contextMenu() {}, openDialog() {}, mountEmptyState: () => ({ dispose() {}, update() {} }), mountControl: () => ({ update() {}, dispose() {} }), icon: (n, { size }) => { const d = document.createElement('div'); d.innerHTML = ICONS[n] || ICONS.other; const v = d.firstChild; v.setAttribute('width', size); v.setAttribute('height', size); return v } },
+    storage: { ...store, vault: () => store }, app: { vaultRoot: () => '/v', workFolder: () => 'Plugins/vocab', openFile() {}, openSpace: async () => {}, onVaultEvent: () => () => {}, readFile: async (p) => vault.get(p) ?? null, listFiles: async () => [...vault.keys()], readBytes: async () => null, writeBytes: async () => {}, writeFileScoped: async (p, x) => { vault.set(p, x); emit(); return true } },
+    databases: { subscribe: (cb, paths) => { const s = () => cb({ ready: true, databases: (paths || [...vault.keys()]).map((p) => [p, parse(vault.get(p))]).filter((x) => x[1]?.columns).map(([path, d]) => ({ path, name: d.name, kind: 'table', columns: d.columns.map((c) => ({ id: c.id, name: c.name, base: c.type })), rows: d.rows.map((r) => ({ id: r.id, name: '', cells: r.cells })) })) }); subs.add(s); s(); return () => subs.delete(s) }, setCell: () => true, addRow: async () => 'x', mutate: (p, fn) => { const n = fn(parse(vault.get(p))); if (n) { vault.set(p, JSON.stringify(n)); emit() } return !!n } },
+  }
+  const kept = new Map(), core0 = new Function(`${src.split('/* @@HOST */')[0]};return core`)()
+  vault.set('Plugins/vocab/试.db', JSON.stringify(core0.newTable({ name: '试', lang: 'en', words: WORDS })))
+  new Function('ctx', 'navigator', 'BroadcastChannel', 'localStorage', src)(ctx, { locks: { request: async (n, cb) => cb({ name: n }) } }, class { postMessage() {} close() {} }, { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) })
+  const { S, P, study, core } = H, app = document.getElementById('app'), $ = (s) => document.querySelector(s), kid = (w) => core.kid('en', w), wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const pics = (list) => { P.map.clear(); for (const w of list) P.map.set(kid(w), { id: kid(w), k: 'net', f: 'x', u: 1, t: 1, by: 'a', lic: 'CC0' }) }, PICS = ['resilient', 'dwindle']
+  const R = (window.R = {
+    wait, $, remount: () => { R.off?.(); R.off = views.main.mount(app, null) }, k: (k) => document.documentElement.style.setProperty('--k', k),
+    /** 摆到某一步，等前面的都放完。 */
+    async at(word, { kind = 'mean', phase = 'ask', pick = 'ok', hits = {}, pic = true, v = '' } = {}) {
+      S.cards.clear(); S.days.clear(); S.nav = true; pics(pic ? PICS : [])
+      const all = new Map(S.books.flatMap((b) => b.words).map((x) => [x.id, x])), names = WORDS.map((x) => x.w), g = core.newGroup({ kind: 'new', words: names.map((w) => all.get(kid(w))), on: S.set.on, prev: S.cards })
+      for (const [w, n] of Object.entries(hits)) g.hits[kid(w)] = n
+      if (kind === 'audio') g.hits[kid(word)] = 1
+      if (kind === 'type') { g.tail = true; for (const w of names) g.hits[kid(w)] = 2 }
+      g.queue = [word, ...names.filter((w) => w !== word)].map(kid); study.g = g; study.next(); const q = study.q; q.v = v
+      if (phase !== 'ask') { q.pick = q.opts.findIndex((o) => (o.id === q.id) === (pick === 'ok')); core.settle(g, q, pick); q.phase = phase }
+      S.page = 'learn'; H.redraw(); H.hush(); R.remount(); await wait(40)
+    },
+    pick: (how) => study.pick(study.q.opts.findIndex((o) => (o.id === study.q.id) === (how === 'ok'))), pic: () => { pics(PICS); H.redraw() },
+    letter: (c) => { const i = $('.vw-key'); i.value += c; i.dispatchEvent(new InputEvent('input', { bubbles: true })) },
+    sum: () => { const rows = WORDS.map(({ w }, i) => ({ w, wrong: i % 2, easy: false, days: 1 })); study.drop(); study.last = { kind: 'new', rows }; S.page = 'summary'; H.redraw() },
+    live: () => document.getAnimations().filter((a) => a.animationName && app.contains(a.effect.target)), text: () => app.innerHTML,
+    /** 把正在放的停住，一格一格读。 */
+    film(sels = {}, ms = 420) {
+      const as = R.live(); as.forEach((a) => a.pause()); const was = as.map((a) => a.currentTime), out = Object.fromEntries(Object.keys(sels).map((k) => [k, []]))
+      for (let t = 0; t <= ms; t += 1000 / 60) { as.forEach((a) => { a.currentTime = t }); for (const [k, s] of Object.entries(sels)) { const n = $(s), r = n.getBoundingClientRect(), c = getComputedStyle(n); out[k].push({ x: r.left, y: r.top, w: r.width, o: +c.opacity, mix: parseFloat(c.getPropertyValue('--vw-mix')) || 0, n: +c.getPropertyValue('--vw-n') || 0 }) } }
+      const names = as.map((a) => { const e = a.effect.getComputedTiming(); return { name: a.animationName, end: Math.round(e.endTime), delay: Math.round(e.delay), cls: a.effect.target.getAttribute('class') || a.effect.target.tagName } })
+      as.forEach((a, i) => { a.currentTime = was[i]; a.play() }); return { out, names }
+    },
+    box: (s) => { const r = $(s)?.getBoundingClientRect(); return r && { x: r.left, y: r.top, w: r.width } },
+  })
+  R.remount(); return (async () => { for (let i = 0; i < 200 && S.phase !== 'ready'; i++) await wait(20); await H.saveSet({ group: 5, pics: false, auto: false }); return S.phase })()
+}
+const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); return d.every((v) => v >= -tol) || d.every((v) => v <= tol) }, near = (a, b, t = 1) => Math.abs(a - b) <= t, last = (a) => a[a.length - 1]
+
+;(async () => {
+  const t0 = Date.now(), b = await chromium.launch({ executablePath: findChromium() }), errs = []
+  const open = async ({ reduce, size = { width: 760, height: 600 } } = {}) => { const c = await b.newContext({ viewport: size, reducedMotion: reduce ? 'reduce' : 'no-preference' }), p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); await p.setContent(`<!doctype html><html lang="zh" data-mode="light"><style>${HOST}</style><body><div id="app"></div></body></html>`); const s = await p.evaluate(boot, { src, ICONS, WORDS, PIC }); if (s !== 'ready') throw new Error(`插件没起来：${s}`); return p }
+  const finish = async () => { ok('没有报错', !errs.length, errs.slice(0, 3).join(' | ')); console.log(`\n${good} 过 ${bad.length} 不过${bad.length ? `：${bad.join('；')}` : ''}，${((Date.now() - t0) / 1000).toFixed(0)} 秒`); await b.close() }
+  const P = await open(), run = (f, a) => P.evaluate(f, a)
+  /** 摆好 → 量 → 走一步 → 逐格读。prep / go 是写在页面里跑的代码。 */
+  const act = (prep, go, sels = {}, p = P) => p.evaluate(async ([prep, go, sels]) => { const J = (s) => (0, eval)(`(async () => { ${s} })`)(); await J(prep); const was = Object.fromEntries(Object.entries(sels).map(([k, s]) => [k, R.box(s)])); await J(go); return { was, ...R.film(sels) } }, [prep, go, sels])
+  const replay = async () => { const n = await run(async () => { await R.at('hinder', { phase: 'card' }); H.study.advance(); const first = R.live().length; await R.wait(900); H.redraw(); return [first, R.live().length] }); ok('同一状态重画不重放', n[0] > 0 && n[1] === 0, String(n)) }
+  if (NEG) { await replay(); const red = bad.length > 0; await finish(); console.log(red ? '负对照变红，符合预期' : '负对照没变红，检查本身有问题'); process.exit(red ? 0 : 1) }
+
+  const ends = (x) => Math.max(...x.names.map((n) => n.end)), by = (x, n) => x.names.filter((a) => a.name === n)
+  let x = await act(`await R.at('hinder', { phase: 'card' })`, `H.study.advance()`, { head: '.vw-head', o4: '.vw-opt:nth-child(4)' }), ys = x.out.head.map((v) => v.y)
+  ok('换题：单词从下方 8px 淡入', near(ys[0] - last(ys), 8, 0.2) && x.out.head[0].o === 0 && mono(ys) && mono(x.out.head.map((v) => v.o)))
+  ok('换题：四个选项依次晚 25ms，250ms 内走完', String(x.names.filter((n) => n.cls === 'vw-opt').map((n) => n.delay)) === '25,50,75,100' && ends(x) <= 250 && mono(x.out.o4.map((v) => v.o)), `${ends(x)}ms`)
+  x = await act(`await R.at('dwindle')`, `R.pick('ok')`, { w: '.vw-w', ok: '.vw-opt[data-r=ok]', dim: '.vw-opt[data-r=dim]' })
+  ok('答对：底色渐变、勾落位、其余淡下去，单词和行都不动', mono(x.out.ok.map((v) => v.mix)) && x.out.ok[0].mix === 0 && last(x.out.ok).mix === 17 && x.out.dim[0].o === 1 && near(last(x.out.dim).o, 0.5, 0.01) && by(x, 'vw-tick').length === 1 && x.out.w.every((v) => v.y === x.out.w[0].y) && x.out.ok.every((v) => v.x === x.out.ok[0].x && v.y === x.out.ok[0].y) && ends(x) <= 250)
+  x = await act(`await R.at('dwindle')`, `R.pick('no')`, { no: '.vw-opt[data-r=no]', ok: '.vw-opt[data-r=ok]' }); const xs = x.out.no.map((v) => v.x - last(x.out.no).x)
+  ok('答错：选错的晃一次 ±4px，首尾在原位，每帧不超过 2px', near(Math.min(...xs), -4, 0.4) && near(Math.max(...xs), 4, 0.4) && near(xs[0], 0, 0.1) && xs.slice(1).filter((v, i) => v * xs[i] < 0).length === 1 && Math.max(...xs.slice(1).map((v, i) => Math.abs(v - xs[i]))) < 2, `${Math.min(...xs).toFixed(1)} / ${Math.max(...xs).toFixed(1)}`)
+  ok('答错：正确的那行晚 90ms 才亮', x.out.ok[4].mix === 0 && x.out.ok[8].mix > 0 && last(x.out.ok).mix === 17 && ends(x) <= 250, `${ends(x)}ms`)
+  x = await act(`await R.at('resilient', { phase: 'done' })`, `H.study.go()`, { w: '.vw-w', ph: '.vw-ph' }); ys = x.out.w.map((v) => v.y)
+  ok('进词卡：单词和音标从题里的位置滑过去', near(ys[0], x.was.w.y) && near(x.out.ph[0].y, x.was.ph.y) && ys[0] - last(ys) > 5 && mono(ys) && mono(x.out.ph.map((v) => v.y)), `${ys[0].toFixed(0)} → ${last(ys).toFixed(0)}`)
+  ok('进词卡：释义、例句、图各晚 30ms 淡入', String([...new Set(by(x, 'vw-fade').map((n) => n.delay))].sort((p, q) => p - q)) === '30,60,90' && ends(x) <= 250)
+  x = await act(`await R.at('resilient', { kind: 'audio', phase: 'done', pick: 'no' })`, `H.study.go()`, { w: '.vw-w' }); const wx = x.out.w.map((v) => v.x)
+  ok('听音题进词卡：单词从中间滑到左边', near(wx[0], x.was.w.x) && wx[0] - last(wx) > 100 && mono(wx), `${wx[0].toFixed(0)} → ${last(wx).toFixed(0)}`)
+  x = await act(`await R.at('resilient', { kind: 'audio' })`, `R.pick('ok')`, { big: '.vw-big' }); ys = x.out.big.map((v) => v.y)
+  ok('听音题答完：喇叭从原位让开', near(ys[0], x.was.big.y) && mono(ys), `${ys[0].toFixed(0)} → ${last(ys).toFixed(0)}`)
+  x = await act(`await R.at('hinder', { kind: 'type' }); for (const c of 'hin') R.letter(c); await R.wait(300)`, `R.letter('d')`)
+  ok('打字：只有新打的那个字母在动', x.names.length === 1 && x.names[0].name === 'vw-up' && x.names[0].end === 100)
+  x = await act(`await R.at('resilient', { kind: 'type', v: 'resilient' })`, `H.study.submit()`); const sw = by(x, 'vw-mix').map((n) => n.delay)
+  ok('打对：绿色从左到右，长词也在 250ms 内', sw.length === 9 && sw[0] === 0 && sw[8] > sw[0] && mono(sw) && ends(x) <= 250, `每格晚 ${sw[1]}ms`)
+  x = await act(`await R.at('hinder', { kind: 'type', v: 'hindar' })`, `H.study.submit()`); const wrong = await run(() => document.querySelectorAll('.vw-slots s[data-r=no]').length)
+  ok('打错：只晃错的那几格', wrong === 1 && by(x, 'vw-shake').length === 1 && ends(x) <= 250)
+  x = await act(`await R.at('dwindle', { hits: { hinder: 1, resilient: 1 } })`, `R.pick('ok')`, { bar: '.vw-top .vw-bar i' }); const bw = x.out.bar.map((v) => v.w)
+  ok('进度条从旧长度走到新长度', near(bw[0], x.was.bar.w, 0.6) && last(bw) - bw[0] > 3 && mono(bw), `${bw[0].toFixed(0)} → ${last(bw).toFixed(0)}px`)
+  x = await act(`await R.at('dwindle', { phase: 'card', pic: false })`, `R.pic()`, { f: '.vw-fig', c: '.vw-scroll>.vw-c' })
+  const cy = x.out.c.map((v) => v.y)
+  ok('图后到：图淡入，例句卡从原位滑下去', near(cy[0], x.was.c.y) && last(cy) - cy[0] > 5 && mono(cy) && x.out.f[0].o === 0 && last(x.out.f).o === 1, `${cy[0].toFixed(0)} → ${last(cy).toFixed(0)}`)
+  x = await act(`await R.at('meander', { kind: 'type' })`, `R.sum()`); ok('小结：五行依次淡入', String(x.names.map((n) => n.delay)) === '0,25,50,75,100' && ends(x) <= 250)
+  x = await act(`H.study.drop(); H.S.page = 'home'; H.redraw(); await R.wait(20); window.n0 = +R.$('.vw-two b').textContent; await R.at('hinder'); H.study.drop(); H.S.page = 'home'; H.redraw(); H.S.page = 'modes'; H.redraw(); const w = H.S.books[0].words[0]; H.S.days.set(H.core.dayOf(Date.now()), { new: new Set([w.id, 'a', 'b']), review: new Set() }); H.S.set.daily = 6; H.S.last++`, `H.S.page = 'home'; H.redraw()`, { b: '.vw-two b' }); const hn = x.out.b.map((v) => v.n), seen = await run(() => +R.$('.vw-two b').textContent)
+  ok('首页：数字从旧值滚到新值', hn[0] === 5 && last(hn) === seen && seen === 3 && mono(hn), `${hn[0]} → ${last(hn)}`)
+  await run(() => { H.S.set.daily = 20 })
+
+  await replay()
+  x = await run(async () => { await R.at('hinder'); R.remount(); return R.live().length }); ok('重新打开视图时不放', x === 0)
+  x = await run(async () => { R.k(2.5); await R.at('resilient', { phase: 'done' }); H.study.go(); await R.wait(120); const y = () => R.box('.vw-w').y, a = y(); H.redraw(); const b1 = y(); H.study.advance(); const ph = H.study.q.phase, n = document.querySelectorAll('button.vw-opt').length; await R.wait(160); const o = () => getComputedStyle(R.$('.vw-opt[data-r=dim]')).opacity, i = H.study.q.opts.findIndex((p) => p.id !== H.study.q.id), o1 = getComputedStyle(document.querySelectorAll('.vw-opt')[i]).opacity; R.pick('ok'); const o2 = o(), done = H.study.q.phase; R.k(1); return { a, b1, ph, n, o1: +o1, o2: +o2, done } })
+  ok('放到一半重画，从半路接着放', near(x.a, x.b1, 1.5), `${x.a.toFixed(1)} / ${x.b1.toFixed(1)}`)
+  ok('放到一半按键照常：新题出来，选项马上能选', x.ph === 'ask' && x.n === 4 && x.done === 'done')
+  ok('选项还没升到位就答：从当时的深浅接着走', near(x.o1, x.o2, 0.05) && x.o1 > 0 && x.o1 < 1, `${x.o1.toFixed(2)} / ${x.o2.toFixed(2)}`)
+  x = await run(async () => { R.k(2.5); const w = () => R.box('.vw-top .vw-bar i').w; await R.at('hinder'); R.pick('ok'); await R.wait(120); const a = w(); H.study.go(); const c = w(); H.study.advance(); R.pick('ok'); const d = w(); R.k(1); return [a, c, d] }); ok('进度条走到一半又答对一题，从半路接着走', near(x[0], x[1]) && near(x[1], x[2]), x.map((v) => v.toFixed(1)).join(' / '))
+
+  x = await run(async () => { await R.at('hinder', { kind: 'type' }); const i = R.$('.vw-key'); i.focus(); for (const c of 'hin') R.letter(c); i.setSelectionRange(1, 2); H.redraw(); const n = R.$('.vw-key'), sel = [document.activeElement === n, n.selectionStart, n.selectionEnd]; n.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); n.value = 'hinx'; n.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true })); await R.wait(150); H.redraw(); const kept = R.$('.vw-key') === n && n.value === 'hinx' && R.live().length === 0; n.value = 'hind'; n.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); return { sel, kept, v: H.study.q.v, cells: [...document.querySelectorAll('.vw-slots s')].map((s) => s.textContent).join('') } })
+  ok('光标和选区在重画后还在', String(x.sel) === 'true,1,2', String(x.sel)); ok('输入法组字时不重画、不放，提交后照常落字', x.kept && x.v === 'hind' && x.cells === 'hind', JSON.stringify(x))
+  x = await run(async () => { const out = []; for (const [w, kind] of [['hinder', 'type'], ['dwindle', 'audio']]) { await R.at('resilient', { phase: 'card' }); const g = H.study.g, id = H.core.kid('en', w); g.queue = [g.queue[0], id, ...g.queue.slice(1).filter((k) => k !== id)]; if (kind === 'type') { g.tail = true; for (const k of g.queue) g.hits[k] = 2 } else g.hits[id] = 1; H.study.advance(); out.push([H.study.q.kind, H.study.q.phase, R.text().includes(w)].join()); await R.wait(300); H.redraw(); out.push(R.text().includes(w)) } return out })
+  ok('答完前页面里没有答案', String(x) === 'type,ask,false,false,audio,ask,false,false', String(x))
+
+  // 看词选义那页有「美」「英」两个喇叭，只亮正在念的
+  x = await run(async () => { await R.at('resilient'); const n = () => document.querySelectorAll('[data-live]').length, arcs = () => R.live().filter((a) => /^vw-arc/.test(a.animationName)), out = [n()]; H.study.say(); out.push(n()); await R.wait(60); out.push(n(), arcs().length); H.redraw(); out.push(n(), arcs().every((a) => a.currentTime >= 0 && a.effect.getTiming().delay < 0)); await R.wait(400); out.push(n(), document.querySelectorAll('[data-rest]').length); return out })
+  ok('喇叭：真的出声才亮，两道弧依次，重画不断，念完停', String(x) === '0,0,1,2,1,true,0,1', String(x))
+  x = await run(async () => { const n = () => document.querySelectorAll('[data-live]').length, out = []; await R.at('resilient'); H.study.say(); await R.wait(40); H.hush(); out.push(n()); H.study.say(); await R.wait(40); H.study.say('en-GB'); await R.wait(40); out.push(R.$('[data-live]').dataset.l); R.pick('ok'); H.study.go(); H.study.advance(); out.push(n()); await R.at('resilient'); window.mumble = true; H.study.say(); await R.wait(4000); out.push(n()); await R.wait(1200); out.push(n()); window.mumble = false; return out })
+  ok('喇叭：关掉、换题就灭，再念一句换到那一个；念完不报时 5 秒灭', String(x) === '0,en-GB,0,1,0', String(x))
+
+  const TOUR = async () => { let n = 0, late = 0; const see = () => { n += R.live().filter((a) => a.effect.getComputedTiming().endTime > 1).length; late += [...document.querySelectorAll('.vw-opt:not([data-r=dim]),.vw-w,.vw-means,.vw-c,.vw-fig,.vw-slots,.vw-sum>div')].filter((e) => +getComputedStyle(e).opacity < 1).length }
+    await R.at('resilient', { phase: 'card' }); H.study.advance(); see(); R.pick('no'); see(); H.study.go(); see(); await R.at('hinder', { kind: 'type' }); for (const c of 'hindar') R.letter(c); see(); H.study.submit(); see(); await R.at('dwindle', { phase: 'card', pic: false }); R.pic(); see(); H.study.say(); await R.wait(40); see(); R.sum(); see(); return [n, late] }
+  const S1 = await open(), S2 = await open({ reduce: true }); await S1.evaluate(() => { document.documentElement.dataset.motionFade = 'on' }); const s0 = await run(TOUR), s1 = await S1.evaluate(TOUR), s2 = await S2.evaluate(TOUR)
+  ok('「只淡入淡出」：一条不挂，也没有晚一拍才冒出来的', String(s1) === '0,0', String(s1)); ok('系统「减少动态效果」：同上', String(s2) === '0,0', String(s2)); ok('对照：平时这几步都在动', s0[0] > 15, String(s0))
+
+  fs.mkdirSync(SHOTS, { recursive: true })
+  const N = await open({ size: { width: 390, height: 700 } })
+  for (const [name, p, dark] of [['light', P, false], ['dark', P, true], ['phone', N, false]]) {
+    await p.evaluate((d) => { document.documentElement.dataset.mode = d ? 'dark' : 'light' }, dark); const snap = async (s, f) => { await p.evaluate(f); await p.evaluate(() => R.live().forEach((a) => { a.pause(); a.currentTime = 110 })); await p.screenshot({ path: path.join(SHOTS, `${name}-${s}.png`) }) }
+    await snap('no', async () => { await R.at('dwindle'); R.pick('no') }); await snap('card', async () => { await R.at('resilient', { phase: 'done' }); H.study.go() }); await snap('type', async () => { await R.at('hinder', { kind: 'type', v: 'hinder' }); H.study.submit() })
+  }
+  await finish(); process.exit(bad.length ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(2) })

@@ -9,6 +9,7 @@ function mountMotion(main) {
   const idOf = (q) => { if (!q) return 0; if (!ids.has(q)) ids.set(q, ++idn); return ids.get(q) }
   const now = () => { const q = S.page === 'learn' ? study.q : null, id = idOf(q); return { page: S.page, id, q, kind: q?.kind, phase: q?.phase, shown: !!q?.shown, v: q ? [...core.letters(q.v)] : [], fig: !!$('.vw-fig'), key: [S.page, id, q?.phase, !!q?.shown].join('|') } }
   let prev = null
+  const clock = () => document.timeline.currentTime ?? performance.now() // 用动画自己的钟，和画面上的那一帧对得上
 
   /** 给元素挂动画，gone = 已经走了多少毫秒。每项是 [关键帧, 时长, 缓动, 晚多少毫秒]。 */
   const DUR = { instant: 'var(--duration-instant,.1s)', fast: 'var(--duration-fast,.15s)', base: 'var(--duration-base,.2s)', slow: 'var(--duration-slow,.25s)', shake: 'calc(var(--duration-slow,.25s)*.96)' }
@@ -42,6 +43,7 @@ function mountMotion(main) {
   /** 重画之前量一遍。动到一半的，量到的就是半路上的位置。 */
   function look() {
     if (reduced.matches || prev?.page !== 'learn') return {}
+    for (const r of runs.values()) { const now = r.el?.getAnimations()[0]?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
     const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
     return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).w / i.parentNode.clientWidth) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
   }
@@ -113,7 +115,7 @@ function mountMotion(main) {
     const all = cells()
     if (!all.length || a.id !== b.id || b.phase === 'done' || b.shown) return births.clear()
     for (const i of [...births.keys()]) if (!b.v[i]) births.delete(i)
-    const t = performance.now(); b.v.forEach((c, i) => { if (c !== a.v[i]) births.set(i, t) })
+    const t = clock(); b.v.forEach((c, i) => { if (c !== a.v[i]) births.set(i, t) })
     if (reduced.matches) return births.clear()
     for (const [i, t0] of births) {
       const n = all[i], g = t - t0; if (g >= 100 || !n?.textContent) { births.delete(i); continue }
@@ -136,13 +138,13 @@ function mountMotion(main) {
     look,
     /** 重画之后。m 是 look() 量到的。 */
     after(m) {
-      const a = prev, b = prev = now(); at = performance.now()
+      const a = prev, b = prev = now(); at = clock()
       if (a && !reduced.matches) { // 刚打开视图时没有「刚才」，什么都不放
         decide(a, b, m)
         for (const [name, r] of runs) {
           const gone = at - r.t0
           if (gone > LIVE || (r.key && r.key !== b.key)) { runs.delete(name); continue }
-          PAINT[name](gone, r.m)
+          const n = hung.length; PAINT[name](gone, r.m); r.el = hung[n]; r.gone = gone
         }
         letters(a, b); settle()
       }
