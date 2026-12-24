@@ -341,11 +341,21 @@ const readVoices = () => { voices = synth?.getVoices?.() || []; redraw() }
 if (synth) { voices = synth.getVoices() || []; synth.addEventListener?.('voiceschanged', readVoices) }
 const voiceFor = (tag) => (synth ? core.pickVoice(voices, tag) : null)
 const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang) }
+// 正在念的那一句，喇叭按它亮。at 是真的出声的时刻，没出声是 0；q 是当时那道题，换了题就不再亮。有的声音念完不报，最多亮 5 秒
+let talk = null, talkTimer = 0
+const lamps = new Set()
+const setTalk = (x) => { clearTimeout(talkTimer); talk = x; if (x?.at) talkTimer = setTimeout(() => setTalk(null), 5000); for (const f of lamps) f() }
 function speak(text, tag) {
   const v = voiceFor(tag); if (!v || !text) return
-  try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92; synth.speak(u) } catch { /* 没有声音就不出声 */ }
+  try {
+    synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92
+    const me = { u, tag, q: study.q, at: 0 } // 被打断的上一句会晚一点才报 error，所以只认自己这一句
+    u.onstart = () => { if (talk === me) { me.at = performance.now(); setTalk(me) } }
+    u.onend = u.onerror = () => { if (talk === me) setTalk(null) }
+    setTalk(me); synth.speak(u)
+  } catch { setTalk(null) /* 没有声音就不出声 */ }
 }
-const hush = () => { try { synth?.cancel() } catch { /* 本来就没在读 */ } }
+const hush = () => { setTalk(null); try { synth?.cancel() } catch { /* 本来就没在读 */ } }
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {

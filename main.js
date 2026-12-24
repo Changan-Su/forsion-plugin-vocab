@@ -1196,11 +1196,21 @@ const readVoices = () => { voices = synth?.getVoices?.() || []; redraw() }
 if (synth) { voices = synth.getVoices() || []; synth.addEventListener?.('voiceschanged', readVoices) }
 const voiceFor = (tag) => (synth ? core.pickVoice(voices, tag) : null)
 const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang) }
+// 正在念的那一句，喇叭按它亮。at 是真的出声的时刻，没出声是 0；q 是当时那道题，换了题就不再亮。有的声音念完不报，最多亮 5 秒
+let talk = null, talkTimer = 0
+const lamps = new Set()
+const setTalk = (x) => { clearTimeout(talkTimer); talk = x; if (x?.at) talkTimer = setTimeout(() => setTalk(null), 5000); for (const f of lamps) f() }
 function speak(text, tag) {
   const v = voiceFor(tag); if (!v || !text) return
-  try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92; synth.speak(u) } catch { /* 没有声音就不出声 */ }
+  try {
+    synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92
+    const me = { u, tag, q: study.q, at: 0 } // 被打断的上一句会晚一点才报 error，所以只认自己这一句
+    u.onstart = () => { if (talk === me) { me.at = performance.now(); setTalk(me) } }
+    u.onend = u.onerror = () => { if (talk === me) setTalk(null) }
+    setTalk(me); synth.speak(u)
+  } catch { setTalk(null) /* 没有声音就不出声 */ }
 }
-const hush = () => { try { synth?.cancel() } catch { /* 本来就没在读 */ } }
+const hush = () => { setTalk(null); try { synth?.cancel() } catch { /* 本来就没在读 */ } }
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
@@ -1658,7 +1668,7 @@ const CSS = `.vw,.vwd{--vw-line:color-mix(in oklab,var(--accent-ink) 50%,var(--b
 .vw-top{flex:none;display:flex;align-items:center;gap:4px;height:48px;padding:0 14px;width:100%}
 .vw-top .sp{flex:1}.vw-top b{font-weight:600;font-size:var(--ui-font-heading);margin-left:4px}
 .vw-bar{height:3px;border-radius:var(--radius-pill);background:var(--overlay-medium);overflow:hidden}
-.vw-bar i{display:block;height:100%;border-radius:inherit;background:var(--accent-ink);transition:width .3s}
+.vw-bar i{display:block;height:100%;border-radius:inherit;background:var(--accent-ink)}
 .vw-top .vw-bar{width:120px;margin-left:10px}
 /* 答题与词卡 */
 .vw-col{flex:1;min-height:0;width:100%;max-width:688px;margin:0 auto;padding:0 24px;display:flex;flex-direction:column}
@@ -1681,8 +1691,8 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-opt kbd{font:inherit;width:12px;color:var(--text-faint);font-size:var(--ui-font-meta);font-variant-numeric:tabular-nums}
 .vw-opt small{min-width:26px;color:var(--text-muted);font-size:var(--ui-font-meta)}
 .vw-opt span{flex:1}.vw-opt em{font-style:normal;color:var(--text-muted);font-weight:500}
-.vw-opt[data-r=ok]{background:color-mix(in srgb,var(--green) 17%,var(--bg-card))!important}.vw-opt[data-r=ok] svg{color:var(--green)}
-.vw-opt[data-r=no]{background:color-mix(in srgb,var(--danger) 13%,var(--bg-card))!important}.vw-opt[data-r=no] em{color:var(--danger)}
+.vw-opt[data-r=ok]{--vw-mix:17%;background:linear-gradient(var(--vw-ov,transparent),var(--vw-ov,transparent)),color-mix(in srgb,var(--green) var(--vw-mix),var(--bg-card))!important}.vw-opt[data-r=ok] svg{color:var(--green)}
+.vw-opt[data-r=no]{--vw-mix:13%;background:linear-gradient(var(--vw-ov,transparent),var(--vw-ov,transparent)),color-mix(in srgb,var(--danger) var(--vw-mix),var(--bg-card))!important}.vw-opt[data-r=no] em{color:var(--danger)}
 .vw-opt[data-r=dim]{opacity:.5}
 .vw-foot{flex:none;display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px 0 18px}
 .vw-foot>div{display:flex;gap:10px;min-height:36px;align-items:center}
@@ -1709,11 +1719,11 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-slots s{text-decoration:none;flex:0 1 46px;min-width:0;height:58px;display:grid;place-items:center;border-radius:var(--radius-sm);background:var(--bg-card);box-shadow:var(--card-shadow-low);font-size:26px;font-weight:600}
 .vw-slots s.fix{flex:0 0 auto;background:none;box-shadow:none;color:var(--text-muted);padding:0 2px}
 .vw-slots s[data-cur]{box-shadow:var(--card-shadow-low),inset 0 -2px 0 var(--vw-line)}
-.vw-slots s[data-r=ok]{background:color-mix(in srgb,var(--green) 17%,var(--bg-card))}.vw-slots s[data-r=no]{background:color-mix(in srgb,var(--danger) 13%,var(--bg-card));color:var(--danger)}
+.vw-slots s[data-r=ok]{--vw-mix:17%;background:color-mix(in srgb,var(--green) var(--vw-mix),var(--bg-card))}.vw-slots s[data-r=no]{--vw-mix:13%;background:color-mix(in srgb,var(--danger) var(--vw-mix),var(--bg-card));color:var(--danger)}
 .vw-slots input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;cursor:text;font-size:16px}
 .vw-inp{width:100%;height:58px;margin-top:34px;padding:0 20px;border:0;background:var(--bg-card);border-radius:var(--radius-md);box-shadow:var(--card-shadow-low);font-size:24px!important;font-weight:600!important;outline:none}
 .vw-inp::placeholder{color:var(--text-faint);font-weight:400;font-size:15px}.vw-inp:focus-visible{outline:none!important}
-.vw-inp[data-r=no]{background:color-mix(in srgb,var(--danger) 13%,var(--bg-card))}.vw-inp[data-r=ok]{background:color-mix(in srgb,var(--green) 17%,var(--bg-card))}
+.vw-inp[data-r=no]{--vw-mix:13%;background:color-mix(in srgb,var(--danger) var(--vw-mix),var(--bg-card))}.vw-inp[data-r=ok]{--vw-mix:17%;background:color-mix(in srgb,var(--green) var(--vw-mix),var(--bg-card))}
 .vw-sp-r{min-height:30px;margin-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:15px}.vw-sp-r b{font-weight:600}.vw-sp-r .g{color:var(--green);display:flex;gap:7px;align-items:center}
 .vw-ctr .vw-sp-r{justify-content:center;margin-top:0}
 /* 小结 */
@@ -1802,7 +1812,29 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-row{padding:8px 14px;gap:11px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
  .vw-tools,.vw-addrow,.vw-list{padding-left:18px;padding-right:18px}.vw-wr{grid-template-columns:minmax(90px,1fr) minmax(0,1.6fr) 30px;gap:10px;padding:0 4px}.vw-wr span{display:none}
 }
-@media (prefers-reduced-motion:reduce){.vw *{transition:none!important}}`
+/* 动画：关键帧在这里，什么时候挂由 motion.js 定。只写 from，终点就是元素本来的样子；每次变的量用自定义属性传 */
+@property --vw-mix{syntax:'<percentage>';inherits:false;initial-value:0%}
+@property --vw-ov{syntax:'<color>';inherits:false;initial-value:transparent}
+@property --vw-n{syntax:'<integer>';inherits:true;initial-value:0}
+@keyframes vw-rise{from{opacity:0;translate:0 8px}}
+@keyframes vw-up{from{opacity:0;translate:0 4px}}
+@keyframes vw-tick{from{opacity:0;translate:0 -4px}}
+@keyframes vw-fade{from{opacity:0}}
+@keyframes vw-on{from{opacity:var(--vw-o0,1);translate:0 var(--vw-y0,0)}}
+@keyframes vw-move{from{translate:var(--vw-dx,0) var(--vw-dy,0)}}
+@keyframes vw-mix{from{--vw-mix:0%;--vw-ov:var(--vw-ov0,transparent);color:var(--text)}}
+@keyframes vw-shake{0%,100%{translate:0 0}25%{translate:-4px 0}75%{translate:4px 0}}
+@keyframes vw-bar{from{width:var(--vw-from)}}
+@keyframes vw-roll{from{--vw-n:var(--vw-n0)}}
+@keyframes vw-arc1{0%,100%{opacity:1}14%,28%{opacity:.2}44%{opacity:1}}
+@keyframes vw-arc2{0%,100%{opacity:1}14%,52%{opacity:.2}68%{opacity:1}}
+@keyframes vw-rest{from{opacity:var(--vw-o,1)}}
+.vw-slots s i{font-style:normal}
+.vw-two b[data-roll]{font-size:0;--vw-n:var(--vw-n1)}.vw-two b[data-roll]::after{font-size:38px;letter-spacing:-.01em;counter-reset:n var(--vw-n);content:counter(n)}
+.vw [data-live] svg path:nth-child(2){animation:vw-arc1 calc(var(--duration-slow,.25s)*3) linear var(--vw-ld,0s) infinite}
+.vw [data-live] svg path:nth-child(3){animation:vw-arc2 calc(var(--duration-slow,.25s)*3) linear var(--vw-ld,0s) infinite}
+.vw [data-rest] svg path{animation:vw-rest var(--duration-fast,.15s) var(--ease-calm,cubic-bezier(.33,1,.68,1))}
+@media (prefers-reduced-motion:reduce){.vw *{transition:none!important;animation:none!important}}`
 
 // ── 配图的几处界面：换一张、三步引导、设置里的一组 ──
 /** 图打不开（文件没了、网址失效）：换下一个来源，都没有就不显示。 */
@@ -1939,6 +1971,163 @@ async function onPack(i) {
 function newsDialog(f, s) {
   const run = (yes) => async () => { try { const { n, left } = await mergePack(f, yes); if (yes) say(t('newsDone', { n, b: s.book.name }) + picsLeft(left), { key: 'vocab' }) } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false } }
   ctx.ui.openDialog({ title: t('newsT', { b: s.book.name, n: fmt(s.news.length) }), body: t('newsD'), width: 'md', actions: [{ label: t('newsNo'), run: run(false) }, { label: t('newsYes'), primary: true, run: run(true) }], mount(el) { el.append(htm('vwd', `<div class="vw-news">${s.news.slice(0, 200).map((x) => `<div class="ln"><b>${esc(x.w)}</b><span>${esc(core.parseMean(x.mean)[0]?.m || '')}</span></div>`).join('')}</div>${s.news.length > 200 ? `<p class="msg">${t('moreRows', { n: fmt(s.news.length - 200) })}</p>` : ''}`)) } })
+}
+
+// ── 动画 ──────────────────────────────────────────────────────────────────
+// 每次变化都整页重画，节点全是新的，CSS transition 跨不过去。所以重画前量一遍（look），重画后比「刚才那一步」和「现在这一步」（after）：
+// 刚发生的事记成一条 run，挂上 style.css 里的关键帧；放到一半又重画，就用负延迟从走到的地方接着放；放完了、或已经是下一步，就删掉，不会重放。
+function mountMotion(main) {
+  const LIVE = 700 // 一条记多久。比最长的动画长就行，只为了到点清掉
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const $ = (s) => main.querySelector(s), $$ = (s) => [...main.querySelectorAll(s)], cells = () => $$('.vw-slots s:not(.fix)')
+  const runs = new Map(), births = new Map(), ids = new WeakMap(); let idn = 0, at = 0, hung = [], homeWas = null
+  const idOf = (q) => { if (!q) return 0; if (!ids.has(q)) ids.set(q, ++idn); return ids.get(q) }
+  const now = () => { const q = S.page === 'learn' ? study.q : null, id = idOf(q); return { page: S.page, id, q, kind: q?.kind, phase: q?.phase, shown: !!q?.shown, v: q ? [...core.letters(q.v)] : [], fig: !!$('.vw-fig'), key: [S.page, id, q?.phase, !!q?.shown].join('|') } }
+  let prev = null
+
+  /** 给元素挂动画，gone = 已经走了多少毫秒。每项是 [关键帧, 时长, 缓动, 晚多少毫秒]。 */
+  const DUR = { instant: 'var(--duration-instant,.1s)', fast: 'var(--duration-fast,.15s)', base: 'var(--duration-base,.2s)', slow: 'var(--duration-slow,.25s)', shake: 'calc(var(--duration-slow,.25s)*.96)' }
+  const EASE = { surface: 'var(--ease-surface,cubic-bezier(.22,1,.36,1))', calm: 'var(--ease-calm,cubic-bezier(.33,1,.68,1))', shake: 'ease-in-out' }
+  function fx(el, gone, ...list) {
+    if (!el) return
+    el.style.animation = [el.style.animation, ...list.map(([name, dur, ease, wait = 0]) => `${name} ${DUR[dur]} ${EASE[ease]} ${Math.round(wait - gone)}ms backwards`)].filter(Boolean).join(',')
+    hung.push(el)
+  }
+  /** 宿主「减少动态效果」和「只淡入淡出」把时长压成 0，但不压延迟，错开的那几条会晚一拍冒出来。量一下实际时长，被压过就全撤掉。 */
+  const squashed = (el) => parseFloat(getComputedStyle(el).animationDuration) < 0.01
+  function settle() {
+    const el = hung.find((n) => n.isConnected)
+    if (el && squashed(el)) { for (const n of hung) { n.style.animation = ''; delete n.dataset.roll } runs.clear(); births.clear() }
+    hung = []
+  }
+
+  const rectOf = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width } }
+  /** 从 from 滑到现在的位置：差多少写进 --vw-dx / --vw-dy，关键帧 vw-move 用。没挪就返回 false。 */
+  function shift(el, from) {
+    const r = rectOf(el); if (!r || !from) return false
+    const dx = from.x - r.x, dy = from.y - r.y; if (Math.abs(dx) + Math.abs(dy) < 0.5) return false
+    el.style.setProperty('--vw-dx', `${dx}px`); el.style.setProperty('--vw-dy', `${dy}px`); return true
+  }
+  const veil = (n) => { const c = getComputedStyle(n); return { o: +c.opacity, y: parseFloat(c.translate.split(' ')[1]) || 0 } }
+  /** 进场还没放完就换了状态：从当时的深浅和位置接着走。 */
+  const from = (n, v) => { if (!n || !v) return; n.style.setProperty('--vw-o0', v.o); n.style.setProperty('--vw-y0', `${v.y}px`) }
+  const carry = (n, v, g) => { if (v && (v.o < 1 || v.y)) { from(n, v); fx(n, g, ['vw-on', 'fast', 'calm']) } }
+
+  const BLOCKS = '.vw-scroll>.vw-c,.vw-scroll>.vw-sec', TITLE = ['.vw-kana', '.vw-w', '.vw-ph'], BAR = '.vw-top .vw-bar i'
+  /** 重画之前量一遍。动到一半的，量到的就是半路上的位置。 */
+  function look() {
+    if (reduced.matches || prev?.page !== 'learn') return {}
+    const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
+    return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).w / i.parentNode.clientWidth) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
+  }
+
+  const step = (n) => Math.min(25, 100 / Math.max(1, n - 1)) // 一个比一个晚多少：缺省 25ms，个数多就压短，最后一个最晚 100ms 起步
+  const PAINT = {
+    /** 换题：新题从下面升上来，选项依次跟上 */
+    ask(g) {
+      const typed = $('.vw-slots,.vw-inp')
+      if (typed) { fx($('.vw-sp-m'), g, ['vw-rise', 'fast', 'surface']); fx(typed, g, ['vw-rise', 'fast', 'surface', 25]) } else fx($('.vw-head'), g, ['vw-rise', 'fast', 'surface'])
+      $$('.vw-opt').forEach((n, i) => fx(n, g, ['vw-rise', 'fast', 'surface', 25 * (i + 1)]))
+    },
+    /** 选完：选错的晃一下，对的晚一点亮，眼睛从错的带到对的；其余淡下去 */
+    opts(g, m) {
+      const late = m.wrong ? 90 : 0
+      carry($('.vw-head'), m.head, g)
+      $$('.vw-opt').forEach((n, i) => {
+        const r = n.dataset.r
+        if (i === m.hot) n.style.setProperty('--vw-ov0', 'var(--overlay-light)') // 鼠标还在上面：悬停的底色一起褪掉
+        if (r === 'dim') { from(n, m.opts[i]); return fx(n, g, ['vw-on', 'fast', 'calm']) }
+        carry(n, m.opts[i], g)
+        if (r === 'ok') { fx(n, g, ['vw-mix', 'fast', 'calm', late]); fx(n.querySelector('svg'), g, ['vw-tick', 'fast', 'surface', late]) }
+        if (r === 'no') { fx(n, g, ['vw-mix', 'fast', 'calm'], ['vw-shake', 'shake', 'shake']); fx(n.querySelector('em'), g, ['vw-fade', 'fast', 'calm']) }
+      })
+      if (!m.big) return
+      if (shift($('.vw-big'), m.big)) fx($('.vw-big'), g, ['vw-move', 'base', 'surface'])
+      fx($('.vw-w'), g, ['vw-fade', 'fast', 'calm']); fx($('.vw-kana'), g, ['vw-fade', 'fast', 'calm'])
+    },
+    /** 题 → 词卡：单词从题里的位置滑过来，其余随后淡入。题里没有这个词（打单词）就从下面升上来 */
+    card(g, m) {
+      TITLE.forEach((s, i) => { const n = $(s); if (m.title[i]) { if (shift(n, m.title[i])) fx(n, g, ['vw-move', 'slow', 'surface']) } else if (s === '.vw-ph') fx(n, g, ['vw-fade', 'fast', 'calm', 30]); else fx(n, g, ['vw-rise', 'fast', 'surface']) })
+      fx($('.vw-means'), g, ['vw-fade', 'fast', 'calm', 30]); $$(BLOCKS).forEach((n) => fx(n, g, ['vw-fade', 'fast', 'calm', 60])); if (m.fig) fx($('.vw-fig'), g, ['vw-fade', 'fast', 'calm', 90])
+    },
+    /** 打单词出对错：全对从左到右绿过去，打错只晃错的那几格 */
+    slots(g, m) {
+      const all = cells(), gap = step(all.length), bad = [['vw-mix', 'fast', 'calm'], ...(m.shake ? [['vw-shake', 'shake', 'shake']] : [])]
+      all.forEach((n, i) => { if (n.dataset.r === 'ok') fx(n, g, ['vw-mix', 'fast', 'calm', m.sweep ? gap * i : 0]); if (n.dataset.r === 'no') fx(n, g, ...bad) })
+      fx($('.vw-inp'), g, ...bad); $$('.vw-sp-r>*').forEach((n) => fx(n, g, ['vw-fade', 'fast', 'calm', 30]))
+    },
+    bar(g, m) { const i = $(BAR); if (i) { i.style.setProperty('--vw-from', `${m.from}%`); fx(i, g, ['vw-bar', 'slow', 'calm']) } },
+    /** 图比词卡晚到：图淡入，下面的几块从原位滑下去 */
+    pic(g, m) { fx($('.vw-fig'), g, ['vw-fade', 'base', 'calm']); $$(BLOCKS).forEach((n, i) => { if (shift(n, m.blocks[i])) fx(n, g, ['vw-move', 'slow', 'surface']) }) },
+    sum(g) { const rows = $$('.vw-sum>div'), gap = step(Math.min(rows.length, 10)); rows.forEach((n, i) => fx(n, g, ['vw-up', 'fast', 'surface', gap * Math.min(i, 9)])) },
+    /** 首页的数字从上次看到的滚到现在的 */
+    home(g, m) { $$('.vw-two b').forEach((b, i) => { if (m.from[i] === m.to[i]) return; b.dataset.roll = ''; b.style.setProperty('--vw-n0', m.from[i]); b.style.setProperty('--vw-n1', m.to[i]); fx(b, g, ['vw-roll', 'slow', 'calm']) }) },
+  }
+
+  /** 刚才（a）→ 现在（b），发生了哪几件事。 */
+  function decide(a, b, m) {
+    const start = (name, x = {}, key = b.key) => runs.set(name, { t0: at, key, m: x }), same = a.id === b.id
+    if (b.q) {
+      const answered = same && a.phase === 'ask' && b.phase !== 'ask', typed = core.KINDS[b.kind].typed
+      if (!same && b.phase === 'ask') start('ask')
+      if (answered && b.q.opts) start('opts', { wrong: b.q.pick >= 0 && b.q.r === 'no', hot: m.hot, opts: m.opts || [], head: m.head, big: b.kind === 'audio' && m.big })
+      if (same && typed && (answered || (a.phase === 'retype' && (b.phase === 'done' || (b.shown && !a.shown))))) start('slots', { sweep: b.phase === 'done', shake: b.phase !== 'done' && b.v.length > 0 })
+      if (same && a.phase === 'done' && b.phase === 'card') start('card', { title: m.title?.[1] && m.size === getComputedStyle($('.vw-w')).fontSize ? m.title : [], fig: b.fig })
+      if (same && a.phase === 'card' && b.phase === 'card' && !a.fig && b.fig) start('pic', { blocks: m.blocks || [] })
+      const i = $(BAR), to = i ? parseFloat(i.style.width) : null, run = runs.get('bar')
+      if (to === null || m.bar == null || (run && run.m.to !== to)) runs.delete('bar')
+      if (a.q && to !== null && m.bar != null && !runs.has('bar') && Math.abs(to - m.bar) > 0.6) start('bar', { from: m.bar, to }, '')
+    } else runs.delete('bar')
+    if (b.page === 'summary' && a.page !== 'summary') start('sum')
+    if (b.page === 'home' && a.page !== 'home' && homeWas && String(homeWas) !== String(nums())) start('home', { from: homeWas, to: nums() })
+  }
+  const nums = () => $$('.vw-two b').map((n) => +n.textContent)
+
+  /** 只有新打的那个字母淡入。只包格子里的字，不碰真的输入框，光标、选区和输入法组字都不受影响。 */
+  function letters(a, b) {
+    const all = cells()
+    if (!all.length || a.id !== b.id || b.phase === 'done' || b.shown) return births.clear()
+    for (const i of [...births.keys()]) if (!b.v[i]) births.delete(i)
+    const t = performance.now(); b.v.forEach((c, i) => { if (c !== a.v[i]) births.set(i, t) })
+    if (reduced.matches) return births.clear()
+    for (const [i, t0] of births) {
+      const n = all[i], g = t - t0; if (g >= 100 || !n?.textContent) { births.delete(i); continue }
+      const e = document.createElement('i'); e.textContent = n.textContent; n.replaceChildren(e); fx(e, g, ['vw-up', 'instant', 'calm'])
+    }
+  }
+
+  /** 喇叭跟着真的发音亮。重画后按已经念了多久接着亮；念完从当时的深浅回到原样。 */
+  function lamp() {
+    const all = $$('[data-a=say]'), on = talk?.at && talk.q && talk.q === study.q && !reduced.matches
+    for (const n of all) {
+      const was = 'live' in n.dataset, is = on && (all.length === 1 || !n.dataset.l || n.dataset.l === talk.tag), arcs = [...n.querySelectorAll('svg path')]
+      if (is && !was) { n.style.setProperty('--vw-ld', `${Math.round(talk.at - performance.now())}ms`); delete n.dataset.rest; n.dataset.live = ''; if (arcs[1] && squashed(arcs[1])) delete n.dataset.live }
+      if (!is && was) { const o = arcs.map((p) => getComputedStyle(p).opacity); delete n.dataset.live; arcs.forEach((p, i) => p.style.setProperty('--vw-o', o[i])); n.dataset.rest = '' }
+    }
+  }
+  lamps.add(lamp)
+
+  return {
+    look,
+    /** 重画之后。m 是 look() 量到的。 */
+    after(m) {
+      const a = prev, b = prev = now(); at = performance.now()
+      if (a && !reduced.matches) { // 刚打开视图时没有「刚才」，什么都不放
+        decide(a, b, m)
+        for (const [name, r] of runs) {
+          const gone = at - r.t0
+          if (gone > LIVE || (r.key && r.key !== b.key)) { runs.delete(name); continue }
+          PAINT[name](gone, r.m)
+        }
+        letters(a, b); settle()
+      }
+      if (b.page === 'home') homeWas = nums()
+      lamp()
+    },
+    /** 打了一个字，没有整页重画。 */
+    typed() { if (!prev?.q) return; const a = prev; prev = { ...a, v: [...core.letters(study.q.v)] }; letters(a, prev); settle() },
+    stop() { lamps.delete(lamp) },
+  }
 }
 
 // ── 画面 ──────────────────────────────────────────────────────────────────
@@ -2224,7 +2413,7 @@ function mountMain(el, view) {
   const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
   box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg,.json,.zip" hidden>'
   el.append(box); mainBox = box
-  const [bg, main, file] = box.children
+  const [bg, main, file] = box.children, motion = mountMotion(main)
   let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
   const mid = (o) => { main.innerHTML = '<div class="vw-mid2"><div></div></div>'; empty = ctx.ui.mountEmptyState(main.firstChild.firstChild, o) }
@@ -2246,12 +2435,14 @@ function mountMain(el, view) {
     }
     // 重画前后守住光标、选区和滚动位置
     const a = document.activeElement, k = box.contains(a) && a.dataset?.k, sel = k && [a.selectionStart, a.selectionEnd], key = pg + (study.q ? study.q.id + study.q.phase + study.q.kind : '') + (pg === 'words' ? W.path : ''), keep = key === lastKey ? main.querySelector('[data-keep]')?.scrollTop || 0 : 0
+    const was = motion.look()
     main.innerHTML = PAGE[pg](); icons(main); controls(); lastKey = key
     const kp = main.querySelector('[data-keep]'); if (kp && keep) kp.scrollTop = keep
     if (pg === 'words') { W.rows = rowsOf(); drawList() }
     const again = k && main.querySelector(`[data-k="${k}"]:not([readonly])`), typing = pg === 'learn' && main.querySelector('.vw-key:not([readonly])')
     if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(...sel) } catch { /* 没有选区的输入框 */ } } else if (typing) { if (!a || a === document.body || box.contains(a) || !a.isConnected) { typing.focus({ preventScroll: true }); typing.setSelectionRange(99, 99) } }
     else if (pg === 'learn' && (!a || a === document.body || !a.isConnected)) box.focus({ preventScroll: true })
+    motion.after(was)
   }
   const put = (n, o) => ctl.push(ctx.ui.mountControl(n, { type: 'select', ...o }))
   function controls() {
@@ -2315,7 +2506,7 @@ function mountMain(el, view) {
       const q = study.q, x = study.word(); if (!q || !x) return
       if (wide(x)) { q.v = n.value; return }
       q.v = [...core.letters(n.value)].slice(0, [...core.letters(x.w)].length).join(''); if (n.value !== q.v) n.value = q.v
-      const v = [...q.v]; main.querySelectorAll('.vw-slots s:not(.fix)').forEach((s, i) => { s.textContent = v[i] || ''; s.toggleAttribute('data-cur', i === v.length) })
+      const v = [...q.v]; main.querySelectorAll('.vw-slots s:not(.fix)').forEach((s, i) => { s.textContent = v[i] || ''; s.toggleAttribute('data-cur', i === v.length) }); motion.typed()
     } else if (k === 'q') { W.q = n.value; W.rows = rowsOf(); const l = main.querySelector('[data-list]'); l.scrollTop = 0; drawList() } else if (k === 'aw' || k === 'am') W[k] = n.value
     else if (k === 'name') I.name = n.value
     else if (k === 'raw') { I.raw = n.value; I.file = ''; clearTimeout(rawTimer); rawTimer = setTimeout(() => { I.pack = null; if (I.raw.trim()) impRead(core.parseText(I.raw, ''), ''); else Object.assign(I, { r: null, sum: null, err: '' }); draw() }, 260) }
@@ -2347,7 +2538,7 @@ function mountMain(el, view) {
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
+  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
 }
 
 // ── 左栏 ──
@@ -2426,4 +2617,4 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
 let day = today()
 const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
 const setReady = loadSet()
-return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }
+return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); clearTimeout(talkTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }

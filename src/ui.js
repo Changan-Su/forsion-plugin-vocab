@@ -281,7 +281,7 @@ function mountMain(el, view) {
   const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
   box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg,.json,.zip" hidden>'
   el.append(box); mainBox = box
-  const [bg, main, file] = box.children
+  const [bg, main, file] = box.children, motion = mountMotion(main)
   let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
   const mid = (o) => { main.innerHTML = '<div class="vw-mid2"><div></div></div>'; empty = ctx.ui.mountEmptyState(main.firstChild.firstChild, o) }
@@ -303,12 +303,14 @@ function mountMain(el, view) {
     }
     // 重画前后守住光标、选区和滚动位置
     const a = document.activeElement, k = box.contains(a) && a.dataset?.k, sel = k && [a.selectionStart, a.selectionEnd], key = pg + (study.q ? study.q.id + study.q.phase + study.q.kind : '') + (pg === 'words' ? W.path : ''), keep = key === lastKey ? main.querySelector('[data-keep]')?.scrollTop || 0 : 0
+    const was = motion.look()
     main.innerHTML = PAGE[pg](); icons(main); controls(); lastKey = key
     const kp = main.querySelector('[data-keep]'); if (kp && keep) kp.scrollTop = keep
     if (pg === 'words') { W.rows = rowsOf(); drawList() }
     const again = k && main.querySelector(`[data-k="${k}"]:not([readonly])`), typing = pg === 'learn' && main.querySelector('.vw-key:not([readonly])')
     if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(...sel) } catch { /* 没有选区的输入框 */ } } else if (typing) { if (!a || a === document.body || box.contains(a) || !a.isConnected) { typing.focus({ preventScroll: true }); typing.setSelectionRange(99, 99) } }
     else if (pg === 'learn' && (!a || a === document.body || !a.isConnected)) box.focus({ preventScroll: true })
+    motion.after(was)
   }
   const put = (n, o) => ctl.push(ctx.ui.mountControl(n, { type: 'select', ...o }))
   function controls() {
@@ -372,7 +374,7 @@ function mountMain(el, view) {
       const q = study.q, x = study.word(); if (!q || !x) return
       if (wide(x)) { q.v = n.value; return }
       q.v = [...core.letters(n.value)].slice(0, [...core.letters(x.w)].length).join(''); if (n.value !== q.v) n.value = q.v
-      const v = [...q.v]; main.querySelectorAll('.vw-slots s:not(.fix)').forEach((s, i) => { s.textContent = v[i] || ''; s.toggleAttribute('data-cur', i === v.length) })
+      const v = [...q.v]; main.querySelectorAll('.vw-slots s:not(.fix)').forEach((s, i) => { s.textContent = v[i] || ''; s.toggleAttribute('data-cur', i === v.length) }); motion.typed()
     } else if (k === 'q') { W.q = n.value; W.rows = rowsOf(); const l = main.querySelector('[data-list]'); l.scrollTop = 0; drawList() } else if (k === 'aw' || k === 'am') W[k] = n.value
     else if (k === 'name') I.name = n.value
     else if (k === 'raw') { I.raw = n.value; I.file = ''; clearTimeout(rawTimer); rawTimer = setTimeout(() => { I.pack = null; if (I.raw.trim()) impRead(core.parseText(I.raw, ''), ''); else Object.assign(I, { r: null, sum: null, err: '' }); draw() }, 260) }
@@ -404,7 +406,7 @@ function mountMain(el, view) {
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
+  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
 }
 
 // ── 左栏 ──
@@ -483,4 +485,4 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
 let day = today()
 const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
 const setReady = loadSet()
-return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }
+return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); clearTimeout(talkTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }
