@@ -125,7 +125,7 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
@@ -182,6 +182,8 @@ const book = (path) => S.books.find((b) => b.path === (path || S.cur)) || (path 
 
 // ── 对齐：用户在表里改了状态，就照着换进度 ────────────────────────────────
 let syncTimer = 0
+/** 正在写、还没落盘的行：路径 → 行 → 写之前的三格。没写成时宿主会把表退回这个样子，那不是用户改的。 */
+const pending = new Map()
 function align() {
   if (study.busy()) return // 一组中间不动进度，结束时再对
   const list = [], day = today(); let changed = false
@@ -189,12 +191,12 @@ function align() {
     if (!b.map.status) continue
     const led = S.sync[b.path], rows = led?.rows || {}, next = {}, hold = {}, quiet = !led || !flushing
     for (const r of b.rows) {
-      const c = core.mergeRow(S.cards.get(r.id), led ? rows[r.row] || ['', '', ''] : null, r.now, day)
+      const back = pending.get(b.path)?.get(r.row) === r.now.join('|'), c = back ? undefined : core.mergeRow(S.cards.get(r.id), led ? rows[r.row] || ['', '', ''] : null, r.now, day)
       if (c) { list.push([r.id, c, 'user']); S.cards.set(r.id, { ...c, id: r.id, t: S.last }) } // 同一轮里别的词书要看到换过的
       if (r.now.some(Boolean)) next[r.row] = r.now
       // 格子变过、又没当成用户的意思（清空、旧版表格、头一次见这张表就对不上）：先不写，等再次答到。正在写表时的来回不算
       const k = S.cards.get(r.id), was = led?.hold?.[r.row] || 0
-      if (k && quiet && !c && r.now.join('|') !== (led ? rows[r.row] || ['', '', ''] : ['', '', '']).join('|') && core.cellsOf(k).join('|') !== [core.stKey(r.now[0]), r.now[1], r.now[2]].join('|')) hold[r.row] = S.last
+      if (k && quiet && !c && !back && r.now.join('|') !== (led ? rows[r.row] || ['', '', ''] : ['', '', '']).join('|') && core.cellsOf(k).join('|') !== [core.stKey(r.now[0]), r.now[1], r.now[2]].join('|')) hold[r.row] = S.last
       else if (k && k.t <= was) hold[r.row] = was
     }
     if (!led || JSON.stringify([next, hold]) !== JSON.stringify([rows, led.hold || {}])) changed = true
@@ -221,11 +223,12 @@ async function doFlush() {
       const b = book(path); if (!b?.map.status || S.gone || root() !== home) continue
       const led = () => (S.sync[path] ||= { at: 0, rows: {} }), upto = S.last, edits = core.editsFor(b, S.cards, led().at, led().hold)
       if (!edits.length) { led().at = upto; continue }
-      let nothing = false
+      let nothing = false; pending.set(path, new Map(edits.map((e) => [e.row, e.from.join('|')])))
       const ok = ctx.databases.mutate(path, (d) => { if (root() !== home) return null; const x = core.applyEdits(d, edits, b.map, uiLang()); nothing = !x; return x })
-      if (!ok && nothing) { led().at = upto; continue } // 这几格刚被用户改过：不写，等下一份快照来对
+      if (!ok && nothing) { pending.delete(path); led().at = upto; continue } // 这几格刚被用户改过：不写，等下一份快照来对
       const db = ok && (await onDisk(path, edits, home, b.map))
       if (!db) { late = true; continue }
+      pending.delete(path)
       const now = new Map(db.rows.map((r) => [r.id, r]))
       for (const e of edits) { const r = now.get(e.row); if (r) led().rows[e.row] = [core.COL.status, core.COL.due, core.COL.miss].map((k) => core.text(r.cells[k])) }
       led().at = upto

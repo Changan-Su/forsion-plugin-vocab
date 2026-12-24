@@ -36,7 +36,7 @@ export function makeHost() {
     let t; const root0 = {}
     const ctx = {
       test: (x) => { t = x }, getLocale: () => h.locale, notify: (m, o) => h.notes.push([m, o]), registerView() {}, registerCommand() {}, registerSettingsPage() {}, addStyle() {}, openView() {}, closeView() {}, viewLocations: ['left', 'main', 'right', 'bottom'],
-      loadData: async () => { if (h.setFails) throw new Error('EIO'); return h.settings }, saveData: async (d) => { h.settings = structuredClone(d) },
+      loadData: async () => { const was = structuredClone(h.settings); if (h.slowSet) await sleep(h.slowSet); if (h.setFails) throw new Error('EIO'); return was }, saveData: async (d) => { h.settings = structuredClone(d) },
       ui: { contextMenu() {}, openDialog() {}, icon: () => null },
       storage: { ...store(() => h.data, ''), vault: () => { const r = h.root; return r ? store(() => { if (h.root !== r) throw new Error('库已经换了'); return (root0[r] ||= r === '/v' ? h.vdata : new Map()) }, 'v:') : null } },
       app: {

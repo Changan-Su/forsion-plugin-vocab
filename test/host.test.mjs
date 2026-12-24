@@ -159,8 +159,8 @@ test('带上词典时：只有一列单词的 TXT 补得上音标和释义，补
   await a.begin('new'); assert.equal(a.study.q.opts.length, 3) // 词书里只有两个能出题的词，第三个选项从词典里借
 })
 test('写表没落盘时用户清空了格子：重试时不填回去', async (t) => {
-  const { h, app } = await host(); done(t)(app); await app.play('new'); await app.settled(); h.dropFlush = true; await app.setStatus('en:ferry', 'easy'); await app.settled(); assert.equal(app.S.late, true)
-  h.edit(P, (d) => { setCell('canal', ST, undefined)(d); setCell('canal', DUE, undefined)(d) }); h.edit(P, setCell('ferry', DUE, undefined)); await sleep(40); h.dropFlush = false; await app.flush(); await app.settled(); eq([cell(h, 'canal'), cell(h, 'canal', DUE), cell(h, 'ferry', DUE)], [undefined, undefined, undefined])
+  const { h, app } = await host(); done(t)(app); await app.play('new'); await app.settled(); h.dropFlush = true; await app.setStatus('en:ferry', 'known'); await app.settled(); eq([app.S.late, cell(h, 'ferry')], [true, '在学'])
+  h.edit(P, (d) => { setCell('ferry', ST, undefined)(d); setCell('ferry', DUE, undefined)(d) }); await sleep(40); h.dropFlush = false; await app.flush(); await app.settled(); eq([cell(h, 'ferry'), cell(h, 'ferry', DUE), core.statusOf(app.S.cards.get('en:ferry'))], [undefined, undefined, 'known'])
 })
 test('进度没存上就重载：下次打开补回来', async (t) => {
   const { h, app } = await host(); h.writeFails = (p) => p === 'cards.jsonl'; await app.play('new'); app.dispose(); assert.equal(h.data.has('cards.jsonl'), false); h.writeFails = null
@@ -169,4 +169,4 @@ test('进度没存上就重载：下次打开补回来', async (t) => {
 test('撤销太简单：别的窗口又记了新进度，就不盖回去', async (t) => {
   const { h, app } = await host(); const b = await h.boot(); done(t)(app, b); await app.begin('new'); const id = app.study.q.id; app.study.easy(); await sleep(30); await b.setStatus(id, 'new'); await sleep(30); await b.setStatus(id, 'easy'); await sleep(30); const n = h.cards().get(id).t; h.notes.find((x) => x[1]?.undo)[1].action.run(); await sleep(30); assert.equal(h.cards().get(id).t, n)
 })
-test('刚启动就改设置：不会被随后读到的旧值盖掉', async (t) => { const h = makeHost(); h.settings = { daily: 50, group: 5 }; const a = await h.boot(false); done(t)(a); await a.saveSet({ daily: 10 }); await a.settled(); eq([a.S.set.daily, a.S.set.group, h.settings.daily], [10, 5, 10]) })
+test('刚启动就改设置：不会被随后读到的旧值盖掉', async (t) => { const h = makeHost(); h.settings = { daily: 50, group: 5 }; h.slowSet = 40; const a = await h.boot(false); done(t)(a); await a.saveSet({ daily: 10 }); await a.settled(); await sleep(50); eq([a.S.set.daily, a.S.set.group, h.settings.daily], [10, 5, 10]) })
