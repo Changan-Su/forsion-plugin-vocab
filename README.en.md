@@ -117,7 +117,7 @@ If a picture doesn't fit, point at it and click Change. You can edit the scene a
 Off by default. While it is off, no picture is searched and no model is used. While it is on:
 
 - At the start of a group, the words without a picture go to the model you are using in Forsion, together with their meanings and examples. It writes one short English scene for each, and that scene is searched. The model then picks a photo by title and tags, or none if nothing fits. This uses a little model quota.
-- The photo library only receives the scene. If the model can't write one, nothing is searched; the word itself is never sent.
+- The photo library only receives the scene, either the model's or the one you typed under Change. If the model can't write one, nothing is searched; the word itself is never sent.
 - The model can't see the photos, only their titles and tags, so some will be a poor fit.
 - With a Pixabay key, [Pixabay](https://pixabay.com/) is searched. Without one, [Openverse](https://openverse.org/) is, which allows 10 searches a day without an account, shared with Forsion's cover search. When searches run out, the key stops working or the keychain can't be read, you are told once and it pauses. Studying goes on as usual.
 - The key is kept in the system keychain. Pictures and scenes are kept in the plugin's own data folder and work offline. Pictures found online can be cleared in the settings; your own pictures and "No picture" choices stay.

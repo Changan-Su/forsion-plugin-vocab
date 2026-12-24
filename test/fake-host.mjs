@@ -6,7 +6,7 @@ const real = globalThis.setTimeout, SPEED = 60
 export const sleep = (ms) => new Promise((r) => real(r, ms))
 const END = '\nreturn () => { S.gone = true'
 if (SRC.split(END).length !== 2) throw new Error('main.js 的结尾变了，测试钩子插不进去')
-const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics })${END}`)
+const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, picSwitched, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics })${END}`)
 
 function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
@@ -38,7 +38,7 @@ export function makeHost() {
   const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(60).fill(7)]), res = (status, body, headers = {}) => ({ status, headers, url: '', bytes: body instanceof Uint8Array ? body : new TextEncoder().encode(body), text() { return new TextDecoder().decode(this.bytes) }, json() { return JSON.parse(this.text()) } })
   h.photos = (q) => [`${q} photo`, 'a cat', q].map((title, i) => ({ id: `${core.hash(q)}${i}`, title, tags: [{ name: 'outdoor' }], creator: `Ann ${i}`, license: 'by', license_version: '2.0', foreign_landing_url: `https://example.org/${core.hash(q)}/${i}`, thumbnail: `https://api.openverse.org/v1/images/${core.hash(q)}${i}/thumb/` }))
   h.request = async (url) => {
-    h.calls.push(url); await sleep(h.slowNet || 1)
+    h.calls.push(url); await sleep(h.slowFor?.(url) || h.slowNet || 1)
     if (h.offline) throw Object.assign(new Error(`connect failed: ${url}`), { code: 'net_failed' })
     const u = new URL(url), q = u.searchParams.get('q')
     if (u.host === 'pixabay.com' && u.pathname === '/api/') return h.badKeys.has(u.searchParams.get('key')) ? res(400, '[ERROR 400] Invalid or missing API key') : h.busy ? res(429, 'API rate limit exceeded') : res(200, JSON.stringify({ hits: [0, 1].map((i) => ({ id: i + 1, pageURL: `https://pixabay.com/photos/${i}`, tags: `${q}, nature`, user: 'bob', webformatURL: `https://pixabay.com/get/${i}.jpg`, previewURL: `https://cdn.pixabay.com/${i}.jpg` })) }))

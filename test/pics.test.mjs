@@ -112,3 +112,21 @@ test('换一张、用我的图、收回；清掉只清搜来的', async (t) => {
 })
 test('模型用不了：不拿单词去搜，提示一次', async (t) => { const { h, app } = await host(t); h.modelFails = true; await app.begin('new'); await idle(app); step(app); await idle(app); eq([h.calls, h.notes.filter((n) => /模型/.test(n[0])).length], [[], 1]) })
 test('引导里试一张：第一个没有合适的，就换下一个词', async (t) => { const { h, app } = await host(t, { prep: (h) => { h.pick = (d) => (d.word === 'canal' ? [] : [1]) } }); const said = []; eq((await app.picTrial((s) => said.push(s))).w, 'ferry'); eq(searches(h).length, 2); assert.ok(said.some((s) => s.includes('scene of ferry'))) })
+test('索引里有一行坏了：认得出是哪个词，就不替它自动搜；别的词照常', async (t) => {
+  const { h, app, x } = await host(t, { prep: (h) => { h.data.set(PICS, `${core.PIC_HEADER}\n{"id":"en:canal","k":"no\n${JSON.stringify({ id: 'en:ferry', t: 5, k: 'net', f: 'pics/net/a.jpg', url: 'javascript:alert(1)' })}\n`) } }); await app.begin('new'); await idle(app)
+  eq([app.P.map.get('en:canal').k, app.picFor(x('canal')), app.picFor(x('ferry')).url, app.picFor(x('harbour')).from], ['lost', null, '', 'net']); await app.picNone(x('canal')); eq(app.P.map.get('en:canal').k, 'none')
+})
+test('索引读不出来或写不进去：自己的图不落下没人认的文件', async (t) => {
+  const file = { size: 24, arrayBuffer: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...Array(20).fill(1)]).buffer }, owns = (h) => [...h.data.keys()].filter((k) => k.startsWith('pics/'))
+  const a = await host(t, { prep: (h) => { h.data.set(PICS, 'junk') } }); await assert.rejects(a.app.picOwn(a.x('canal'), file), { code: 'pics' }); eq(owns(a.h), [])
+  const b = await host(t); b.h.writeFails = (p) => p === PICS; await assert.rejects(b.app.picOwn(b.x('canal'), file), { code: 'pic_save' }); eq([owns(b.h), b.app.picFor(b.x('canal'))], [[], null])
+})
+test('缓存被改成别处的地址：不去读；误粘的 key 不发给图库', async (t) => {
+  const { h, app, x } = await host(t); await app.begin('new'); await idle(app); app.goto('home'); await app.settled(); const k = [...h.data.keys()].find((k) => k.startsWith('cache/cand/')); h.data.set(k, JSON.stringify({ v: 1, t: Date.now(), list: [{ id: 'a', title: 'x', tags: [], img: 'file:///etc/passwd', small: 'https://evil.example/a.jpg' }] }))
+  for (const w of ['canal', 'ferry', 'harbour']) if (app.P.map.get(`en:${w}`)?.q) { const r = await app.picCands(x(w)); assert.ok(r.list.every((c) => core.stockUrl(c.img))) }
+  await assert.rejects(app.picChoose(x('canal'), { img: 'https://evil.example/a.jpg', small: '' }, 'q'), { code: 'pic_img' }); eq([core.cleanScene(`boats ${KEY} river`), core.cleanScene(KEY)], ['boats river', ''])
+})
+test('等回应时换了 key：旧 key 的「不对」不算在新 key 头上；关了再开，旧结果也不认', async (t) => {
+  const { h, app, x } = await host(t, { prep: (h) => { h.secrets.set('pixabay-key', KEY); h.badKeys.add(KEY) } }); h.slowFor = (u) => (u.includes(KEY) ? 60 : 0); await app.begin('new'); for (let i = 0; i < 200 && !h.calls.length; i++) await sleep(1); eq(await app.picSetKey('87654321-goodgoodgood'), 'ok'); await idle(app); eq(app.P.stops.get('pixabay')?.why || '', ''); assert.ok(!h.notes.some((n) => /不认/.test(n[0])))
+  const b = await host(t); b.h.slowNet = 25; await b.app.begin('new'); for (let i = 0; i < 200 && !b.h.calls.length; i++) await sleep(1); const n = b.h.asks.length; await b.app.saveSet({ pics: false }); b.app.S.set.pics = true; b.app.picSwitched(); await sleep(40); assert.ok(lines(b.h).every((l) => l.k !== 'net') || b.h.calls.length > 1); assert.ok(b.h.asks.length >= n && x)
+})

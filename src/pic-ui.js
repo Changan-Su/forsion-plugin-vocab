@@ -1,8 +1,8 @@
 // ── 配图的几处界面：换一张、三步引导、设置里的一组 ──
 /** 图打不开（文件没了、网址失效）：换下一个来源，都没有就不显示。 */
 function picBroken(e) { const k = e.target?.dataset?.pic; if (!k || P.dead.has(k)) return; P.dead.add(k); redraw(); picAhead() }
-/** 开关变了。关掉：正在写的画面立刻停，搜到一半的结果不要。 */
-function picSwitched() { if (S.set.pics !== true) return P.abort?.abort(); P.skip.clear(); P.asked.clear(); if (P.ok === null) void loadPics().then(picAhead); else picAhead() }
+/** 开关变了才管。关掉：正在写画面的模型立刻停；已经发给图库的收不回来，结果不要，再打开也不认。 */
+function picSwitched() { if (P.seen === S.set.pics) return; P.seen = S.set.pics; P.gen++; if (S.set.pics !== true) return P.abort?.abort(); P.skip.clear(); P.asked.clear(); if (P.ok === null) void loadPics().then(picAhead); else picAhead() }
 const picErr = (e) => (TEXT.zh[`e.${e?.code}`] ? errText(e) : t('e.pic_down'))
 const mb = (n) => (n < 1e6 ? `${Math.max(n ? 1 : 0, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`)
 const htm = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d }
@@ -16,7 +16,7 @@ function picDialog(x) {
   const run = async (f) => { if (busy) return; busy = true; try { await f(); if (!shut) dlg.close(); redraw(); picAhead() } catch (e) { tell(picErr(e)) } busy = false }
   async function search(q) {
     const my = ++turn, old = () => shut || my !== turn
-    cand.replaceChildren(); tell(t('finding'))
+    cand.replaceChildren(); urls.splice(0).forEach((u) => URL.revokeObjectURL(u)); tell(t('finding'))
     let r; try { r = await picCands(x, core.cleanScene(q)) } catch (e) { return void (old() || tell(picErr(e))) }
     if (old()) return
     const inp = find.querySelector('input'); if (!inp.value) inp.value = r.q
@@ -25,7 +25,7 @@ function picDialog(x) {
     const jobs = r.list.map((c) => {
       const b = htm('one', `<button type="button" disabled aria-label="${esc(c.title || c.tags.slice(0, 3).join(', ') || c.by)}"></button><small title="${esc([c.src, c.lic, c.by].filter(Boolean).join(' · '))}">${esc([c.lic, c.by].filter(Boolean).join(' · '))}</small>`), btn = b.firstChild; cand.append(b)
       btn.onclick = () => run(async () => { tell(t('taking')); await picSave(x, c.small === c.img && got.get(c.id) ? got.get(c.id) : await picTake(c.img), { ...credit(c, r.q), u: 1 }) })
-      return async () => { try { const g = await picTake(c.small); if (old()) return; got.set(c.id, g); const u = URL.createObjectURL(new Blob([g.bytes])); urls.push(u); btn.style.backgroundImage = `url("${u}")`; btn.disabled = false; btn.toggleAttribute('data-on', !!e0?.url && e0.url === c.url) } catch { b.remove(); if (!old() && !cand.children.length) tell(t('e.pic_net')) } }
+      return async () => { try { const g = await picTake(c.small); if (old()) return; got.set(c.id, g); const u = URL.createObjectURL(new Blob([g.bytes])); urls.push(u); btn.style.backgroundImage = `url("${u}")`; btn.disabled = false; btn.toggleAttribute('data-on', !!e0?.url && e0.url === c.url) } catch (e) { b.remove(); if (!old() && !cand.children.length) tell(picErr(e)) } }
     })
     await Promise.all([0, 1, 2].map(async () => { while (jobs.length && !old()) await jobs.shift()() }))
   }

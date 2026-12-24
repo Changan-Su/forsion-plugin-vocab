@@ -357,7 +357,7 @@ function mountMain(el, view) {
     if (d.use) { useBook(d.use); return say(t('using', { b: book().name }), { key: 'vocab' }) }
     if (d.bm) return bookMenu(n, d.bm)
     if (d.wm) return wordMenu(n, d.wm)
-    if (d.go) return void window.open(d.go, '_blank')
+    if (d.go) return void window.open(core.webUrl(d.go), '_blank')
     if (d.pack) return void onPack(+d.pack)
     if (d.kd) return saveSet({ on: { ...S.set.on, [d.kd]: !S.set.on[d.kd] } })
     if (d.try) return begin('try', d.try)
@@ -435,7 +435,7 @@ function mountInfo(el) {
   // 图单独换：整块重画会打断正在写的笔记
   const pic = (x) => { const n = box.querySelector('[data-fig]'), h = x ? fig(x) : ''; if (n && n._h !== h) { n._h = h; n.innerHTML = h } }
   box.addEventListener('error', picBroken, true)
-  box.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset, x = study.word(); if (d?.go) window.open(d.go, '_blank'); else if (d?.a === 'swap' && x) picDialog(x) })
+  box.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset, x = study.word(); if (d?.go) window.open(core.webUrl(d.go), '_blank'); else if (d?.a === 'swap' && x) picDialog(x) })
   const draw = () => {
     const q = study.q, x = study.word(), b = x && S.books.find((k) => k.byId.get(x.id)?.row === x.row), lock = !x ? 'noWord' : q.phase === 'ask' || q.phase === 'retype' ? 'after' : '', key = lock || `${x.id}|${q.phase === 'card'}|${uiLang()}`
     if (key === at) return pic(lock || q.phase === 'card' ? null : x)

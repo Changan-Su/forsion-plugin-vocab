@@ -440,22 +440,25 @@ const core = (() => {
 
   // ── 配图 ────────────────────────────────────────────────────────────────
   // 索引只往后加，同一个词以最后一条为准：
-  // own 用户放的图；none 用户不要图；net 搜来的（u = 用户自己挑的）；miss 搜过，没有合适的；todo 只写好了画面。
+  // own 用户放的图；none 用户不要图；net 搜来的（u = 用户自己挑的）；miss 搜过，没有合适的；todo 只写好了画面；lost 这一行坏了，不知道用户定过什么。
   // 「*图库名」的几条记「这家先别搜了」：why = quota 当天次数用完、bad key 不对、'' 又能用了。
   const PIC_HEADER = JSON.stringify({ v: 1, kind: 'vocab-pics' }), PIC_FILE = /^pics\/(net|own)\/[\w-]+\.(jpg|png|webp|gif|avif)$/, MISS_DAYS = 30
+  const webUrl = (u) => (/^https:\/\//i.test(u || '') ? String(u) : ''), hostOf = (u) => (/^https:\/\/([^/:?#]+)/i.exec(u || '') || [])[1]?.toLowerCase() || ''
   function parsePics(raw) {
     const map = new Map(), stops = new Map()
     if (raw === null || raw === undefined) return { map, stops, last: 0, fresh: true }
     const lines = String(raw).split('\n').filter((l) => l.trim()); let head, bad = 0, last = 0
+    // 读不出来的一行里可能是「不要图」：认得出是哪个词，就记成不知道，这个词不自动搜
+    const lost = (l) => { bad++; const m = /"id":("(?:[^"\\]|\\.)*")/.exec(l); if (m) try { const id = JSON.parse(m[1]); if (id[0] !== '*') map.set(id, { id, t: 0, k: 'lost' }) } catch { /* 连哪个词都认不出 */ } }
     try { head = JSON.parse(lines[0]) } catch { throw fail('pics') }
     if (head?.kind !== 'vocab-pics' || head.v !== 1) throw fail('pics')
     for (const l of lines) {
       let o
-      try { o = JSON.parse(l) } catch { bad++; continue }
+      try { o = JSON.parse(l) } catch { lost(l); continue }
       if (o?.kind === 'vocab-pics') continue
-      if (typeof o?.id !== 'string' || !Number.isFinite(o.t)) { bad++; continue }
+      if (typeof o?.id !== 'string' || !Number.isFinite(o.t)) { lost(l); continue }
       if (o.id[0] === '*') stops.set(o.id.slice(1), o)
-      else if (!['own', 'none', 'net', 'miss', 'todo'].includes(o.k) || (['own', 'net'].includes(o.k) && !PIC_FILE.test(o.f))) { bad++; continue } else map.set(o.id, o)
+      else if (!['own', 'none', 'net', 'miss', 'todo'].includes(o.k) || (['own', 'net'].includes(o.k) && !PIC_FILE.test(o.f))) { lost(l); continue } else map.set(o.id, { ...o, url: webUrl(o.url) })
       last = Math.max(last, o.t)
     }
     if (bad > 3 && bad > lines.length * 0.02) throw fail('pics')
@@ -474,8 +477,9 @@ const core = (() => {
     return saved
   }
   /** 要不要替这个词去搜：上面三样都没有，也没有刚搜过却没有合适的。 */
-  const picNeed = (x, e, now, dead) => usable(x) && !picOf(x, e, dead) && !(e?.k === 'miss' && now - e.t < MISS_DAYS * 864e5)
-  const cleanScene = (s) => clean(String(s ?? '').replace(/[^\p{L}\p{N}\s'’,-]/gu, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 90).trim()
+  const picNeed = (x, e, now, dead) => usable(x) && !picOf(x, e, dead) && e?.k !== 'lost' && !(e?.k === 'miss' && now - e.t < MISS_DAYS * 864e5)
+  /** 一句画面里不会有长串数字；误粘进来的 key 在这里去掉，不会发给图库。 */
+  const cleanScene = (s) => clean(String(s ?? '').replace(/\S*\d{6,}\S*/g, ' ').replace(/[^\p{L}\p{N}\s'’,-]/gu, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 90).trim()
 
   // 给模型的两段话。词和候选图的标题都当数据放在 selection 里，不拼进指令
   const askScenes = (list) => ({
@@ -508,7 +512,6 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   function readPick(text, n) { const list = grabJson(text); return Array.isArray(list) ? [...new Set(list.filter((k) => Number.isInteger(k) && k > 0 && k <= n).map((k) => k - 1))].slice(0, 3) : null }
 
   // 图库。每家：网址、把结果认成同一种样子、把回应归类。发出去的只有画面那句话
-  const webUrl = (u) => (/^https:\/\//i.test(u || '') ? String(u) : ''), hostOf = (u) => (/^https:\/\/([^/:?#]+)/i.exec(u || '') || [])[1]?.toLowerCase() || ''
   const licName = (l, v) => (!l ? '' : l === 'cc0' ? 'CC0' : l === 'pdm' ? 'Public domain' : `CC ${String(l).toUpperCase()}${v ? ` ${v}` : ''}`)
   const STOCK = {
     pixabay: {
@@ -528,6 +531,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     },
   }
   /** 图片地址只收这家自己的主机，别的宿主本来也不让去。 */
+  const stockUrl = (u) => Object.values(STOCK).some((s) => s.hosts.includes(hostOf(u)))
   const readStock = (src, d) => STOCK[src].list(d).filter((c) => c.img && STOCK[src].hosts.includes(hostOf(c.img))).map((c) => ({ ...c, src: STOCK[src].name, small: STOCK[src].hosts.includes(hostOf(c.small)) ? c.small : c.img }))
   /** 看开头几个字节认图片种类，不信名字和响应头。 */
   function picKind(b) {
@@ -736,6 +740,6 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
     grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
-    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
+    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
   }
 })()

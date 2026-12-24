@@ -440,22 +440,25 @@ const core = (() => {
 
   // ── 配图 ────────────────────────────────────────────────────────────────
   // 索引只往后加，同一个词以最后一条为准：
-  // own 用户放的图；none 用户不要图；net 搜来的（u = 用户自己挑的）；miss 搜过，没有合适的；todo 只写好了画面。
+  // own 用户放的图；none 用户不要图；net 搜来的（u = 用户自己挑的）；miss 搜过，没有合适的；todo 只写好了画面；lost 这一行坏了，不知道用户定过什么。
   // 「*图库名」的几条记「这家先别搜了」：why = quota 当天次数用完、bad key 不对、'' 又能用了。
   const PIC_HEADER = JSON.stringify({ v: 1, kind: 'vocab-pics' }), PIC_FILE = /^pics\/(net|own)\/[\w-]+\.(jpg|png|webp|gif|avif)$/, MISS_DAYS = 30
+  const webUrl = (u) => (/^https:\/\//i.test(u || '') ? String(u) : ''), hostOf = (u) => (/^https:\/\/([^/:?#]+)/i.exec(u || '') || [])[1]?.toLowerCase() || ''
   function parsePics(raw) {
     const map = new Map(), stops = new Map()
     if (raw === null || raw === undefined) return { map, stops, last: 0, fresh: true }
     const lines = String(raw).split('\n').filter((l) => l.trim()); let head, bad = 0, last = 0
+    // 读不出来的一行里可能是「不要图」：认得出是哪个词，就记成不知道，这个词不自动搜
+    const lost = (l) => { bad++; const m = /"id":("(?:[^"\\]|\\.)*")/.exec(l); if (m) try { const id = JSON.parse(m[1]); if (id[0] !== '*') map.set(id, { id, t: 0, k: 'lost' }) } catch { /* 连哪个词都认不出 */ } }
     try { head = JSON.parse(lines[0]) } catch { throw fail('pics') }
     if (head?.kind !== 'vocab-pics' || head.v !== 1) throw fail('pics')
     for (const l of lines) {
       let o
-      try { o = JSON.parse(l) } catch { bad++; continue }
+      try { o = JSON.parse(l) } catch { lost(l); continue }
       if (o?.kind === 'vocab-pics') continue
-      if (typeof o?.id !== 'string' || !Number.isFinite(o.t)) { bad++; continue }
+      if (typeof o?.id !== 'string' || !Number.isFinite(o.t)) { lost(l); continue }
       if (o.id[0] === '*') stops.set(o.id.slice(1), o)
-      else if (!['own', 'none', 'net', 'miss', 'todo'].includes(o.k) || (['own', 'net'].includes(o.k) && !PIC_FILE.test(o.f))) { bad++; continue } else map.set(o.id, o)
+      else if (!['own', 'none', 'net', 'miss', 'todo'].includes(o.k) || (['own', 'net'].includes(o.k) && !PIC_FILE.test(o.f))) { lost(l); continue } else map.set(o.id, { ...o, url: webUrl(o.url) })
       last = Math.max(last, o.t)
     }
     if (bad > 3 && bad > lines.length * 0.02) throw fail('pics')
@@ -474,8 +477,9 @@ const core = (() => {
     return saved
   }
   /** 要不要替这个词去搜：上面三样都没有，也没有刚搜过却没有合适的。 */
-  const picNeed = (x, e, now, dead) => usable(x) && !picOf(x, e, dead) && !(e?.k === 'miss' && now - e.t < MISS_DAYS * 864e5)
-  const cleanScene = (s) => clean(String(s ?? '').replace(/[^\p{L}\p{N}\s'’,-]/gu, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 90).trim()
+  const picNeed = (x, e, now, dead) => usable(x) && !picOf(x, e, dead) && e?.k !== 'lost' && !(e?.k === 'miss' && now - e.t < MISS_DAYS * 864e5)
+  /** 一句画面里不会有长串数字；误粘进来的 key 在这里去掉，不会发给图库。 */
+  const cleanScene = (s) => clean(String(s ?? '').replace(/\S*\d{6,}\S*/g, ' ').replace(/[^\p{L}\p{N}\s'’,-]/gu, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 90).trim()
 
   // 给模型的两段话。词和候选图的标题都当数据放在 selection 里，不拼进指令
   const askScenes = (list) => ({
@@ -508,7 +512,6 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   function readPick(text, n) { const list = grabJson(text); return Array.isArray(list) ? [...new Set(list.filter((k) => Number.isInteger(k) && k > 0 && k <= n).map((k) => k - 1))].slice(0, 3) : null }
 
   // 图库。每家：网址、把结果认成同一种样子、把回应归类。发出去的只有画面那句话
-  const webUrl = (u) => (/^https:\/\//i.test(u || '') ? String(u) : ''), hostOf = (u) => (/^https:\/\/([^/:?#]+)/i.exec(u || '') || [])[1]?.toLowerCase() || ''
   const licName = (l, v) => (!l ? '' : l === 'cc0' ? 'CC0' : l === 'pdm' ? 'Public domain' : `CC ${String(l).toUpperCase()}${v ? ` ${v}` : ''}`)
   const STOCK = {
     pixabay: {
@@ -528,6 +531,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     },
   }
   /** 图片地址只收这家自己的主机，别的宿主本来也不让去。 */
+  const stockUrl = (u) => Object.values(STOCK).some((s) => s.hosts.includes(hostOf(u)))
   const readStock = (src, d) => STOCK[src].list(d).filter((c) => c.img && STOCK[src].hosts.includes(hostOf(c.img))).map((c) => ({ ...c, src: STOCK[src].name, small: STOCK[src].hosts.includes(hostOf(c.small)) ? c.small : c.img }))
   /** 看开头几个字节认图片种类，不信名字和响应头。 */
   function picKind(b) {
@@ -736,7 +740,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
     grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
-    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
+    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, makeZip, openPack, rid,
   }
 })()
 
@@ -1252,10 +1256,11 @@ const study = {
 }
 
 // ── 配图：图和画面都存在插件数据里；整个插件只有这个文件会联网、会用模型 ──
-// 顺序在 core.picOf 一处定。开关关着时，这里的每一条出口都先被 picsOn 拦下，只有「检查 key」是用户自己点的。
+// 顺序在 core.picOf 一处定。联网走 picGet，用模型走 picAsk，开关关着时都先被 picsOn 拦下；例外只有用户自己点的「检查并保存」key。
+// 放自己的图、「不要图」不联网，开关关着也能用。
 const PICS = 'pics.jsonl', PIC_LOCK = 'forsion-vocab-pics', PIC_KEY = 'pixabay-key', KEY_PAGE = 'https://pixabay.com/api/docs/'
 /** ok：null 没读过，true 能用，false 读不出来（不写、不搜）。skip / asked / told 只管这次打开。 */
-const P = { ok: null, map: new Map(), stops: new Map(), last: 0, fresh: true, dead: new Set(), skip: new Set(), asked: new Set(), told: new Set(), key: undefined, job: null, pause: 0, abort: null, blobs: new Map() }
+const P = { ok: null, map: new Map(), stops: new Map(), last: 0, fresh: true, dead: new Set(), skip: new Set(), asked: new Set(), told: new Set(), key: undefined, gen: 0, seen: undefined, job: null, pause: 0, abort: null, blobs: new Map() }
 const canPics = () => !!(ctx.net?.request && ctx.secrets?.get && ctx.tangu?.complete && ctx.storage?.write && ctx.storage.list)
 const picsOn = () => S.set.pics === true && P.ok === true && !S.gone && canPics()
 const isDead = (k) => P.dead.has(k)
@@ -1289,7 +1294,8 @@ function picSrc(p) {
 // ── 出口：图库和模型 ──
 /** 报错只留代码。带 key 的网址不进日志，也不进界面。 */
 async function picGet(url, asked = false) {
-  const ok = () => asked || picsOn(); if (!ok()) throw core.fail('pic_off')
+  const g = P.gen, ok = () => asked || (picsOn() && P.gen === g); if (!ok()) throw core.fail('pic_off')
+  if (!core.stockUrl(url)) throw core.fail('pic_img')
   let r
   try { r = await ctx.net.request(url, { timeoutMs: 20000 }) } catch (e) { throw core.fail('pic_net', /^net_\w+$/.test(e?.code) ? e.code : 'net_failed') }
   if (!ok()) throw core.fail('pic_off')
@@ -1297,8 +1303,8 @@ async function picGet(url, asked = false) {
 }
 async function picAsk(req) {
   if (!picsOn()) throw core.fail('pic_off')
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000); P.abort = stop
-  try { const r = await ctx.tangu.complete({ ...req, signal: stop.signal }); if (!picsOn()) throw core.fail('pic_off'); return r.text } catch (e) { throw e?.code === 'pic_off' || !picsOn() ? core.fail('pic_off') : core.fail('pic_model', core.clean(e?.message).slice(0, 120)) } finally { clearTimeout(timer); if (P.abort === stop) P.abort = null }
+  const g = P.gen, off = () => !picsOn() || P.gen !== g, stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000); P.abort = stop
+  try { const r = await ctx.tangu.complete({ ...req, signal: stop.signal }); if (off()) throw core.fail('pic_off'); return r.text } catch (e) { throw e?.code === 'pic_off' || off() ? core.fail('pic_off') : core.fail('pic_model', core.clean(e?.message).slice(0, 120)) } finally { clearTimeout(timer); if (P.abort === stop) P.abort = null }
 }
 /** null = 没填过。钥匙串读不到就抛错：不当成没填，也不改走另一家。 */
 async function picKey() {
@@ -1325,8 +1331,9 @@ async function picStop(src, why, secs) {
 /** 同一句画面一天内只搜一次，结果留在缓存文件夹里。 */
 async function picSearch({ src, key }, q) {
   const at = `cache/cand/${core.hash(`${src}|${q}`)}.json`, was = await ctx.storage.readText(at).then((r) => JSON.parse(r)).catch(() => null)
-  if (was?.v === 1 && Date.now() - was.t < 864e5 && Array.isArray(was.list)) return was.list
+  if (was?.v === 1 && Date.now() - was.t < 864e5 && Array.isArray(was.list)) return was.list.filter((c) => core.stockUrl(c?.img) && core.stockUrl(c.small) && Array.isArray(c.tags))
   const r = await picGet(core.STOCK[src].url(q, key)), body = r.status === 200 ? '' : String(r.text() || '').slice(0, 300), what = core.STOCK[src].say(r.status, body, r.headers || {})
+  if (key && what !== 'ok' && (await picKey().catch(() => null)) !== key) throw core.fail('pic_wait') // 等回应的时候换了 key：旧 key 的回应不算在新的头上
   if (what === 'bad' || what === 'quota') { await picStop(src, what, what === 'quota' ? +r.headers?.['retry-after'] : 0); throw core.fail(`pic_${what}`) }
   if (what === 'busy') { P.pause = Date.now() + 60000; throw core.fail('pic_wait') }
   let list; try { if (what === 'ok') list = core.readStock(src, r.json()) } catch { /* 不是 JSON */ }
@@ -1342,15 +1349,16 @@ async function picTake(url) {
 }
 /** 先存图再记索引。was = 动手时那一条的时间，中途被用户改过就不盖。 */
 async function picSave(x, got, e, was) {
-  const old = P.map.get(x.id), f = `pics/${e.k}/${core.hash(x.id)}-${Date.now().toString(36)}.${got.kind}`
+  const old = P.map.get(x.id), f = `pics/${e.k}/${core.hash(x.id)}-${Date.now().toString(36)}${core.rid(Math.random).slice(0, 4)}.${got.kind}`
   await navigator.locks.request(PIC_LOCK, async () => {
     if (was !== undefined && P.map.get(x.id)?.t !== was) throw core.fail('pic_changed')
+    if (P.ok !== true) throw core.fail('pics')
     try { await ctx.storage.write(f, got.bytes) } catch { throw core.fail('pic_save') }
-    await putPics([{ id: x.id, ...e, f }])
+    try { await putPics([{ id: x.id, ...e, f }]) } catch (e) { await ctx.storage.remove(f).catch(() => {}); throw e }
   })
   if (old?.k === 'net' && old.f !== f) ctx.storage.remove(old.f).catch(() => {})
 }
-const credit = (c, q) => ({ k: 'net', q, by: c.by, lic: c.lic, src: c.src, url: c.url })
+const credit = (c, q) => ({ k: 'net', q, by: c.by, lic: c.lic, src: c.src, url: core.webUrl(c.url) })
 
 // ── 学习时提前搜好 ──
 async function picScenes(words) {
@@ -1408,12 +1416,11 @@ const picChoose = async (x, c, q) => picSave(x, await picTake(c.img), { ...credi
 async function picFit(bytes, kind, side, most) {
   if (typeof createImageBitmap !== 'function') return { bytes, kind }
   let b; try { b = await createImageBitmap(new Blob([bytes])) } catch { throw core.fail('pic_file') }
-  const k = Math.min(1, side / Math.max(b.width, b.height))
-  if (kind !== 'gif' && (k < 1 || bytes.length > most || kind === 'avif')) {
+  try {
+    const k = Math.min(1, side / Math.max(b.width, b.height)); if (kind === 'gif' || !(k < 1 || bytes.length > most || kind === 'avif')) return { bytes, kind }
     const c = new OffscreenCanvas(Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height)
-    bytes = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.86 })).arrayBuffer()); kind = 'webp'
-  }
-  b.close(); return { bytes, kind }
+    return { bytes: new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.86 })).arrayBuffer()), kind: 'webp' }
+  } finally { b.close() }
 }
 async function picOwn(x, file) {
   if (file.size > 30 * 1024 * 1024) throw core.fail('pic_big')
@@ -1442,7 +1449,8 @@ async function picClear() {
   await navigator.locks.request(PIC_LOCK, async () => {
     await loadPics(); if (!P.ok) throw core.fail('pics')
     const rows = [...P.map.values()].filter((e) => e.k === 'net').map((e) => ({ id: e.id, k: 'todo', q: e.q }))
-    await ctx.storage.remove('pics/net'); await ctx.storage.remove('cache/cand'); if (rows.length) await putPics(rows)
+    if (rows.length) await putPics(rows) // 先记索引再删文件：中间断掉，剩下的文件再点一次就清了
+    await ctx.storage.remove('pics/net'); await ctx.storage.remove('cache/cand')
   })
 }
 
@@ -1743,8 +1751,8 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 // ── 配图的几处界面：换一张、三步引导、设置里的一组 ──
 /** 图打不开（文件没了、网址失效）：换下一个来源，都没有就不显示。 */
 function picBroken(e) { const k = e.target?.dataset?.pic; if (!k || P.dead.has(k)) return; P.dead.add(k); redraw(); picAhead() }
-/** 开关变了。关掉：正在写的画面立刻停，搜到一半的结果不要。 */
-function picSwitched() { if (S.set.pics !== true) return P.abort?.abort(); P.skip.clear(); P.asked.clear(); if (P.ok === null) void loadPics().then(picAhead); else picAhead() }
+/** 开关变了才管。关掉：正在写画面的模型立刻停；已经发给图库的收不回来，结果不要，再打开也不认。 */
+function picSwitched() { if (P.seen === S.set.pics) return; P.seen = S.set.pics; P.gen++; if (S.set.pics !== true) return P.abort?.abort(); P.skip.clear(); P.asked.clear(); if (P.ok === null) void loadPics().then(picAhead); else picAhead() }
 const picErr = (e) => (TEXT.zh[`e.${e?.code}`] ? errText(e) : t('e.pic_down'))
 const mb = (n) => (n < 1e6 ? `${Math.max(n ? 1 : 0, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`)
 const htm = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d }
@@ -1758,7 +1766,7 @@ function picDialog(x) {
   const run = async (f) => { if (busy) return; busy = true; try { await f(); if (!shut) dlg.close(); redraw(); picAhead() } catch (e) { tell(picErr(e)) } busy = false }
   async function search(q) {
     const my = ++turn, old = () => shut || my !== turn
-    cand.replaceChildren(); tell(t('finding'))
+    cand.replaceChildren(); urls.splice(0).forEach((u) => URL.revokeObjectURL(u)); tell(t('finding'))
     let r; try { r = await picCands(x, core.cleanScene(q)) } catch (e) { return void (old() || tell(picErr(e))) }
     if (old()) return
     const inp = find.querySelector('input'); if (!inp.value) inp.value = r.q
@@ -1767,7 +1775,7 @@ function picDialog(x) {
     const jobs = r.list.map((c) => {
       const b = htm('one', `<button type="button" disabled aria-label="${esc(c.title || c.tags.slice(0, 3).join(', ') || c.by)}"></button><small title="${esc([c.src, c.lic, c.by].filter(Boolean).join(' · '))}">${esc([c.lic, c.by].filter(Boolean).join(' · '))}</small>`), btn = b.firstChild; cand.append(b)
       btn.onclick = () => run(async () => { tell(t('taking')); await picSave(x, c.small === c.img && got.get(c.id) ? got.get(c.id) : await picTake(c.img), { ...credit(c, r.q), u: 1 }) })
-      return async () => { try { const g = await picTake(c.small); if (old()) return; got.set(c.id, g); const u = URL.createObjectURL(new Blob([g.bytes])); urls.push(u); btn.style.backgroundImage = `url("${u}")`; btn.disabled = false; btn.toggleAttribute('data-on', !!e0?.url && e0.url === c.url) } catch { b.remove(); if (!old() && !cand.children.length) tell(t('e.pic_net')) } }
+      return async () => { try { const g = await picTake(c.small); if (old()) return; got.set(c.id, g); const u = URL.createObjectURL(new Blob([g.bytes])); urls.push(u); btn.style.backgroundImage = `url("${u}")`; btn.disabled = false; btn.toggleAttribute('data-on', !!e0?.url && e0.url === c.url) } catch (e) { b.remove(); if (!old() && !cand.children.length) tell(picErr(e)) } }
     })
     await Promise.all([0, 1, 2].map(async () => { while (jobs.length && !old()) await jobs.shift()() }))
   }
@@ -2235,7 +2243,7 @@ function mountMain(el, view) {
     if (d.use) { useBook(d.use); return say(t('using', { b: book().name }), { key: 'vocab' }) }
     if (d.bm) return bookMenu(n, d.bm)
     if (d.wm) return wordMenu(n, d.wm)
-    if (d.go) return void window.open(d.go, '_blank')
+    if (d.go) return void window.open(core.webUrl(d.go), '_blank')
     if (d.pack) return void onPack(+d.pack)
     if (d.kd) return saveSet({ on: { ...S.set.on, [d.kd]: !S.set.on[d.kd] } })
     if (d.try) return begin('try', d.try)
@@ -2313,7 +2321,7 @@ function mountInfo(el) {
   // 图单独换：整块重画会打断正在写的笔记
   const pic = (x) => { const n = box.querySelector('[data-fig]'), h = x ? fig(x) : ''; if (n && n._h !== h) { n._h = h; n.innerHTML = h } }
   box.addEventListener('error', picBroken, true)
-  box.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset, x = study.word(); if (d?.go) window.open(d.go, '_blank'); else if (d?.a === 'swap' && x) picDialog(x) })
+  box.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset, x = study.word(); if (d?.go) window.open(core.webUrl(d.go), '_blank'); else if (d?.a === 'swap' && x) picDialog(x) })
   const draw = () => {
     const q = study.q, x = study.word(), b = x && S.books.find((k) => k.byId.get(x.id)?.row === x.row), lock = !x ? 'noWord' : q.phase === 'ask' || q.phase === 'retype' ? 'after' : '', key = lock || `${x.id}|${q.phase === 'card'}|${uiLang()}`
     if (key === at) return pic(lock || q.phase === 'card' ? null : x)
