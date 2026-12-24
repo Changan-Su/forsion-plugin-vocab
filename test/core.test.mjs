@@ -66,6 +66,12 @@ test('法语冠词：le canal 和 canal 是同一个词，写回表时保留原�
   const im = core.parseText('le canal,运河\nCanal,水道\nla rue,街'); const B = core.buildImport({ ...im, lang: 'fr' }); eq(B.words.map((x) => x.w), ['le canal', 'la rue'])
 })
 
+test('释义：按分号和换行拆，括号里的标点不拆', () => {
+  eq(core.parseMean('n. 罩（布质；学位）；v. 使(马,鹰等)戴头罩\\n[计] 盖'), [{ pos: 'n.', m: '罩（布质；学位）' }, { pos: 'v.', m: '使(马,鹰等)戴头罩' }, { pos: '', m: '[计] 盖' }])
+  eq(core.parseMean('vt. 开凿；vi. 走；adv. 慢慢地；interj. 啊；n. & v. 桥；n. f. 街；vt.vi. 专门；ad hoc 临时').map((x) => x.pos), ['vt.', 'vi.', 'adv.', 'interj.', 'n. & v.', 'n. f.', 'vt.vi.', ''])
+  eq([core.brief('使(马,鹰等)戴头罩, 覆盖, 包, 加罩'), core.brief('甲, 乙')], ['使(马,鹰等)戴头罩，覆盖，包', '甲，乙'])
+})
+
 // ── 判分 ──
 test('判分：英语差一个字母 = 差一点；法语不计重音和大小写；冠词可写可不写', () => {
   const j = (o, v) => core.judge({ lang: 'en', art: '', ph: '', ...o }, v)

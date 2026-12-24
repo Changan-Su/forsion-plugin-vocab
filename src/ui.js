@@ -26,8 +26,10 @@ const means = (x) => `<div class="vw-means">${x.m.map((k, i) => `<div><small>${e
 function phon(x) {
   const v = ic('volume', 15), ph = x.lang !== 'ja' && x.ph ? `/${esc(x.ph)}/` : '', one = (tag, s, sm) => `<button data-a="say" data-l="${tag}" aria-label="${t('play')} ${esc(sm || '')}">${sm ? `<small>${sm}</small>` : ''}${s}${v}</button>`
   const uk = x.lang === 'en' && voiceFor('en-GB'), us = x.lang === 'en' && voiceFor('en-US')
-  if (uk && us) return `<div class="vw-ph">${one('en-US', ph, t('us'))}${one('en-GB', '', t('uk'))}</div>`
-  if (!env.voice(x.lang)) return ph ? `<div class="vw-ph"><span style="padding:0 8px;line-height:28px">${ph}</span></div>` : ''
+  const plain = ph ? `<span style="padding:0 8px;line-height:28px">${ph}</span>` : ''
+  // 音标是哪国读法说不准（词典里的偏英式），不挂在「美」「英」哪一边
+  if (uk && us) return `<div class="vw-ph">${plain}${one('en-US', '', t('us'))}${one('en-GB', '', t('uk'))}</div>`
+  if (!env.voice(x.lang)) return plain && `<div class="vw-ph">${plain}</div>`
   return `<div class="vw-ph">${one(L(x.lang).tag, ph)}</div>`
 }
 const canSay = () => { const x = study.word(); return !!x && env.voice(x.lang) }

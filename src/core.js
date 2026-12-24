@@ -19,20 +19,21 @@ const core = (() => {
   /** 进度、去重、「在不在别的词书里」都按「语言:词」认。 */
   const kid = (lang, w) => { const x = splitArt(lang, w).w; return x ? `${lang}:${x.replace(/’/g, "'").toLowerCase()}` : '' }
 
-  const POS = /^((?:n|v|vt|vi|adj|a|adv|ad|prep|conj|pron|int|interj|num|phr|abbr|aux|art|det|pl|vbl|名|动|形|副)\.?(?:\s?[mf]\.)?(?:\s?[&/]\s?(?:vt|vi|n|v|adj|adv)\.)?)\s*(.+)$/i
-  /** 「n. 运河；水道；vt. 开凿」→ [{ pos, m }]。没写词性的跟着前一项。 */
+  const ABBR = '(?:n|vt|vi|v|vbl|aux|link|adj|adv|ad|a|art|det|prep|conj|pron|interj|int|num|pl|phr|abbr|pref|suf|comb|na)'
+  const POS = new RegExp(`^(${ABBR}\\.(?:\\s?[mf]\\.)?(?:\\s?[&/]?\\s?${ABBR}\\.)*)\\s*(.+)$`, 'i')
+  /** 「n. 运河；水道；vt. 开凿」→ [{ pos, m }]。没写词性的跟着前一项，括号里的分号不切。 */
   function parseMean(text) {
     const out = []
-    for (const p of String(text ?? '').split(/[；;\n]|\\n/)) {
+    for (const p of String(text ?? '').split(/[；;](?![^（(\n]*[)）])|\n|\\n/)) {
       const s = clean(p); if (!s) continue
-      const m = POS.exec(s), ok = m && /\./.test(m[1])
-      out.push(ok ? { pos: m[1], m: m[2] } : { pos: '', m: s })
+      const m = POS.exec(s)
+      out.push(m ? { pos: m[1], m: m[2] } : { pos: '', m: s })
     }
     return out
   }
-  const parts = (m) => m.split(/[，,、]/).map((x) => x.trim()).filter(Boolean)
-  /** 选项里只放前三个意思，太长的一行看不完。 */
-  const brief = (m) => { const p = parts(m); return p.length > 3 ? p.slice(0, 3).join('，') : m }
+  const parts = (m) => m.split(/[，,、](?![^（(]*[)）])/).map((x) => x.trim()).filter(Boolean)
+  /** 选项里只放前三个意思，太长的一行看不完。标点统一，不然看写法就能猜出哪个是答案。 */
+  const brief = (m) => parts(m).slice(0, 3).join('，') || m
 
   // ── 读文件 ──────────────────────────────────────────────────────────────
   const u16 = (b, i) => b[i] | (b[i + 1] << 8)

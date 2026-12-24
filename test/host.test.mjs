@@ -170,3 +170,7 @@ test('撤销太简单：别的窗口又记了新进度，就不盖回去', async
   const { h, app } = await host(); const b = await h.boot(); done(t)(app, b); await app.begin('new'); const id = app.study.q.id; app.study.easy(); await sleep(30); await b.setStatus(id, 'new'); await sleep(30); await b.setStatus(id, 'easy'); await sleep(30); const n = h.cards().get(id).t; h.notes.find((x) => x[1]?.undo)[1].action.run(); await sleep(30); assert.equal(h.cards().get(id).t, n)
 })
 test('刚启动就改设置：不会被随后读到的旧值盖掉', async (t) => { const h = makeHost(); h.settings = { daily: 50, group: 5 }; h.slowSet = 40; const a = await h.boot(false); done(t)(a); await a.saveSet({ daily: 10 }); await a.settled(); await sleep(50); eq([a.S.set.daily, a.S.set.group, h.settings.daily], [10, 5, 10]) })
+test('随包带的词典：六份考试词表的词数对得上，每个词都有释义', async (t) => {
+  const h = makeHost(), a = await h.boot(); done(t)(a); const map = await a.loadDict(), n = (bit) => [...map.values()].filter((d) => d.tag & bit).length
+  eq([1, 2, 4, 8, 16, 32].map(n), [3849, 5407, 4801, 6974, 5040, 7504]); assert.ok([...map.values()].every((d) => core.parseMean(d.m).length)); eq([map.get('en:canal').ph, core.parseMean(map.get('en:canal').m)[0]], ['kəˈnæl', { pos: 'n.', m: '运河, 水道, 管, 沟渠' }])
+})

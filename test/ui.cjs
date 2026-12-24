@@ -1,6 +1,7 @@
 /**
  * 真窗口台架：隔离的 Forsion（临时 home + 临时智库）里装上真的 main.js，从导入一份 TXT 走到背完一组，再重启一次。
  *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs         主线：导入、背一组、重启、各页、暗色、手机宽度、英文
+ *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs exam    考试词表，和只有一列单词的 TXT
  *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs more    另外几条路：粘贴、改列、指定已有的数据库、设置页、撤销
  * 截图写进 .raw/。要占 GUI 锁，在 Forsion 仓里用 .claude/skills/forsion-demo/scripts/locked-run.cjs 跑。
  */
@@ -33,6 +34,22 @@ const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = 
   try {
     check('智库恢复', await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000)); await enter()
     check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); if (!MORE) await s.shot('01-empty')
+    if (process.argv[2] === 'exam') {
+      await win.getByText('考试词表', { exact: true }).last().click(); await until(() => win.locator('[data-ex]').count()); await s.sleep(300); await s.shot('50-exam'); const rows = await win.locator('.vwd .ln').allInnerTexts(); check('六份词表和词数', rows.length === 6 && /四级[\s\S]*3,849/.test(rows[0]) && /GRE[\s\S]*7,504/.test(rows[5]), rows.join(' ').replace(/\s+/g, ' '))
+      const file = (n) => path.join(vault, 'Plugins/vocab', `${n}.db`), size = (n) => JSON.parse(fs.readFileSync(file(n), 'utf8')).rows.length; let at = Date.now(); await win.locator('[data-ex="gre"]').click(); check('加 GRE', await until(async () => (await page('books')) && size('GRE') === 7504, 30000), `${Date.now() - at}ms`)
+      await act('add').click(); await win.getByText('考试词表').last().click(); await until(() => win.locator('[data-ex]').count()); check('加过的标出来', await until(async () => /已经有了/.test((await win.locator('.vwd .ln').allInnerTexts())[5]))); at = Date.now(); await win.locator('[data-ex="cet4"]').click(); check('加四级', await until(() => size('四级') === 3849, 30000), `${Date.now() - at}ms`); await s.sleep(500); await s.shot('51-exam-books')
+      await M.locator('[data-open]').first().click(); await page('words'); at = Date.now(); await M.locator('[data-k="q"]').fill('canal'); check('几千词里搜得到', await until(async () => (await M.locator('.vw-wr').count()) === 1), `${Date.now() - at}ms`); await act('books').click()
+      // 只有一列单词的 TXT：释义和音标由词典补，补完就能背
+      await act('add').click(); await win.getByText('导入', { exact: true }).last().click(); await page('imp'); const f = path.join(tmp, '只有单词.txt'); fs.writeFileSync(f, 'canal\nharbour\nferry\nlinger\nqwzzx\n'); const [fc] = await Promise.all([win.waitForEvent('filechooser'), act('pickfile').click()]); await fc.setFiles([f])
+      check('缺的由词典补，查不到的列出来', await until(async () => /4 个缺释义，由词典补上[\s\S]*1 个缺释义/.test(await M.innerText())), (await M.innerText()).replace(/\s+/g, ' ').slice(-120)); await s.shot('52-plain'); await act('impsave').click(); await until(() => size('只有单词') === 5); await page('books')
+      await M.locator('.vw-bk', { hasText: '只有单词' }).getByText('背这本').click(); await act('home').click(); await page('home'); check('只有四个能背', /新学 ?只有单词 ?4/.test((await M.innerText()).replace(/\s+/g, ' ')), (await M.innerText()).replace(/\s+/g, ' ').slice(0, 80))
+      await act('learn').click(); await page('learn'); await s.sleep(400); await s.shot('53-learn')
+      for (let i = 0; i < 90 && (await s.ev(() => document.querySelector('.vw[data-page]').dataset.page)) === 'learn'; i++) { // 每题都看答案，走到小结
+        const type = await s.ev(() => { const k = document.querySelector('.vw-key'); return k ? (k.readOnly ? 'shown' : 'typing') : '' }); if (type) { const w = await s.ev(() => document.querySelector('.vw-sp-r b')?.textContent || ''); if (w) await win.keyboard.type(w); else await act('reveal').click(); if (w) await win.keyboard.press('Enter') } else { const i4 = await s.ev(() => { const o = [...document.querySelectorAll('.vw-opts button')]; return o.length ? o.findIndex((x) => /运河|港|渡|逗留|徘徊|磨蹭|闲荡|踌躇/.test(x.textContent)) + 1 : 0 }); await win.keyboard.press(i4 ? String(i4) : ' ') }
+        await s.sleep(70)
+      }
+      check('纯单词的 TXT 能背完一组', await page('summary')); await s.shot('54-summary'); check('状态写回', await until(() => JSON.parse(fs.readFileSync(file('只有单词'), 'utf8')).rows.filter((r) => r.cells['vocab-status']).length === 4)); check('没有页面报错', !s.errors.length, s.errors.slice(0, 2).join(' ')); return
+    }
     if (MORE) {
       await win.getByText('导入', { exact: true }).last().click(); await page('imp'); await M.locator('textarea').fill('1,canal,"运河, 水道",kəˈnæl\n2,ferry,渡船,ˈferi\n3,ferry,,\n4,quay,,kiː\n'); check('粘贴的 CSV 认得出', await until(async () => /CSV · 4 列 · 4 行/.test(await M.innerText())))
       const heads = async () => (await M.locator('[data-ctl="role"]').allInnerTexts()).map((x) => x.trim()).join('|'); check('每列猜对', /^作为自己的列\|单词\|释义\|音标$/.test(await heads()), await heads()); check('光标还在输入框里', await s.ev(() => document.activeElement?.tagName === 'TEXTAREA'))

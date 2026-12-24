@@ -6,7 +6,7 @@ Learn vocabulary in Forsion. A word book is a database in your vault. English, J
 
 ## How to use it
 
-1. Click Words on the left, then "Add word book": import a list, point to a database you already have, or start a blank one.
+1. Click Words on the left, then "Add word book": import a list, pick an exam list, point to a database you already have, or start a blank one.
 2. Click New. A group is 10 words. Each word has to be answered correctly twice, with other words in between, and you type the whole group once at the end.
 3. Due words show up under Review, collected from all your word books.
 
@@ -34,7 +34,22 @@ Drop a file, choose one, or paste text. The plugin detects the format, guesses w
 | Excel | `.xlsx`, first sheet. Save old `.xls` or password-protected files as a new file first |
 | Anki | Export as plain text from Anki; `.apkg` cannot be read directly |
 
-Each import creates a new word book and never adds to an existing one. Duplicate words become one row, with empty cells filled from the later ones. Words without a meaning are not asked until you add one in the word list.
+Each import creates a new word book and never adds to an existing one. Duplicate words become one row, with empty cells filled from the later ones. Missing English meanings and phonetics are filled from the bundled dictionary, and the filled words are listed; words it does not know stay empty. Words without a meaning are not asked until you add one in the word list.
+
+## Exam lists
+
+Six English lists come with the plugin. Adding one creates an ordinary word book, common words first:
+
+| List | Words |
+|---|---|
+| CET-4 | 3,849 |
+| CET-6 | 5,407 |
+| Postgraduate exam | 4,801 |
+| TOEFL | 6,974 |
+| IELTS | 5,040 |
+| GRE | 7,504 |
+
+Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](https://github.com/skywind3000/ECDICT). They are not official syllabuses from the exam boards. The bundled dictionary has about 26,000 words: everything in the six lists plus the 20,000 most common words.
 
 ## Word books
 
@@ -75,6 +90,7 @@ The plugin uses your system voices and picks one for the book's language. If the
 ```bash
 node tools/build.mjs            # joins src/ into main.js; commit the result
 node --test test/*.test.mjs     # unit tests
+python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild the dictionary
 ./install.sh                    # installs into the Forsion on this computer
 ```
 
