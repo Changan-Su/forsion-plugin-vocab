@@ -1,0 +1,375 @@
+// ── 宿主：智库、插件数据、词书 ────────────────────────────────────────────
+// 进度写在插件自己的数据里（ctx.storage，跟着这台电脑上的 Forsion，不分智库）；
+// 每个智库另有两份小文件：books.json 正在背哪本、哪些表被指定成词书；sync.json 上次看到的状态格子。
+const CARDS = 'cards.jsonl', BOOKS = 'books.json', SYNC = 'sync.json', LOCK = 'forsion-vocab-write'
+const uiLang = () => (ctx.getLocale?.() === 'en' ? 'en' : 'zh')
+const t = (key, vars = {}) => (TEXT[uiLang()][key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
+const errText = (e) => (TEXT.zh[`e.${e?.code}`] ? t(`e.${e.code}`, { d: e.detail ?? '' }) : t('e.other', { d: e?.message || '?' }))
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const root = () => ctx.app.vaultRoot?.() || null
+const today = () => core.dayOf(Date.now())
+const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false }
+
+// 一个窗口一份状态，几个视图共用
+const S = {
+  gone: false, home: undefined, phase: 'loading', error: null, books: [], cur: '', links: {}, sync: {}, readable: { books: true, sync: true },
+  cards: new Map(), days: new Map(), bad: 0, last: 0, fresh: true, unsaved: [], saveFail: false, late: false, note: '', page: 'home', set: structuredClone(DEFAULTS), setOk: true,
+}
+const listeners = new Set()
+const redraw = () => { for (const f of [...listeners]) f() }
+const say = (msg, opts = {}) => ctx.notify?.(msg, opts)
+
+// ── 词典（考试词表和英语释义，随包带，用到才解开）─────────────────────────
+let dictMap = null, dictLoad = null
+function loadDict() {
+  return dictLoad ||= (async () => {
+    if (!DATA.dict) return (dictMap = new Map())
+    const raw = Uint8Array.from(atob(DATA.dict), (c) => c.charCodeAt(0)), map = new Map()
+    for (const l of new TextDecoder().decode(await core.inflate(raw, 'gzip')).split('\n')) { const [w, ph, m, tag] = l.split('\t'); if (w) map.set(core.kid('en', w), { w, ph, m, tag: +tag }) }
+    return (dictMap = map)
+  })().catch((e) => { console.error('[vocab] 词典解不开', e); return (dictMap = new Map()) })
+}
+const dict = (id) => dictMap?.get(id)
+/** 选项不够时从词典里借几个词。 */
+let spare = null
+const spareWords = (lang) => (lang !== 'en' || !dictMap ? [] : (spare ||= [...dictMap].slice(0, 4000).map(([id, d]) => ({ id, lang: 'en', w: d.w, art: '', m: core.parseMean(d.m) }))))
+
+// ── 进度文件：只追加 ──────────────────────────────────────────────────────
+async function readCards() {
+  let raw
+  try { raw = await ctx.storage.readText(CARDS) } catch { throw core.fail('cards', await fileAt(CARDS)) }
+  try { return core.parseCards(raw) } catch (e) { throw core.fail(e.code, await fileAt(CARDS)) }
+}
+const fileAt = async (p) => (await ctx.storage.hostPath?.(p).catch(() => null)) || p
+function takeCards(c) { S.cards = c.cards; S.days = c.days; S.bad = c.bad; S.last = Math.max(S.last, c.last); S.fresh = c.fresh }
+/** 别的窗口也可能在写，开始一组之前重读一遍；还没存上的几条补回来。 */
+async function refreshCards() { const c = await readCards(); takeCards(c); for (const l of S.unsaved) remember(l) }
+function remember(l) {
+  S.cards.set(l.id, l); S.last = Math.max(S.last, l.t)
+  if (l.k === 'new' || l.k === 'review') { const d = core.dayOf(l.t), x = S.days.get(d) || { new: new Set(), review: new Set() }; x[l.k].add(l.id); S.days.set(d, x) }
+}
+/** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。 */
+function saveCards(list) {
+  for (const [id, c, k] of list) { const l = { id, t: Math.max(Date.now(), S.last + 1), k, ...c }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
+  return pushCards()
+}
+let pushing = Promise.resolve()
+const pushCards = () => (pushing = pushing.then(async () => {
+  const batch = S.unsaved.slice(); if (!batch.length) return
+  // 每条前面都换行：上次断电留下的半行不会粘坏这一条
+  const text = `${S.fresh ? `${core.HEADER}` : ''}\n${batch.map((x) => JSON.stringify(x)).join('\n')}\n`
+  try { await ctx.storage.append(CARDS, text); S.fresh = false; S.unsaved.splice(0, batch.length); S.saveFail = false; bus?.postMessage('cards') } catch (e) { console.error('[vocab] 进度没存上', e); if (!S.saveFail) { S.saveFail = true; redraw() } }
+}))
+/** 每答一题一行，按月分文件。进度页用，这一步只记不读。 */
+function logAnswer(q, r, kind) {
+  const now = Date.now(), line = { t: now, id: q.id, k: q.kind, r, g: kind, ...(q.hint ? { h: 1 } : {}), ms: Math.min(6e5, now - q.at) }
+  ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
+}
+const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
+if (bus) bus.onmessage = () => { if (!S.gone && S.phase === 'ready' && !study.busy()) refreshCards().then(redraw, () => {}) }
+
+// ── 智库里的两份小文件 ────────────────────────────────────────────────────
+/** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的。 */
+async function readSmall(name) {
+  let raw
+  try { raw = await ctx.storage.vault().readText(name) } catch { return { data: null, ok: false } }
+  if (raw === null) return { data: null, ok: true }
+  try { const d = JSON.parse(raw); if (d?.v === 1) return { data: d, ok: true } } catch { /* 往下走 */ }
+  try { await ctx.storage.vault().move(name, `${name}.broken-${Date.now()}`); return { data: null, ok: true } } catch { return { data: null, ok: false } }
+}
+async function writeSmall(name, data, home) {
+  if (!S.readable[name === BOOKS ? 'books' : 'sync'] || root() !== home) return false
+  try { await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...data })); return true } catch (e) { console.error('[vocab] 没存上', name, e); return false }
+}
+const saveBooks = () => writeSmall(BOOKS, { cur: S.cur, links: S.links }, S.home)
+const saveSync = () => writeSmall(SYNC, { books: S.sync }, S.home)
+
+// ── 找词书、盯着它们 ──────────────────────────────────────────────────────
+/** 等宿主把库读完再拿一份全的。没读完时的空列表不是「没有表」。 */
+function allTables(home, ms = 60000) {
+  return new Promise((ok, no) => {
+    let off = null, over = false
+    const end = (f) => { if (over) return; over = true; clearTimeout(timer); setTimeout(() => off?.(), 0); f() }
+    const timer = setTimeout(() => end(() => no(core.fail('tables'))), ms)
+    off = ctx.databases.subscribe(({ ready, databases }) => { if (root() !== home) end(() => no(core.fail('vault'))); else if (ready) end(() => ok(databases)) })
+  })
+}
+let turn = 0, offDb = null
+const unwatch = () => { offDb?.(); offDb = null }
+async function load() {
+  const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
+  if (home !== S.home) { unwatch(); study.drop(); Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, error: null, phase: 'loading', note: '' }) }
+  if (!home) { S.phase = 'novault'; return redraw() }
+  if (!supported()) { S.phase = 'unsupported'; return redraw() }
+  redraw()
+  try {
+    for (let i = 0; !ctx.storage.vault(); i++) { if (i > 40) throw core.fail('tables'); await wait(250); if (stale()) return }
+    const [cards, books, sync] = await Promise.all([readCards(), readSmall(BOOKS), readSmall(SYNC)])
+    if (stale()) return
+    if (!study.busy()) { takeCards(cards); for (const l of S.unsaved) remember(l) }
+    S.readable = { books: books.ok, sync: sync.ok }
+    if (!books.ok) S.note = t('n.books')
+    S.links = books.data?.links || {}; S.sync = sync.data?.books || {}; S.cur = books.data?.cur || S.cur
+    await loadDict()
+    const tables = await allTables(home); if (stale()) return
+    relink(tables)
+    take(tables)
+    S.phase = 'ready'; watch(); redraw()
+  } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
+}
+/** 指定过的表改了名或挪了位置：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。 */
+function relink(tables) {
+  const paths = new Set(tables.map((d) => d.path))
+  for (const [p, l] of Object.entries(S.links)) {
+    if (paths.has(p)) continue
+    const c = tables.filter((d) => !S.links[d.path] && d.kind === 'table' && d.columns.some((k) => k.id === core.COL.status) && d.columns.some((k) => k.id === l.word) && !core.bookMap(d))
+    if (c.length === 1) { S.links[c[0].path] = l; delete S.links[p]; if (S.cur === p) S.cur = c[0].path; void saveBooks() }
+  }
+}
+function take(tables) {
+  S.books = tables.map((d) => { const m = core.bookMap(d, S.links[d.path]); return m && core.readBook(d, m, dict) }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name))
+  align()
+}
+function watch() {
+  unwatch()
+  const paths = S.books.map((b) => b.path); if (!paths.length) return
+  const home = S.home; let first = true
+  offDb = ctx.databases.subscribe(({ ready, databases }) => {
+    if (first) { first = false; if (ready && databases.length === paths.length) return } // 刚读过同一份
+    if (!ready || S.gone || root() !== home) return
+    if (databases.length < paths.length) return void setTimeout(() => { if (root() === home) load() }, 400) // 改名、挪走或删掉
+    take(databases); redraw()
+  }, paths)
+}
+const book = (path) => S.books.find((b) => b.path === (path || S.cur)) || (path ? null : S.books[0]) || null
+
+// ── 对齐：用户在表里改了状态，就照着换进度 ────────────────────────────────
+let syncTimer = 0
+function align() {
+  if (study.busy()) return // 一组中间不动进度，结束时再对
+  const list = [], day = today(); let moved = false
+  for (const b of S.books) {
+    if (!b.map.status) continue
+    const led = S.sync[b.path], rows = led?.rows || {}, next = {}
+    for (const r of b.rows) {
+      const c = core.mergeRow(S.cards.get(r.id), led ? rows[r.row] || ['', '', ''] : null, r.now, day)
+      if (c) { list.push([r.id, c, 'user']); S.cards.set(r.id, { ...c, id: r.id, t: S.last }) } // 同一轮里别的词书要看到换过的
+      if (r.now.some(Boolean)) next[r.row] = r.now
+    }
+    if (!led || JSON.stringify(next) !== JSON.stringify(rows)) moved = true
+    S.sync[b.path] = { at: led?.at ?? 0, rows: next }
+  }
+  // 先记进度，再记「看到了哪些格子」：反过来的话，中间断掉这次改动就再也认不出来了
+  const save = () => { if (!S.unsaved.length && !flushing && !S.late) void saveSync() } // 上次写表没落盘时，内存里看到的格子还不作数
+  if (list.length) void saveCards(list).then(save)
+  else if (moved) { clearTimeout(syncTimer); syncTimer = setTimeout(save, 800) }
+}
+
+// ── 写回表：每组结束一次 ──────────────────────────────────────────────────
+let flushing = null, flushAgain = false
+function flush() {
+  if (flushing) { flushAgain = true; return flushing }
+  return (flushing = doFlush().catch((e) => { console.error('[vocab] 写回表', e); S.note = t('n.flush') }).then(() => { flushing = null; redraw(); if (flushAgain) { flushAgain = false; return flush() } }))
+}
+async function doFlush() {
+  const home = S.home
+  if (S.phase !== 'ready' || !S.readable.sync) return
+  await navigator.locks.request(LOCK, async () => {
+    let late = false
+    for (const path of S.books.map((b) => b.path)) {
+      const b = book(path); if (!b?.map.status || S.gone || root() !== home) continue
+      const led = () => (S.sync[path] ||= { at: 0, rows: {} }), upto = S.last, edits = core.editsFor(b, S.cards, led().at)
+      if (!edits.length) { led().at = upto; continue }
+      let nothing = false
+      const ok = ctx.databases.mutate(path, (d) => { if (root() !== home) return null; const x = core.applyEdits(d, edits, uiLang()); nothing = !x; return x })
+      if (!ok && nothing) { led().at = upto; continue } // 这几格刚被用户改过：不写，等下一份快照来对
+      const db = ok && (await onDisk(path, edits, home))
+      if (!db) { late = true; continue }
+      const now = new Map(db.rows.map((r) => [r.id, r]))
+      for (const e of edits) { const r = now.get(e.row); if (r) led().rows[e.row] = [core.COL.status, core.COL.due, core.COL.miss].map((k) => core.text(r.cells[k])) }
+      led().at = upto
+    }
+    if (S.gone || root() !== home) return
+    S.late = late; S.note = late ? t('n.flush') : S.note === t('n.flush') ? '' : S.note
+    if (!late) await saveSync()
+  })
+}
+/** 等宿主落盘，返回盘上的表；对不上返回 null，下次再写。 */
+async function onDisk(path, edits, home) {
+  for (let i = 0; i < 20; i++) {
+    await wait(i ? 500 : 700)
+    if (S.gone || root() !== home) return null
+    try { const raw = await ctx.app.readFile(path), db = raw && JSON.parse(raw); if (db && core.landed(db, edits)) return db } catch { /* 再看 */ }
+  }
+  return null
+}
+
+// ── 建词书、加词、改格子 ──────────────────────────────────────────────────
+/** 文件名撞了就在后面加数字，不覆盖。 */
+async function createBook({ name, lang, words, extra }) {
+  const home = S.home, base = core.fileName(name) || t('blankName'), dir = ctx.app.workFolder()
+  for (let i = 1; i < 100; i++) {
+    const nm = i > 1 ? `${base} ${i}` : base, path = `${dir}/${nm}.db`
+    if ((await ctx.app.readFile(path)) !== null) continue
+    const table = core.newTable({ name: nm, lang, ui: uiLang(), words, extra })
+    if (!(await ctx.app.writeFileScoped(path, JSON.stringify(table, null, 2), home, { create: true }))) continue
+    if (!S.books.length || !S.cur) S.cur = path
+    await untilListed(path, home)
+    return path
+  }
+  throw core.fail('exists')
+}
+/** 新文件要等宿主认出来。 */
+async function untilListed(path, home) {
+  for (let i = 0; i < 40; i++) {
+    if (root() !== home) throw core.fail('vault')
+    const tables = await allTables(home)
+    if (tables.some((d) => d.path === path)) { relink(tables); take(tables); watch(); await saveBooks(); redraw(); return }
+    await wait(250)
+  }
+  throw core.fail('unlisted')
+}
+/** 指定一张已有的表当词书：只加三列，别的一格不动。 */
+async function linkBook(path, link) {
+  const home = S.home, ui = uiLang()
+  if (!S.readable.books) throw core.fail('books')
+  await navigator.locks.request(LOCK, async () => {
+    let same = false
+    const ok = ctx.databases.mutate(path, (d) => { if (root() !== home) return null; const x = core.addStatusCols(d, ui); same = !x; return x })
+    if (!ok && !same) throw core.fail('write')
+  })
+  S.links[path] = link; if (!S.cur) S.cur = path
+  if (!(await saveBooks())) throw core.fail('books')
+  await load()
+}
+const useBook = (path) => { S.cur = path; void saveBooks(); redraw() }
+async function addWord(b, w, mean) {
+  const id = core.kid(b.lang, w); if (!id) return false
+  if (b.byId.has(id)) { say(t('hasWord', { w: core.clean(w) }), { key: 'vocab' }); return false }
+  const cells = { [b.map.word]: core.clean(w) }, d = b.lang === 'en' ? dict(id) : null
+  if (b.map.mean && (mean || d?.m)) cells[b.map.mean] = core.clean(mean) || d.m
+  if (b.map.ph && d?.ph) cells[b.map.ph] = d.ph
+  const row = await ctx.databases.addRow(b.path, cells, core.clean(w))
+  if (!row) say(t('e.write'), { level: 'warning', key: 'vocab' })
+  return !!row
+}
+function setMean(b, x, v) {
+  if (!b.map.mean || v === x.raw) return
+  if (!ctx.databases.setCell(b.path, x.row, b.map.mean, v || undefined, { value: x.raw || null })) say(t('cellChanged'), { level: 'warning', key: 'vocab' })
+}
+/** 在词表里或答题时改状态：先记进度，再写回表。 */
+async function setStatus(id, key) { const c = core.applyStatus(S.cards.get(id), key, today()); await saveCards([[id, c, key === 'easy' ? 'easy' : 'user']]); redraw(); return flush() }
+
+// ── 今天的量 ──────────────────────────────────────────────────────────────
+const done = () => S.days.get(today()) || { new: new Set(), review: new Set() }
+const freshOf = (b) => (b ? b.words.filter((x) => core.usable(x) && core.statusOf(S.cards.get(x.id)) === 'new') : [])
+const learnedOf = (b) => b.words.filter((x) => core.statusOf(S.cards.get(x.id)) !== 'new').length
+/** 到期的词，从所有词书里找；正在背的那本优先给内容。 */
+function dueWords() {
+  const day = today(), seen = new Set(), out = [], cur = book()
+  for (const b of [cur, ...S.books.filter((x) => x !== cur)].filter(Boolean)) for (const x of b.words) {
+    const c = S.cards.get(x.id)
+    if (seen.has(x.id) || !(c?.s > 0) || c.easy || c.due > day || !core.usable(x)) continue
+    seen.add(x.id); out.push(x)
+  }
+  return out.sort((a, b) => (S.cards.get(a.id).due < S.cards.get(b.id).due ? -1 : 1))
+}
+let memo = {}
+function counts() {
+  const key = [S.last, S.cur, today(), S.set.daily, S.set.cap].join('|')
+  return memo.key === key && memo.books === S.books && memo.cards === S.cards ? memo.v : (memo = { key, books: S.books, cards: S.cards, v: count() }).v
+}
+function count() {
+  const d = done(), due = dueWords().length, room = Math.max(0, S.set.cap - d.review.size)
+  return { new: Math.min(Math.max(0, S.set.daily - d.new.size), freshOf(book()).length), review: Math.min(due, room), later: Math.max(0, due - room), fresh: freshOf(book()).length, streak: core.streak(S.days, today()) }
+}
+
+// ── 声音 ──────────────────────────────────────────────────────────────────
+const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
+let voices = []
+const readVoices = () => { voices = synth?.getVoices?.() || []; redraw() }
+if (synth) { voices = synth.getVoices() || []; synth.addEventListener?.('voiceschanged', readVoices) }
+const voiceFor = (tag) => (synth ? core.pickVoice(voices, tag) : null)
+const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang) }
+function speak(text, tag) {
+  const v = voiceFor(tag); if (!v || !text) return
+  try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = 0.92; synth.speak(u) } catch { /* 没有声音就不出声 */ }
+}
+
+// ── 学一组 ────────────────────────────────────────────────────────────────
+const study = {
+  g: null, q: null, last: null, undo: null,
+  busy: () => !!study.g && study.g.kind !== 'try',
+  drop() { study.g = null; study.q = null },
+  pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
+  /** kind：new / review / try。force 只给「试一题」用。 */
+  async start(kind, force) {
+    const b = book(); if (!b) return false
+    if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
+    const c = counts(), n = S.set.group
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
+    study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards }); study.last = null
+    study.next(); return true
+  },
+  next() {
+    const g = study.g, x = g.words.get(g.queue[0])
+    study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
+    if (core.KINDS[study.q.kind].sound) study.say()
+  },
+  word: () => study.g?.words.get(study.q?.id),
+  say(tag) { const x = study.word(); if (x) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
+  settle(r) {
+    const { g, q } = study, ready = core.settle(g, q, r)
+    if (g.kind !== 'try') logAnswer(q, r, g.kind)
+    if (ready) study.record(q.id)
+    redraw()
+  },
+  /** 从这个词开始前的进度算起，所以同一组里记几次都不会叠加；结果没变就不再记。 */
+  record(id) { const { g } = study, key = `${core.gradeOf(g, id)}|${g.wrong[id] || 0}`; if (g.saved[id] === key) return; g.saved[id] = key; void saveCards([[id, core.grade(g.prev.get(id), core.gradeOf(g, id), today(), g.wrong[id] || 0), g.kind]]) },
+  pick(i) { const q = study.q; if (q?.phase !== 'ask' || !q.opts || i >= q.opts.length || q.cut.includes(i)) return; q.pick = i; study.settle(i >= 0 && q.opts[i].id === q.id ? 'ok' : 'no') },
+  submit(give) {
+    const q = study.q, x = study.word(); if (!q) return
+    if (q.phase === 'retype') {
+      if (q.shown) { q.shown = false; q.v = '' } else if (core.judge(x, q.v) === 'ok') { q.phase = 'done'; q.redo = true } else if (core.letters(q.v)) q.shown = true
+      return redraw()
+    }
+    if (q.phase !== 'ask' || (!give && !core.letters(q.v))) return
+    const r = give ? 'no' : core.judge(x, q.v)
+    if (r !== 'ok') q.shown = true
+    study.settle(r)
+  },
+  hint() {
+    const q = study.q, x = study.word(); if (q?.phase !== 'ask') return
+    q.hint = true
+    if (core.KINDS[q.kind].typed) { // 多露一个字母
+      const ja = x.lang === 'ja', a = [...(ja ? x.ph || x.w : core.letters(x.w))], v = [...(ja ? q.v : core.letters(q.v))]; let k = 0
+      while (k < v.length && k < a.length && core.fold(v[k]) === core.fold(a[k])) k++
+      q.v = a.slice(0, k + 1).join('')
+    } else if (q.kind === 'mean' && !x.ex && !q.cut.length && q.opts.length > 2) q.cut = q.opts.map((o, i) => (o.id === q.id ? -1 : i)).filter((i) => i >= 0).slice(0, q.opts.length - 2) // 没有例句，就去掉几个错的
+    redraw()
+  },
+  go() { const { g, q } = study; if (!g || q.phase === 'ask' || q.phase === 'retype') return; if (core.showCard(g, q)) { q.phase = 'card'; return redraw() } study.advance() },
+  advance() { if (core.advance(study.g)) study.next(); else return study.finish(); redraw() },
+  /** 学完，或者中途离开：把已经记下的写回表。 */
+  finish(quit) {
+    const { g } = study; if (!g) return
+    study.g = null; study.q = null
+    if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
+    if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
+    align(); onStudyEnd(); redraw(); void flush()
+  },
+  easy() {
+    const { g, q } = study; if (!g || g.kind === 'try') return
+    const id = q.id, x = study.word(), was = S.cards.get(id), snap = structuredClone({ ...g, words: null, prev: null }), qs = structuredClone(q), keep = { words: g.words, prev: g.prev }
+    g.easy[id] = 1; g.last = true
+    void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']])
+    say(t('easyToast', { w: x.art + x.w }), { key: 'vocab', undo: true, action: { label: t('undo'), run: () => {
+      const back = was ? { ...was } : core.applyStatus(null, 'new', today()); delete back.id; delete back.t; delete back.k
+      void saveCards([[id, { easy: false, ...back }, 'undo']])
+      if (study.g === g) { Object.assign(g, snap, keep); study.q = qs; redraw() } else { redraw(); void flush() }
+    } } })
+    study.advance()
+  },
+}

@@ -1,0 +1,544 @@
+// 单词：背词插件。上半部分不碰宿主，单测直接取用；main.js 由 tools/build.mjs 拼出来，别直接改。
+const core = (() => {
+  const fail = (code, detail) => Object.assign(new Error(code), { code, detail })
+  const MAX = 100 * 1024 * 1024 // 单个文件和解压后内容的上限
+
+  // ── 语言和词 ────────────────────────────────────────────────────────────
+  const LANGS = {
+    en: { tag: 'en-US', zh: '英语', en: 'English', s: '英', S: 'EN' }, ja: { tag: 'ja-JP', zh: '日语', en: 'Japanese', s: '日', S: 'JA' }, fr: { tag: 'fr-FR', zh: '法语', en: 'French', s: '法', S: 'FR' },
+    de: { tag: 'de-DE', zh: '德语', en: 'German', s: '德', S: 'DE' }, es: { tag: 'es-ES', zh: '西班牙语', en: 'Spanish', s: '西', S: 'ES' }, it: { tag: 'it-IT', zh: '意大利语', en: 'Italian', s: '意', S: 'IT' },
+    pt: { tag: 'pt-PT', zh: '葡萄牙语', en: 'Portuguese', s: '葡', S: 'PT' }, ko: { tag: 'ko-KR', zh: '韩语', en: 'Korean', s: '韩', S: 'KO' }, ru: { tag: 'ru-RU', zh: '俄语', en: 'Russian', s: '俄', S: 'RU' },
+  }
+  const clean = (s) => String(s ?? '').normalize('NFC').replace(/[\u0000-\u001f\ufeff\u00a0\u200b]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+  /** 法语的冠词单独拿出来：「le canal」和「canal」是同一个词。 */
+  function splitArt(lang, w) {
+    w = clean(w)
+    const m = lang === 'fr' && /^(le |la |les |l['’])\s*(\S.*)$/i.exec(w)
+    return m ? { art: m[1].toLowerCase().replace('’', "'"), w: m[2] } : { art: '', w }
+  }
+  /** 进度、去重、「在不在别的词书里」都按「语言:词」认。 */
+  const kid = (lang, w) => { const x = splitArt(lang, w).w; return x ? `${lang}:${x.replace(/’/g, "'").toLowerCase()}` : '' }
+
+  const POS = /^((?:n|v|vt|vi|adj|a|adv|ad|prep|conj|pron|int|interj|num|phr|abbr|aux|art|det|pl|vbl|名|动|形|副)\.?(?:\s?[mf]\.)?(?:\s?[&/]\s?(?:vt|vi|n|v|adj|adv)\.)?)\s*(.+)$/i
+  /** 「n. 运河；水道；vt. 开凿」→ [{ pos, m }]。没写词性的跟着前一项。 */
+  function parseMean(text) {
+    const out = []
+    for (const p of String(text ?? '').split(/[；;\n]|\\n/)) {
+      const s = clean(p); if (!s) continue
+      const m = POS.exec(s), ok = m && /\./.test(m[1])
+      out.push(ok ? { pos: m[1], m: m[2] } : { pos: '', m: s })
+    }
+    return out
+  }
+  const parts = (m) => m.split(/[，,、]/).map((x) => x.trim()).filter(Boolean)
+  /** 选项里只放前三个意思，太长的一行看不完。 */
+  const brief = (m) => { const p = parts(m); return p.length > 3 ? p.slice(0, 3).join('，') : m }
+
+  // ── 读文件 ──────────────────────────────────────────────────────────────
+  const u16 = (b, i) => b[i] | (b[i + 1] << 8)
+  const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0
+  async function inflate(data, how = 'deflate-raw') {
+    const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream(how)).getReader()
+    const list = []
+    let n = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      n += value.byteLength
+      if (n > MAX) { reader.cancel().catch(() => {}); throw fail('too_big') }
+      list.push(value)
+    }
+    const out = new Uint8Array(n)
+    let at = 0
+    for (const p of list) { out.set(p, at); at += p.byteLength }
+    return out
+  }
+  function decode(b) {
+    if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b)
+    if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b)
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b) } catch { return new TextDecoder('gb18030').decode(b) }
+  }
+  function zipEntries(b) {
+    let end = -1
+    for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { end = i; break }
+    if (end < 0) throw fail('broken')
+    const out = []
+    let p = u32(b, end + 16)
+    for (let k = 0; k < u16(b, end + 10) && u32(b, p) === 0x02014b50; k++) {
+      const len = u16(b, p + 28)
+      out.push({ name: decode(b.subarray(p + 46, p + 46 + len)), locked: !!(u16(b, p + 8) & 1), method: u16(b, p + 10), size: u32(b, p + 20), local: u32(b, p + 42) })
+      p += 46 + len + u16(b, p + 30) + u16(b, p + 32)
+    }
+    return out
+  }
+  async function unzip(b, e) {
+    if (e.locked || e.method === 99) throw fail('locked')
+    const from = e.local + 30 + u16(b, e.local + 26) + u16(b, e.local + 28), data = b.subarray(from, from + e.size)
+    if (e.method === 0) return data
+    if (e.method !== 8) throw fail('broken')
+    try { return await inflate(data) } catch (x) { throw x.code ? x : fail('broken') }
+  }
+  const unxml = (s) => s.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (_, e) => {
+    if (e[0] === '#') { const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '' }
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[e.toLowerCase()]
+  })
+  // rPh 是日文表格里标在汉字上面的读音，不去掉会和正文连在一起
+  const texts = (xml) => [...xml.replace(/<(\w+:)?rPh\b[\s\S]*?<\/(\w+:)?rPh>/g, '').matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map((m) => unxml(m[1])).join('')
+  const colNo = (ref) => [...ref.replace(/\d+$/, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
+  /** 只读第一张表的文字和数字，不管样式和公式。 */
+  async function readXlsx(b) {
+    const entries = zipEntries(b)
+    if (!entries.some((e) => /^xl\//i.test(e.name))) throw fail('unknown')
+    const get = async (re) => { const e = entries.find((x) => re.test(x.name)); return e ? decode(await unzip(b, e)) : '' }
+    const shared = [...(await get(/^xl\/sharedStrings\.xml$/i)).matchAll(/<(?:\w+:)?si(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?si>/g)].map((m) => texts(m[1]))
+    const sheet = (await get(/^xl\/worksheets\/sheet1\.xml$/i)) || (await get(/^xl\/worksheets\/[^/]+\.xml$/i))
+    if (!sheet) throw fail('broken')
+    return [...sheet.matchAll(/<(?:\w+:)?row(?:\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)].map((r) => {
+      const out = []
+      for (const m of (r[1] || '').matchAll(/<(?:\w+:)?c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+        const at = /\sr="([A-Z]+\d+)"/.exec(m[1] || ''), type = (/\st="(\w+)"/.exec(m[1] || '') || [])[1]
+        const v = (/<(?:\w+:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?v>/.exec(m[2] || '') || [])[1]
+        out[at ? colNo(at[1]) : out.length] = clean(type === 's' ? shared[+v] : type === 'inlineStr' ? texts(m[2] || '') : v === undefined ? '' : unxml(v))
+      }
+      return Array.from(out, (x) => x ?? '')
+    }).filter((r) => r.some(Boolean))
+  }
+
+  // ── 认格式、猜列、猜语言 ────────────────────────────────────────────────
+  function splitRows(s, d) {
+    const out = []; let row = [], c = '', q = false
+    const cell = () => { row.push(clean(c)); c = '' }
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i]
+      if (q) { if (ch === '"') { if (s[i + 1] === '"') { c += '"'; i++ } else q = false } else c += ch }
+      else if (d && ch === '"' && !c.trim()) { q = true; c = '' }
+      else if (d && ch === d) cell()
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && s[i + 1] === '\n') i++; cell(); out.push(row); row = [] }
+      else c += ch
+    }
+    if (c || row.length) { cell(); out.push(row) }
+    return out.filter((r) => r.some(Boolean))
+  }
+  const HEAD = [
+    ['word', /^(单词|词|生词|词汇|单字|word|words|term|front|vocabulary|単語|言葉|mot)$/i], ['mean', /^(释义|解释|意思|中文|中文释义|翻译|词义|meaning|definition|translation|back|意味)$/i],
+    ['ph', /^(音标|假名|读音|发音|phonetic|phonetics|pronunciation|ipa|kana|reading|読み|よみ)$/i], ['ex', /^(例句|句子|example|examples|sentence|例文)$/i], ['own', /^(笔记|备注|标签|分组|添加时间|note|notes|tags?|date|time)$/i],
+  ]
+  const headRole = (c) => (HEAD.find((h) => h[1].test(clean(c))) || [])[0]
+  const SEP = { tab: '\t', comma: ',', semicolon: ';', space: ' ', pipe: '|', colon: ':' }
+  const strip = (c) => clean(unxml(c.replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\[sound:[^\]]*\]/g, '')))
+  /** 文字 → { fmt, rows, head, roles, lang }；认不出返回 null。 */
+  function parseText(raw, name) {
+    let s = String(raw).replace(/^\uFEFF/, ''), d = null, html = false, anki = false, colNames = null
+    for (let m; (m = /^#([\w ]+):([^\r\n]*)(\r?\n|$)/.exec(s));) {
+      const k = m[1].toLowerCase(), v = m[2]; anki = true
+      if (k === 'separator') d = SEP[v.trim().toLowerCase()] || v[0] || null
+      else if (k === 'html') html = v.trim() === 'true'
+      else if (k === 'columns') colNames = v
+      s = s.slice(m[0].length)
+    }
+    if (/\u0000/.test(s)) return null
+    if (!d) {
+      for (const c of ['\t', ',', ';', '，', '|']) { const r = splitRows(s, c); if (r.length && r.filter((x) => x.length > 1).length >= Math.max(1, r.length * 0.7)) { d = c; break } }
+      if (!d) { // 「canal 运河」：外文后面空一格接中文
+        const ls = s.split(/\r?\n|\r/).filter((x) => x.trim()), re = /^(\S.*?)\s+((?:[a-z]{1,5}\.\s*)?[\u4e00-\u9fff（].*)$/i
+        if (ls.length && ls.filter((x) => re.test(x.trim()) && !/^[\u3040-\u30ff\u4e00-\u9fff]/.test(x.trim())).length >= ls.length * 0.7) { d = '\t'; s = ls.map((x) => x.trim().replace(re, '$1\t$2')).join('\n') }
+      }
+    }
+    let rows = splitRows(s, d)
+    if (html || anki) rows = rows.map((r) => r.map(strip)).filter((r) => r.some(Boolean))
+    const ext = (/\.(\w+)$/.exec(name || '') || [])[1]?.toLowerCase()
+    return shape(rows, { name, head: colNames && d ? splitRows(colNames, d)[0] : null, fmt: anki ? 'Anki' : d === '\t' ? (ext === 'csv' ? 'CSV' : 'TSV') : d ? 'CSV' : 'TXT' })
+  }
+  const KANA = /[\u3040-\u30ff]/, HAN = /[\u4e00-\u9fff]/, IPA = /[ˈˌəɪʊɔæɑʃʒθðŋɛʁɡː̃]|^[/[].*[/\]]$/
+  const frac = (a, re) => (a.length ? a.filter((x) => re.test(x)).length / a.length : 0)
+  function guessLang(words) {
+    const all = words.join(' ')
+    if (frac(words, KANA) > 0.05) return 'ja'
+    if (frac(words, /[\uac00-\ud7af]/) > 0.3) return 'ko'
+    if (frac(words, /[\u0400-\u04ff]/) > 0.3) return 'ru'
+    if (words.length && !/[a-z]/i.test(all) && HAN.test(all)) return 'ja'
+    if (frac(words, /[ßäöü]|^(der|die|das) /i) >= 0.15) return 'de'
+    if (frac(words, /[ñ¿¡]|^(el|los|las) /i) >= 0.15) return 'es'
+    return frac(words, /[àâçéèêëîïôûùœ]|^(le|la|les|un|une) |^l['’]/i) >= 0.25 ? 'fr' : 'en'
+  }
+  /** 一行行的格子 → 猜每列放到哪里。 */
+  function shape(rows, { name = '', head = null, fmt = '' } = {}) {
+    if (!rows.length) return null
+    const n = Math.max(...rows.map((r) => r.length)); rows = rows.map((r) => r.concat(Array(n - r.length).fill('')))
+    if (!head && rows.length > 1 && rows[0].some((c) => headRole(c) === 'word')) head = rows.shift()
+    const cols = Array.from({ length: n }, (_, i) => rows.map((r) => r[i]).filter(Boolean)), avg = (a) => (a.length ? a.reduce((x, y) => x + y.length, 0) / a.length : 0)
+    const roles = Array(n).fill(null), used = {}, put = (i, r) => { roles[i] = r; if (r !== 'own' && r !== 'skip') used[r] = 1 }
+    if (head) head.forEach((c, i) => { const r = headRole(c); if (i < n && r && (r === 'own' || !used[r])) put(i, r) })
+    const kana = cols.some((c) => frac(c, KANA) > 0.3)
+    cols.forEach((c, i) => {
+      if (roles[i]) return
+      if (!c.length) return put(i, 'skip')
+      if (!used.word && frac(c, IPA) <= 0.6 && frac(c, /^[\d\s.,:/-]+$/) < 0.6) return put(i, 'word')
+      if (!used.ph && (frac(c, IPA) > 0.5 || (kana && frac(c, /^[\u3040-\u30ffー]+$/) > 0.6))) return put(i, 'ph')
+      if (!used.ex && avg(c) > (kana ? 4.5 : 18) && (kana ? frac(c, KANA) > 0.6 : frac(c, /^[\x20-\u024f’“”—]+$/) > 0.6)) return put(i, 'ex')
+      if (!used.mean && frac(c, HAN) > 0.5) return put(i, 'mean')
+      put(i, 'own')
+    })
+    const book = String(name).replace(/\.\w+$/, '')
+    return { name: book, fmt, n, rows, head, roles, lang: kana ? 'ja' : guessLang(cols[roles.indexOf('word')] || []) }
+  }
+  /** 文件 → 同 parseText。 */
+  async function parseFile(bytes, name) {
+    if (bytes.length > MAX) throw fail('too_big')
+    if (u32(bytes, 0) === 0xe011cfd0) throw fail(/\.xls$/i.test(name) ? 'old_xls' : 'locked') // 老的 .xls 和加了密码的 .xlsx 是同一种壳
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      if (/\.(apkg|colpkg)$/i.test(name)) throw fail('apkg')
+      return shape(await readXlsx(bytes), { name, fmt: 'Excel' })
+    }
+    return parseText(decode(bytes), name)
+  }
+
+  // ── 导入：汇总，生成新词书。只算，不写 ──────────────────────────────────
+  /** have = 别的词书里已有的词 id；dict(id) = 词典里的 { ph, m }，没有返回 undefined。 */
+  function buildImport(im, { have = new Set(), dict = () => undefined, colName = (n) => `#${n}` } = {}) {
+    const at = (r) => im.roles.indexOf(r), wi = at('word'), seen = new Map(), words = [], dup = [], inb = [], noM = [], filled = []
+    const extra = im.roles.map((r, i) => (r === 'own' ? { i, name: (im.head && im.head[i]) || colName(i + 1) } : null)).filter(Boolean)
+    if (wi < 0) return { words, dup, inb, noM, filled, extra, bad: true }
+    for (const r of im.rows) {
+      const id = kid(im.lang, r[wi]); if (!id) continue
+      const g = (role) => (at(role) < 0 ? '' : r[at(role)] || ''), own = Object.fromEntries(extra.filter((c) => r[c.i]).map((c) => [c.i, r[c.i]]))
+      const now = { mean: g('mean'), ph: g('ph').replace(/^[/[]|[/\]]$/g, ''), ex: g('ex') }, old = seen.get(id)
+      if (old) { // 重复的合成一行：前面空着的才拿后面的补
+        dup.push(old.w)
+        for (const k of ['mean', 'ph', 'ex']) if (!old[k]) old[k] = now[k]
+        for (const k in own) if (!old.own[k]) old.own[k] = own[k]
+        continue
+      }
+      const x = { id, w: clean(r[wi]), ...now, own }
+      seen.set(id, x); words.push(x)
+      if (have.has(id)) inb.push(x.w)
+    }
+    for (const x of words) {
+      const d = im.lang === 'en' && (!x.mean || !x.ph) ? dict(x.id) : undefined
+      if (!x.mean) { if (d?.m) { x.mean = d.m; filled.push(x.w) } else noM.push(x.w) }
+      if (!x.ph && d?.ph) x.ph = d.ph
+    }
+    return { words, dup, inb, noM, filled, extra }
+  }
+
+  // ── 词书 = 数据库 ───────────────────────────────────────────────────────
+  // 语言写在单词列的 id 里：表发给别人、改名、挪走以后还认得出来。
+  const WORD_COL = /^vocab-word-([a-z]{2,3})$/
+  const COL = { mean: 'vocab-mean', ph: 'vocab-ph', ex: 'vocab-ex', status: 'vocab-status', due: 'vocab-due', miss: 'vocab-miss' }
+  const NAMES = {
+    zh: { word: '单词', mean: '释义', ph: '音标', kana: '假名', ex: '例句', status: '状态', due: '下次复习', miss: '记错' },
+    en: { word: 'Word', mean: 'Meaning', ph: 'Phonetic', kana: 'Kana', ex: 'Example', status: 'Status', due: 'Next review', miss: 'Missed' },
+  }
+  const ST = { new: ['未学', 'New'], learning: ['在学', 'Learning'], known: ['已掌握', 'Known'], easy: ['太简单', 'Too easy'] }
+  const stKey = (v) => (v === undefined || v === null || v === '' ? '' : Object.keys(ST).find((k) => ST[k].includes(v)) || `?${v}`)
+  const stCols = (ui) => [
+    { id: COL.status, name: NAMES[ui].status, type: 'select', options: Object.values(ST).map((x) => x[ui === 'zh' ? 0 : 1]) },
+    { id: COL.due, name: NAMES[ui].due, type: 'date' }, { id: COL.miss, name: NAMES[ui].miss, type: 'number' },
+  ]
+  const rid = (rnd) => { let s = ''; while (s.length < 10) s += Math.floor(rnd() * 36).toString(36); return s }
+  /** 新词书。状态留空就是没学过：表格被同步或备份退回旧版时，空格子不会被当成「用户要重新学」。 */
+  function newTable({ name, lang, ui = 'zh', words = [], extra = [], rnd = Math.random }) {
+    const n = NAMES[ui], ids = new Set(), next = () => { let id; do id = rid(rnd); while (ids.has(id)); ids.add(id); return id }
+    const xs = extra.map((c) => ({ i: c.i, id: `x-${next()}`, name: c.name })), word = `vocab-word-${lang}`
+    return {
+      version: 2, name,
+      columns: [
+        { id: word, name: n.word, type: 'text' }, { id: COL.mean, name: n.mean, type: 'text' }, { id: COL.ph, name: lang === 'ja' ? n.kana : n.ph, type: 'text' }, { id: COL.ex, name: n.ex, type: 'text' },
+        ...xs.map((c) => ({ id: c.id, name: c.name, type: 'text' })), ...stCols(ui),
+      ],
+      rows: words.map((x) => {
+        const cells = { [word]: x.w }
+        if (x.mean) cells[COL.mean] = x.mean
+        if (x.ph) cells[COL.ph] = x.ph
+        if (x.ex) cells[COL.ex] = x.ex
+        for (const c of xs) if (x.own?.[c.i]) cells[c.id] = x.own[c.i]
+        return { id: next(), cells }
+      }),
+    }
+  }
+  /** 给已有的表加三列，只加没有的，不动任何已有的列和格子。 */
+  function addStatusCols(db, ui) {
+    const have = new Set(db.columns.map((c) => c.id)), add = stCols(ui).filter((c) => !have.has(c.id))
+    return add.length ? { ...db, columns: [...db.columns, ...add] } : null
+  }
+  /** 这张表是不是词书；是就给出各列在哪。link = 用户指定过的 { lang, word, mean, ph, ex }。 */
+  function bookMap(db, link) {
+    if (!db || db.kind === 'notes') return null
+    const has = (id) => (id && db.columns.some((c) => c.id === id) ? id : ''), own = db.columns.find((c) => WORD_COL.test(c.id)), st = { status: has(COL.status), due: has(COL.due), miss: has(COL.miss) }
+    if (own) return { lang: WORD_COL.exec(own.id)[1], word: own.id, mean: has(COL.mean), ph: has(COL.ph), ex: has(COL.ex), ...st }
+    if (!link || !has(link.word)) return null
+    return { lang: link.lang, word: link.word, mean: has(link.mean), ph: has(link.ph), ex: has(link.ex), ...st, linked: true }
+  }
+  const text = (v) => (Array.isArray(v) ? v.join('，') : v === undefined || v === null || typeof v === 'boolean' ? '' : String(v))
+  /** 快照里的一张表 → 词书。没有词的行跳过；同一个词的第二行只参与状态对齐，不重复考。 */
+  function readBook(db, map, dict = () => undefined) {
+    const words = [], byId = new Map(), rows = [], known = new Set(Object.values(map)), extra = db.columns.filter((c) => !known.has(c.id) && !Object.values(COL).includes(c.id))
+    for (const r of db.rows) {
+      const { art, w } = splitArt(map.lang, text(r.cells[map.word] ?? (db.columns[0]?.id === map.word ? r.name : ''))), id = kid(map.lang, w)
+      if (!id) continue
+      rows.push({ id, row: r.id, now: [text(r.cells[map.status]), text(r.cells[map.due]), text(r.cells[map.miss])] })
+      if (byId.has(id)) continue
+      const g = (k) => (map[k] ? clean(text(r.cells[map[k]])) : ''), raw = map.mean ? text(r.cells[map.mean]) : '', d = map.lang === 'en' && (!raw || !g('ph')) ? dict(id) : undefined
+      const x = { id, row: r.id, lang: map.lang, w, art, raw, m: parseMean(raw || d?.m || ''), ph: g('ph') || d?.ph || '', ex: g('ex'), extra: extra.map((c) => [c.name, text(r.cells[c.id])]).filter((e) => e[1]) }
+      words.push(x); byId.set(id, x)
+    }
+    return { path: db.path, name: db.name, lang: map.lang, map, words, byId, rows }
+  }
+
+  // ── 排期：FSRS-4.5，权重和「记忆闪卡」同一套 ────────────────────────────
+  // 组内重复已经是学习步，所以间隔只按天算：重来 = 明天，其余 = 稳定度取整，至少一天。
+  const W = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755]
+  const num = (v, d) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d), MAX_IVL = 36500, KNOWN = 21
+  const clampD = (d) => Math.min(10, Math.max(1, d)), r4 = (x) => Math.round(x * 10000) / 10000
+  const initD = (g) => clampD(W[4] - (g - 3) * W[5]), nextD = (d, g) => clampD(W[7] * W[4] + (1 - W[7]) * (d - W[6] * (g - 3)))
+  const recall = (days, s) => Math.pow(1 + (19 / 81) * Math.max(0, days) / Math.max(0.01, s), -0.5)
+  const recallS = (d, s, r, g) => s * (1 + Math.exp(W[8]) * (11 - d) * Math.pow(s, -W[9]) * (Math.exp(W[10] * (1 - r)) - 1) * (g === 2 ? W[15] : 1))
+  const forgetS = (d, s, r) => Math.min(s, W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r)))
+  const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+  const isDay = (s) => { const m = DATE.exec(s || ''); if (!m) return false; const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return t.toISOString().slice(0, 10) === s }
+  const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
+  const diffDays = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5)
+  /** 本地日期。 */
+  const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  /** g：1 重来、2 困难、3 记得。missed = 这一组里答错几次。 */
+  function grade(c, g, today, missed = 0) {
+    const had = c && c.s > 0
+    let s, d
+    if (!had) { d = initD(g); s = W[g - 1] } else {
+      const s0 = Math.min(MAX_IVL, Math.max(0.01, num(c.s, W[2]))), d0 = clampD(num(c.d, initD(3))), r = recall(isDay(c.last) ? diffDays(c.last, today) : 0, s0)
+      d = nextD(d0, g); s = g === 1 ? forgetS(d0, s0, r) : recallS(d0, s0, r, g)
+    }
+    s = r4(Math.min(MAX_IVL, Math.max(0.01, num(s, 1))))
+    return { s, d: r4(d), due: addDays(today, g === 1 ? 1 : Math.max(1, Math.round(s))), last: today, reps: Math.max(0, num(c?.reps, 0)) + 1, miss: Math.max(0, num(c?.miss, 0)) + missed, easy: false }
+  }
+  const statusOf = (c) => (c?.easy ? 'easy' : !(c?.s > 0) ? 'new' : c.s >= KNOWN ? 'known' : 'learning')
+
+  // ── 进度文件：每行一条，只往后加，同一个词以最后一条为准 ────────────────
+  const HEADER = JSON.stringify({ v: 1, kind: 'vocab-cards' })
+  /** null = 还没有文件。开头不对、坏行太多都抛错：不知道 ≠ 没学过。 */
+  function parseCards(raw) {
+    const cards = new Map(), days = new Map()
+    if (raw === null || raw === undefined) return { cards, days, bad: 0, last: 0, fresh: true }
+    const lines = String(raw).split('\n').filter((l) => l.trim())
+    let head
+    try { head = JSON.parse(lines[0]) } catch { throw fail('cards') }
+    if (head?.kind !== 'vocab-cards') throw fail('cards')
+    if (head.v !== 1) throw fail('cards_newer')
+    let bad = 0, last = 0
+    for (const l of lines) {
+      let o
+      try { o = JSON.parse(l) } catch { bad++; continue }
+      if (o?.kind === 'vocab-cards') continue
+      if (!o || typeof o.id !== 'string' || !Number.isFinite(o.t) || !(o.s === 0 || (o.s > 0 && isDay(o.due) && isDay(o.last)) || o.easy)) { bad++; continue }
+      cards.set(o.id, o); last = Math.max(last, o.t)
+      if (o.k === 'new' || o.k === 'review') { const d = dayOf(o.t), x = days.get(d) || { new: new Set(), review: new Set() }; x[o.k].add(o.id); days.set(d, x) }
+    }
+    if (bad > 3 && bad > lines.length * 0.02) throw fail('cards')
+    return { cards, days, bad, last, fresh: false }
+  }
+  /** 连续天数：今天还没背的，从昨天数起。 */
+  function streak(days, today) {
+    let d = days.has(today) ? today : addDays(today, -1), n = 0
+    while (days.has(d)) { n++; d = addDays(d, -1) }
+    return n
+  }
+
+  // ── 表和进度对齐 ────────────────────────────────────────────────────────
+  /** 卡片在表里应有的样子：[状态, 下次复习, 记错]。没学过的三格都空。 */
+  const cellsOf = (c) => { const k = statusOf(c); return [k === 'new' ? '' : k, k === 'new' || k === 'easy' ? '' : c.due, c?.miss ? String(c.miss) : ''] }
+  const eqSt = (a, b) => (a || 'new') === (b || 'new')
+  /** 用户把状态改成 key：当真，换成对应的进度。 */
+  function applyStatus(c, key, today, due = '') {
+    const b = { s: num(c?.s, 0), d: num(c?.d, initD(3)), due: c?.due, last: isDay(c?.last) ? c.last : today, reps: num(c?.reps, 0), miss: num(c?.miss, 0), easy: false }, ok = isDay(due) ? due : ''
+    if (key === 'easy') return { ...b, easy: true }
+    if (key === 'new') return { s: 0, d: 0, reps: 0, miss: 0, easy: false }
+    if (key === 'known') { const s = Math.max(b.s, ok ? diffDays(today, ok) : 0, KNOWN); return { ...b, s, due: ok || addDays(today, KNOWN) } }
+    const s = b.s > 0 && b.s < KNOWN ? b.s : Math.min(KNOWN - 1, Math.max(1, ok ? diffDays(today, ok) : 1))
+    return { ...b, s, due: ok || today }
+  }
+  /**
+   * 一行的对齐。base = 上次看到的三格（没有 = 这张表还没对齐过），now = 现在的三格原文。
+   * 返回要换上的进度；没有要换的返回 undefined。
+   * - 和上次一样：不动。空格子不算用户的意思。
+   * - 不认识的写法（用户自己加的选项、不是日期的内容）：不动，也不会被覆盖。
+   * - 没对齐过、插件也没有这个词的进度：表里写着什么就从什么开始（换电脑、智库从别处同步过来）。
+   */
+  function mergeRow(card, base, now, today) {
+    const mine = cellsOf(card), st = stKey(now[0]), due = isDay(now[1]) ? now[1] : '', has = card && (card.s > 0 || card.easy)
+    if (!base) {
+      if (st && st[0] !== '?' && st !== 'new' && !has) return { ...applyStatus(card, st, today, due), miss: Math.max(0, Math.round(num(now[2], 0))) }
+      return st === 'easy' && !card.easy ? applyStatus(card, 'easy', today) : undefined
+    }
+    let c
+    if (st && st[0] !== '?' && now[0] !== base[0] && !eqSt(st, mine[0])) c = applyStatus(card, st, today, now[1] !== base[1] ? due : '')
+    else if (due && now[1] !== base[1] && due !== mine[1] && has && !card.easy) c = { ...card, due }
+    const n = num(now[2], NaN)
+    if (now[2] !== base[2] && Number.isInteger(n) && n >= 0 && String(n) !== mine[2] && (c || has) && (c || card).s > 0) c = { ...(c || card), miss: n }
+    return c
+  }
+  /** 要写回表的格子。from = 现在的原文，落盘那一刻对不上就跳过。 */
+  function editsFor(book, cards, since) {
+    const out = []
+    for (const r of book.rows) {
+      const c = cards.get(r.id); if (!c || c.t <= since) continue
+      const to = cellsOf(c), st = stKey(r.now[0]), e = { row: r.row, from: r.now, to, set: [] }
+      if (st[0] !== '?' && !eqSt(st, to[0])) e.set.push(0)
+      if ((r.now[1] === '' || isDay(r.now[1])) && r.now[1] !== to[1]) e.set.push(1)
+      if ((r.now[2] === '' || Number.isFinite(+r.now[2])) && r.now[2] !== to[2]) e.set.push(2)
+      if (e.set.length) out.push(e)
+    }
+    return out
+  }
+  /** 写表的唯一入口，纯函数：只改三列里「还是刚才那个值」的格子。没有要改的返回 null。 */
+  function applyEdits(db, edits, ui = 'zh') {
+    const todo = new Map(edits.map((e) => [e.row, e])), ids = [COL.status, COL.due, COL.miss], have = ids.map((id) => db.columns.some((c) => c.id === id))
+    const opts = db.columns.find((c) => c.id === COL.status)?.options || [], i = opts.some((o) => Object.values(ST).some((x) => x[0] === o)) ? 0 : opts.some((o) => Object.values(ST).some((x) => x[1] === o)) ? 1 : ui === 'zh' ? 0 : 1
+    const used = new Set(); let n = 0
+    const rows = db.rows.map((r) => {
+      const e = todo.get(r.id); if (!e) return r
+      const cells = { ...r.cells }; let hit = false
+      for (const k of e.set) {
+        if (!have[k] || text(cells[ids[k]]) !== e.from[k]) continue
+        hit = true
+        if (e.to[k] === '') delete cells[ids[k]]
+        else if (k === 0) { cells[ids[0]] = ST[e.to[0]][i]; used.add(cells[ids[0]]) } else cells[ids[k]] = k === 2 ? +e.to[2] : e.to[1]
+      }
+      if (hit) n++
+      return hit ? { ...r, cells } : r
+    })
+    if (!n) return null
+    const more = [...used].filter((o) => !opts.includes(o))
+    return { ...db, columns: more.length ? db.columns.map((c) => (c.id === COL.status ? { ...c, options: [...opts, ...more] } : c)) : db.columns, rows }
+  }
+  /** 盘上的表里，这批改动是不是都有了着落（写成了，或者那一格已经被别人改成别的）。 */
+  function landed(db, edits) {
+    const rows = new Map((db?.rows || []).map((r) => [r.id, r])), ids = [COL.status, COL.due, COL.miss]
+    return edits.every((e) => { const r = rows.get(e.row); return !r || e.set.every((k) => !db.columns.some((c) => c.id === ids[k]) || text(r.cells[ids[k]]) !== e.from[k]) })
+  }
+
+  // ── 判分 ────────────────────────────────────────────────────────────────
+  const letters = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M}]/gu, '')
+  const fold = (s) => letters(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').toLowerCase()
+  const hira = (s) => String(s ?? '').normalize('NFKC').replace(/[\s・〜～~]/g, '').replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase()
+  const LOOSE = { fr: 1, en: 1 } // 这两种不计重音
+  const sameWord = (lang, a, b) => (LOOSE[lang] ? fold(a) === fold(b) : letters(a).toLowerCase() === letters(b).toLowerCase())
+  const dist = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c } return p[b.length] }
+  /** 打字题：ok 对、near 差一个字母、no 错。日语写汉字或假名都对。 */
+  function judge(x, v) {
+    if (x.lang === 'ja') return hira(v) && (hira(v) === hira(x.w) || (x.ph && hira(v) === hira(x.ph))) ? 'ok' : 'no'
+    if (!letters(v)) return 'no'
+    if (sameWord(x.lang, v, x.w) || (x.art && sameWord(x.lang, v, x.art + x.w))) return 'ok'
+    const a = [...(LOOSE[x.lang] ? fold(v) : letters(v).toLowerCase())], b = [...(LOOSE[x.lang] ? fold(x.w) : letters(x.w).toLowerCase())]
+    return b.length > 2 && dist(a, b) === 1 ? 'near' : 'no'
+  }
+
+  // ── 题型表。加一种题 = 加一行，流程不用动 ──────────────────────────────
+  /** typed 要打字；pick 从选项里挑；can 这个词能不能出；env = { voice(lang) }。 */
+  const KINDS = {
+    mean: { pick: 'mean', always: true, icon: 'languages', can: (x) => x.m.length > 0 },
+    audio: { pick: 'mean', sound: true, icon: 'ear', can: (x, env) => x.m.length > 0 && env.voice(x.lang) },
+    type: { typed: true, tail: true, icon: 'keyboard', can: (x) => x.m.length > 0 && letters(x.w).length > 0 },
+  }
+  const usable = (x) => x.m.length > 0
+  /** 三个干扰项：同语言，意思不重叠，先挑同词性的。 */
+  function options(x, pool, rnd = Math.random, more = []) {
+    const mine = new Set(x.m.flatMap((k) => parts(k.m))), took = new Set([x.id]), shown = new Set([brief(x.m[0].m)]), out = [], pos = x.m[0].pos.replace(/^v[ti]\./, 'v.')
+    const add = (y, strict) => {
+      if (out.length > 2 || !y || y.lang !== x.lang || took.has(y.id) || !y.m.length || (strict && y.m[0].pos.replace(/^v[ti]\./, 'v.') !== pos)) return
+      const s = brief(y.m[0].m)
+      if (shown.has(s) || y.m.some((k) => parts(k.m).some((p) => mine.has(p)))) return
+      took.add(y.id); shown.add(s); out.push(y)
+    }
+    for (const list of [pool, more]) {
+      if (!list.length || out.length > 2) continue
+      const from = Math.floor(rnd() * list.length), some = []
+      for (let i = 0, step = Math.max(1, Math.floor(list.length / 160)); i < Math.min(list.length, 160); i++) some.push(list[(from + i * step) % list.length])
+      for (let i = some.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [some[i], some[j]] = [some[j], some[i]] }
+      some.forEach((y) => add(y, true)); some.forEach((y) => add(y, false))
+    }
+    out.splice(Math.floor(rnd() * (out.length + 1)), 0, x)
+    return out.map((y) => ({ id: y.id, w: y.art + y.w, pos: y.m[0].pos, m: brief(y.m[0].m) }))
+  }
+
+  // ── 一组 ────────────────────────────────────────────────────────────────
+  /** kind：new 新学、review 复习、try 试一题。words = 这一组的词；prev = 各词开始前的进度。 */
+  const newGroup = ({ kind, words, on = {}, force = '', prev = new Map() }) => ({
+    kind, ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
+    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, tail: false, rot: 0, force, on: { ...on, mean: true }, last: true,
+  })
+  function nextKind(g, x, env) {
+    const can = (k) => g.on[k] && KINDS[k].can(x, env)
+    if (g.tail) return 'type'
+    if (g.force) return KINDS[g.force].can(x, env) ? g.force : 'mean'
+    if (g.kind === 'new') { // 第一遍都是看词选义，隔开的第二遍换一种
+      if (!g.hits[x.id]) return 'mean'
+      const p = Object.keys(KINDS).filter((k) => !KINDS[k].tail && k !== 'mean' && can(k)); return p.length ? p[g.rot++ % p.length] : 'mean'
+    }
+    const p = Object.keys(KINDS).filter(can); return p[g.rot++ % p.length] || 'mean'
+  }
+  function ask(g, { env, pool, more, rnd }) {
+    const x = g.words.get(g.queue[0]), kind = nextKind(g, x, env), q = { id: x.id, kind, phase: 'ask', v: '', r: null, hint: false, cut: [] }
+    if (KINDS[kind].pick) {
+      q.opts = options(x, pool, rnd, more)
+      if (q.opts.length < 2 && KINDS.type.can(x, env)) { q.kind = 'type'; delete q.opts }
+    }
+    return q
+  }
+  /** 答完一题。r：ok / near / no。返回这个词是不是可以记进度了。 */
+  function settle(g, q, r) {
+    const id = q.id
+    q.r = r; g.last = r !== 'no'
+    if (q.hint) g.hint[id] = 1
+    if (r === 'no') g.wrong[id] = (g.wrong[id] || 0) + 1
+    else { g.hits[id] = (g.hits[id] || 0) + 1; if (r === 'near') g.near[id] = 1 }
+    q.phase = KINDS[q.kind].typed && r !== 'ok' ? 'retype' : 'done'
+    return g.kind !== 'try' && !g.easy[id] && (g.tail || g.hits[id] >= g.need)
+  }
+  /** 答错过 = 重来；用过提示或差一个字母 = 困难；其余 = 记得。 */
+  const gradeOf = (g, id) => (g.wrong[id] ? 1 : g.hint[id] || g.near[id] ? 2 : 3)
+  /** 先看一遍词卡：答错了，或者新词第一次答对。 */
+  const showCard = (g, q) => g.kind !== 'try' && !g.tail && q.phase === 'done' && (!g.last || (g.kind === 'new' && g.hits[q.id] === 1))
+  /** 往下走一题。返回 false = 这一组完了。 */
+  function advance(g) {
+    if (g.kind === 'try') return false
+    const id = g.queue.shift()
+    g.seen[id] = (g.seen[id] || 0) + 1
+    if (!g.tail && !g.easy[id] && (g.hits[id] || 0) < g.need) { if (g.last) g.queue.push(id); else g.queue.splice(Math.min(2, g.queue.length), 0, id) }
+    if (!g.queue.length && !g.tail && g.kind === 'new' && g.on.type) { g.tail = true; g.queue = g.ids.filter((i) => !g.easy[i] && KINDS.type.can(g.words.get(i))) }
+    return g.queue.length > 0
+  }
+  const progress = (g) => { const n = g.ids.length; return g.tail ? (n - g.queue.length) / n : g.ids.reduce((a, i) => a + Math.min(g.need, g.easy[i] ? g.need : g.hits[i] || 0), 0) / (n * g.need) }
+
+  // ── 声音 ────────────────────────────────────────────────────────────────
+  // 系统列表里排第一的常是趣味音色（Albert、Bad News……），所以点名挑。
+  const VOICES = {
+    'en-US': ['Ava', 'Samantha', 'Allison', 'Evan', 'Nathan', 'Joelle', 'Aria', 'Jenny', 'Guy', 'Zira', 'David', 'Google US English', 'Alex'], 'en-GB': ['Serena', 'Kate', 'Daniel', 'Stephanie', 'Sonia', 'Ryan', 'Hazel', 'George', 'Google UK English Female'],
+    'ja-JP': ['O-ren', 'Kyoko', 'Otoya', 'Hattori', 'Nanami', 'Keita', 'Haruka', 'Ayumi', 'Google 日本語'], 'fr-FR': ['Audrey', 'Aurelie', 'Aurélie', 'Thomas', 'Marie', 'Denise', 'Henri', 'Hortense', 'Julie', 'Google français'],
+    'de-DE': ['Anna', 'Petra', 'Markus', 'Katja', 'Hedda'], 'es-ES': ['Mónica', 'Monica', 'Marisol', 'Elvira', 'Helena'], 'it-IT': ['Alice', 'Federica', 'Elsa'], 'pt-PT': ['Joana', 'Catarina', 'Raquel'], 'ko-KR': ['Yuna', 'SunHi', 'Heami'], 'ru-RU': ['Milena', 'Katya', 'Svetlana', 'Irina'],
+  }
+  const FUN = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Junior|Organ|Pipe Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Ralph|Kathy|Princess|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i
+  /** 没有合适的返回 null，调用方不出声、不出听音题。 */
+  function pickVoice(list, tag) {
+    const norm = (l) => String(l || '').replace('_', '-').toLowerCase(), base = tag.slice(0, 2)
+    const at = list.filter((v) => norm(v.lang) === tag.toLowerCase()), near = list.filter((v) => norm(v.lang).slice(0, 2) === base)
+    for (const n of VOICES[tag] || []) { const v = at.find((k) => k.name === n || k.name.startsWith(`${n} `) || new RegExp(`\\b${n}\\b`).test(k.name)); if (v) return v }
+    return at.find((v) => !FUN.test(v.name)) || near.find((v) => !FUN.test(v.name)) || null
+  }
+
+  // ── 导出 ────────────────────────────────────────────────────────────────
+  const csvCell = (c) => { const s = String(c ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  const toTxt = (b) => `${b.words.map((x) => x.art + x.w).join('\n')}\n`
+  function toCsv(b, ui) {
+    const n = NAMES[ui], xs = [...new Set(b.words.flatMap((x) => x.extra.map((e) => e[0])))]
+    const mean = (x) => x.raw || x.m.map((k) => (k.pos ? `${k.pos} ` : '') + k.m).join('；')
+    return `\uFEFF${[[n.word, n.mean, b.lang === 'ja' ? n.kana : n.ph, n.ex, ...xs], ...b.words.map((x) => [x.art + x.w, mean(x), x.ph, x.ex, ...xs.map((k) => x.extra.find((e) => e[0] === k)?.[1] || '')])].map((r) => r.map(csvCell).join(',')).join('\n')}\n`
+  }
+  /** 例句里标出这个词：前 / 词 / 后。找不到就整句放在前面。 */
+  function splitEx(s, w) { const i = s.toLowerCase().indexOf(w.toLowerCase()); return i < 0 ? [s, '', ''] : [s.slice(0, i), s.slice(i, i + w.length), s.slice(i + w.length)] }
+  const fileName = (s) => clean(s).replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/^\.+/, '').replace(/ {2,}/g, ' ').trim().slice(0, 80)
+
+  return {
+    fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, progress, pickVoice, toTxt, toCsv, splitEx, fileName,
+  }
+})()

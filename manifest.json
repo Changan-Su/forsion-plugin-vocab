@@ -1,0 +1,41 @@
+{
+  "id": "vocab",
+  "name": "单词",
+  "nameEn": "Words",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "minAppVersion": "2.15.0",
+  "isDesktopOnly": true,
+  "main": "main.js",
+  "capabilities": [
+    "databases"
+  ],
+  "description": "背单词。一本词书就是智库里的一张数据库，可以从 TXT、CSV、Excel 和 Anki 文本导入，也可以挑一份考试词表。看词选义、听音选义、打单词混着出，按记得牢不牢安排下次复习。插件不联网。",
+  "descriptionEn": "Learn vocabulary. Each word book is a database in your vault: import one from TXT, CSV, Excel or Anki text, or start from an exam list. Question types are mixed, and reviews are scheduled by how well you remember. The plugin never goes online.",
+  "onboarding": {
+    "intro": "加一本词书就能开始背，每天一组新词，到期的词会自己回来。",
+    "steps": [
+      {
+        "title": "加一本词书",
+        "description": "点左侧的「单词」图标，再点「加词书」。导入一份词表、挑一份考试词表，或者指定一张已有的数据库。"
+      },
+      {
+        "title": "背一组",
+        "description": "点「新学」。1–4 选答案，空格看答案，H 提示，P 发音。一组学完，状态和下次复习的日期会写进词书。"
+      }
+    ],
+    "en": {
+      "intro": "Add a word book and start. A group of new words a day, and due words come back on their own.",
+      "steps": [
+        {
+          "title": "Add a word book",
+          "description": "Click the Words icon on the left, then \"Add word book\". Import a list, pick an exam list, or point to a database you already have."
+        },
+        {
+          "title": "Learn a group",
+          "description": "Click New. Press 1–4 to answer, Space to show the answer, H for a hint, P to hear it. After each group the status and next review date go into the word book."
+        }
+      ]
+    }
+  }
+}

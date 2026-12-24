@@ -1,0 +1,13 @@
+{
+  "id": "vocab",
+  "name": { "zh": "单词", "en": "Words" },
+  "icon": "languages",
+  "iconFile": "icon.svg",
+  "version": "0.1.0",
+  "layout": {
+    "main": [{ "type": "plugin:vocab:main", "pinned": true, "mainPage": true }],
+    "left": [{ "type": "plugin:vocab:nav" }],
+    "right": []
+  },
+  "requires": { "views": ["plugin:vocab:main", "plugin:vocab:nav"] }
+}

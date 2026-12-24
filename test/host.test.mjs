@@ -1,0 +1,111 @@
+// 写用户的表、记进度这两条路，对着假宿主走。跑法：node --test test/*.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { core, makeHost, sleep } from './fake-host.mjs'
+const eq = assert.deepEqual, P = 'Plugins/vocab/日常.db', ST = core.COL.status, DUE = core.COL.due, MISS = core.COL.miss
+const WORDS = [['canal', 'n. 运河'], ['ferry', 'n. 渡船'], ['harbour', 'n. 港口'], ['narrow', 'adj. 狭窄的'], ['drift', 'v. 漂流'], ['anchor', 'n. 锚']]
+const words = (n = 6) => WORDS.slice(0, n).map(([w, mean]) => ({ w, mean, own: { 2: '我的笔记' } }))
+const cell = (h, w, id = ST, p = P) => h.db(p).rows.find((r) => Object.values(r.cells).includes(w))?.cells[id]
+const setCell = (w, id, v) => (d) => { const c = d.rows.find((r) => Object.values(r.cells).includes(w)).cells; if (v === undefined) delete c[id]; else c[id] = v }
+const tomorrow = core.addDays(core.dayOf(Date.now()), 1)
+async function host({ n = 6, boot = true } = {}) {
+  const h = makeHost(), app = await h.boot(); assert.equal(app.S.phase, 'ready'); eq(app.S.books, [])
+  await app.createBook({ name: '日常', lang: 'en', words: words(n), extra: [{ i: 2, name: '笔记' }] })
+  h.writes.length = 0; if (!boot) app.dispose()
+  return { h, app }
+}
+const done = (t) => (...a) => t.after(() => a.forEach((x) => x.dispose()))
+
+test('背完一组：每题都记进度，表只在结束时写一次；重启后接着来', async (t) => {
+  const { h, app } = await host(); done(t)(app); let mid = 0
+  await app.play('new', (q, x) => { if (h.writes.includes(P)) mid++; return x.w === 'ferry' && !q.done && !app.study.g.wrong[x.id] ? 'no' : 'ok' })
+  eq([mid, h.writes.filter((x) => x === P).length, app.S.page, app.S.late, app.S.note], [0, 1, 'summary', false, ''])
+  eq([cell(h, 'canal'), cell(h, 'ferry'), cell(h, 'ferry', DUE), cell(h, 'ferry', MISS), cell(h, 'canal', MISS)], ['在学', '在学', tomorrow, 1, undefined])
+  eq(h.cards().size, 6); assert.equal([...h.data.keys()].filter((k) => k.startsWith('answers/')).length, 1); assert.equal(app.counts().new, 0)
+  const b = await h.boot(); done(t)(b); eq([b.counts().new, b.counts().streak, core.statusOf(b.S.cards.get('en:canal'))], [0, 1, 'learning'])
+  h.writes.length = 0; await sleep(60); eq(h.writes.filter((x) => x === P), [])
+})
+test('半路关掉窗口：已经会了的都在进度里，下次打开再写回表', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new', () => 'ok', 9); assert.equal(h.cards().size, 3); app.dispose()
+  eq(cell(h, 'canal'), undefined); const b = await h.boot(); done(t)(b); assert.equal(b.counts().fresh, 3); await b.flush(); eq(cell(h, 'canal'), '在学')
+})
+test('中途离开：已经会了的写回表，没会的不算', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new', () => 'ok', 7); const got = h.cards().size; assert.ok(got > 0 && got < 6); app.goto('home'); await app.settled()
+  assert.equal(h.db(P).rows.filter((r) => r.cells[ST]).length, got)
+})
+test('用户在表里改了状态：照着换进度，不再改回去', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new'); h.writes.length = 0
+  h.edit(P, setCell('canal', ST, '太简单')); h.edit(P, setCell('ferry', ST, '未学')); await sleep(60); await app.settled()
+  eq([core.statusOf(app.S.cards.get('en:canal')), core.statusOf(app.S.cards.get('en:ferry'))], ['easy', 'new'])
+  await app.flush(); eq([cell(h, 'canal'), cell(h, 'ferry'), app.counts().fresh], ['太简单', '未学', 1])
+  const b = await h.boot(); done(t)(b); eq(core.statusOf(b.S.cards.get('en:canal')), 'easy')
+})
+test('学到一半用户改了表：结束时用户那格留着，别的词照写', async (t) => {
+  const { h, app } = await host(); done(t)(app); let k = 0
+  await app.play('new', () => { if (++k === 14) h.edit(P, setCell('canal', ST, '太简单')); return 'ok' }); await app.settled()
+  eq([cell(h, 'canal'), cell(h, 'ferry'), core.statusOf(app.S.cards.get('en:canal'))], ['太简单', '在学', 'easy'])
+})
+test('写回那一刻表刚被改过：在新内容上重放，用户的格子和新加的行都在', async (t) => {
+  const { h, app } = await host(); done(t)(app)
+  h.beforeFlush = () => { h.beforeFlush = null; const d = h.db(P); setCell('canal', ST, '已掌握')(d); d.rows.push({ id: 'zz', cells: { 'vocab-word-en': 'brand new' } }); setCell('ferry', core.COL.mean, '轮渡')(d); h.vault.set(P, JSON.stringify(d)) }
+  await app.play('new'); await app.settled(); eq([cell(h, 'canal'), cell(h, 'ferry'), cell(h, 'ferry', core.COL.mean), !!cell(h, 'brand new', 'vocab-word-en')], ['已掌握', '在学', '轮渡', true])
+  assert.equal(core.statusOf(app.S.cards.get('en:canal')), 'known')
+})
+test('写表没落盘：说一声，进度不丢，下次再写', async (t) => {
+  const { h, app } = await host(); done(t)(app); h.dropFlush = true; await app.play('new'); await app.settled()
+  assert.equal(app.S.late, true); assert.ok(app.S.note); assert.equal(h.cards().size, 6); assert.equal(cell(h, 'canal'), undefined)
+  h.dropFlush = false; await app.flush(); eq([cell(h, 'canal'), app.S.note], ['在学', ''])
+})
+test('写表没落盘又重启：下次打开后还能写上，不会当成用户清空', async (t) => {
+  const { h, app } = await host(); h.dropFlush = true; await app.play('new'); await app.settled(); app.dispose(); h.dropFlush = false
+  const b = await h.boot(); done(t)(b); await b.flush(); eq([cell(h, 'canal'), core.statusOf(b.S.cards.get('en:canal'))], ['在学', 'learning'])
+})
+test('进度文件读不出来或坏了：停下说明，不当成没学过，也不写任何东西', async (t) => {
+  const { h } = await host({ boot: false }); h.writes.length = 0
+  h.readFails = (p) => p === 'cards.jsonl'; const a = await h.boot(); done(t)(a); eq([a.S.phase, a.S.error.code, h.writes.length], ['error', 'cards', 0])
+  h.readFails = null; h.data.set('cards.jsonl', '\u0000\u0000\u0000'); const b = await h.boot(); done(t)(b); eq([b.S.phase, h.writes.length, h.data.get('cards.jsonl')], ['error', 0, '\u0000\u0000\u0000'])
+})
+test('进度没存上：说一声，留在内存里，下次一起写', async (t) => {
+  const { h, app } = await host(); done(t)(app); h.writeFails = (p) => p === 'cards.jsonl'; await app.play('new'); eq([app.S.saveFail, app.S.unsaved.length, h.data.has('cards.jsonl')], [true, 6, false])
+  h.writeFails = null; await app.setStatus('en:canal', 'easy'); await app.settled(); eq([app.S.saveFail, h.cards().size], [false, 6])
+})
+test('sync.json 读不到：这次不写表也不写回；坏了：留原件再重建', async (t) => {
+  const { h, app } = await host(); await app.play('new'); await app.settled(); app.dispose(); const was = h.vdata.get('sync.json'); assert.ok(was)
+  h.readFails = (p) => p === 'sync.json'; h.writes.length = 0; const a = await h.boot(); await a.setStatus('en:canal', 'easy'); await a.settled(); eq([h.vdata.get('sync.json') === was, h.writes.includes(P), a.S.cards.get('en:canal').easy], [true, false, true]); a.dispose()
+  h.readFails = null; h.vdata.set('sync.json', '{"v":1,"boo'); const b = await h.boot(); done(t)(b); assert.ok([...h.vdata.keys()].some((k) => k.startsWith('sync.json.broken-')))
+})
+test('同一个词在两本词书里：进度共用，两张表都写，各写一次', async (t) => {
+  const { h, app } = await host(); done(t)(app); const p2 = await app.createBook({ name: '另一本', lang: 'en', words: [{ w: 'Canal', mean: '水道' }, { w: 'quay', mean: '码头' }] }); h.writes.length = 0
+  await app.play('new'); eq([cell(h, 'canal'), cell(h, 'Canal', ST, p2), cell(h, 'quay', ST, p2)], ['在学', '在学', undefined]); eq([h.writes.filter((x) => x === P).length, h.writes.filter((x) => x === p2).length], [1, 1])
+})
+test('换到别的智库：手上这组放下，不往新库写；回来进度还在', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new', () => 'ok', 8); const n = h.cards().size; h.writes.length = 0
+  const keep = h.vault; h.root = '/w'; h.vault = new Map([['x.db', JSON.stringify(core.newTable({ name: 'X', lang: 'en', words: [{ w: 'canal', mean: '运河' }] }))]]); h.snap.clear(); h.events([{ kind: 'vault' }]); await app.until(() => app.S.home === '/w' && app.S.phase === 'ready', '换库')
+  eq([app.study.g, app.S.books.length, h.writes.filter((x) => x.endsWith('.db'))], [null, 1, []])
+  h.root = '/v'; h.vault = keep; h.snap.clear(); h.events([{ kind: 'vault' }]); await app.until(() => app.S.home === '/v' && app.S.phase === 'ready', '换回来'); assert.equal(app.S.cards.size, n)
+})
+test('库还没读完：不当成没有词书', async (t) => {
+  const { h } = await host({ boot: false }); h.ready = false; const a = await h.boot(false); done(t)(a); await sleep(40); assert.equal(a.S.phase, 'loading'); h.ready = true; for (const s of [...h.subs]) s(); await a.settled(); assert.equal(a.S.books.length, 1)
+})
+test('已有的表当词书：只多三列；换电脑（没有进度文件）时从表里接着来', async (t) => {
+  const h = makeHost(), raw = { version: 2, name: '生词', columns: [{ id: 'a', name: '词', type: 'text' }, { id: 'b', name: '意思', type: 'text' }], rows: [{ id: 'r1', cells: { a: 'canal', b: '运河' } }, { id: 'r2', cells: { a: 'ferry', b: '渡船' } }], views: [{ id: 'v', x: 1 }] }
+  h.vault.set('生词.db', JSON.stringify(raw)); const app = await h.boot(); eq(app.S.books, []); await app.linkBook('生词.db', { lang: 'en', word: 'a', mean: 'b', ph: '', ex: '' }); await app.settled()
+  const d = h.db('生词.db'); eq([d.columns.slice(0, 2), d.rows, d.views, d.columns.length], [raw.columns, raw.rows, raw.views, 5]); await app.play('new'); eq(cell(h, 'canal', ST, '生词.db'), '在学'); app.dispose()
+  h.data.clear(); const links = JSON.parse(h.vdata.get('books.json')); h.vdata.clear(); h.vdata.set('books.json', JSON.stringify(links)); const b = await h.boot(); done(t)(b); eq([b.counts().new, core.statusOf(b.S.cards.get('en:canal'))], [0, 'learning'])
+})
+test('太简单：以后不再出现，撤销就回到原样', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.begin('new'); const id = app.study.q.id; app.study.easy(); assert.notEqual(app.study.q.id, id); assert.equal(app.S.cards.get(id).easy, true)
+  h.notes.at(-1)[1].action.run(); await sleep(20); eq([app.study.q.id, core.statusOf(app.S.cards.get(id)), core.statusOf(h.cards().get(id))], [id, 'new', 'new'])
+  app.study.easy(); app.goto('home'); await app.settled(); eq(h.db(P).rows.find((r) => `en:${r.cells['vocab-word-en']}` === id).cells[ST], '太简单')
+})
+test('每天的量：新学到数为止，还想背可以多背；复习有上限', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.saveSet({ daily: 4, group: 3 }); assert.equal(app.counts().new, 4); await app.play('new'); assert.equal(app.counts().new, 1); await app.play('new'); eq([app.counts().new, app.counts().fresh], [0, 2]); await app.play('new'); assert.equal(app.counts().fresh, 0); assert.equal(h.settings.daily, 4)
+})
+test('设置读不出来：先用缺省值，但不写回盖掉', async (t) => { const h = makeHost(); h.settings = { daily: 50 }; h.setFails = true; const a = await h.boot(); done(t)(a); await a.saveSet({ daily: 10 }); eq([a.S.set.daily, h.settings.daily], [10, 50]) })
+test('词书改名或删掉：不报错，进度留着', async (t) => {
+  const { h, app } = await host(); done(t)(app); await app.play('new'); const d = h.db(P); h.put(P, null); h.put('别处/新名.db', d); h.events([{ kind: 'rename', path: '别处/新名.db', from: P }]); await sleep(60); await app.until(() => app.S.phase === 'ready' && app.S.books[0]?.path === '别处/新名.db', '认出新名字'); eq([app.counts().new, app.S.cards.size], [0, 6])
+})
+test('加词、改释义：重复的不加，格子刚被别处改过就不覆盖', async (t) => {
+  const { h, app } = await host(); done(t)(app); assert.equal(await app.addWord(app.book(), ' Canal ', ''), false); assert.equal(await app.addWord(app.book(), 'quay', '码头'), true); await app.until(() => app.book().byId.has('en:quay'), '新词')
+  const x = app.book().byId.get('en:canal'); h.edit(P, setCell('canal', core.COL.mean, '别处改的')); app.setMean(app.book(), x, '我改的'); eq(cell(h, 'canal', core.COL.mean), '别处改的')
+})
