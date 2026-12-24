@@ -68,6 +68,7 @@ test('没有 key：当天次数用完就停，只提示一次，重开也不再�
   eq([searches(h).length, h.notes.filter((n) => /次数用完/.test(n[0])).length, !!app.picFor(x('ferry')), app.picFor(x('harbour'))], [2, 1, true, null]); app.goto('home'); await app.settled()
   await app.play('new'); await idle(app); eq([searches(h).length, h.notes.filter((n) => /次数用完/.test(n[0])).length], [2, 1])
   h.asks.length = 0; const b = await h.boot(); t.after(() => b.dispose()); await b.begin('new', undefined); await idle(b); eq([searches(h).length, h.asks.length, h.notes.filter((n) => /次数用完/.test(n[0])).length], [2, 0, 1])
+  assert.ok(lines(h).find((l) => l.id === '*openverse').until > Date.now()); h.retry = 7200; await app.picStop('openverse', ''); app.P.pause = 0; await app.picCands(x('drift')).catch(() => {}); const s = lines(h).filter((l) => l.id === '*openverse').pop(); assert.ok(Math.abs(s.until - Date.now() - 72e5) < 9e4, '照图库说的时间恢复')
 })
 test('有 key 走 Pixabay；key 不对就停下，提示一次，不改走另一家；换了 key 接着搜', async (t) => {
   const { h, app, x } = await host(t, { prep: (h) => { h.secrets.set('pixabay-key', KEY); h.badKeys.add(KEY) } }); await app.begin('new'); await idle(app)

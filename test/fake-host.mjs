@@ -6,7 +6,7 @@ const real = globalThis.setTimeout, SPEED = 60
 export const sleep = (ms) => new Promise((r) => real(r, ms))
 const END = '\nreturn () => { S.gone = true'
 if (SRC.split(END).length !== 2) throw new Error('main.js 的结尾变了，测试钩子插不进去')
-const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, loadPics, askPics })${END}`)
+const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, loadPics, askPics })${END}`)
 
 function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
@@ -42,7 +42,7 @@ export function makeHost() {
     if (h.offline) throw Object.assign(new Error(`connect failed: ${url}`), { code: 'net_failed' })
     const u = new URL(url), q = u.searchParams.get('q')
     if (u.host === 'pixabay.com' && u.pathname === '/api/') return h.badKeys.has(u.searchParams.get('key')) ? res(400, '[ERROR 400] Invalid or missing API key') : h.busy ? res(429, 'API rate limit exceeded') : res(200, JSON.stringify({ hits: [0, 1].map((i) => ({ id: i + 1, pageURL: `https://pixabay.com/photos/${i}`, tags: `${q}, nature`, user: 'bob', webformatURL: `https://pixabay.com/get/${i}.jpg`, previewURL: `https://cdn.pixabay.com/${i}.jpg` })) }))
-    if (u.pathname === '/v1/images/') { if (h.openverse <= 0) return res(429, '{}', { 'x-ratelimit-available-anon_search': '0' }); h.openverse--; return res(200, JSON.stringify({ results: h.photos(q) }), { 'x-ratelimit-available-anon_search': String(h.openverse) }) }
+    if (u.pathname === '/v1/images/') { if (h.openverse <= 0) return res(429, '{}', { 'x-ratelimit-available-anon_search': '0', ...(h.retry ? { 'retry-after': String(h.retry) } : {}) }); h.openverse--; return res(200, JSON.stringify({ results: h.photos(q) }), { 'x-ratelimit-available-anon_search': String(h.openverse) }) }
     return h.badImage?.(url) ? res(424, 'no') : res(200, JPG)
   }
   h.model = ({ prompt, selection }) => { const d = JSON.parse(selection); return prompt.includes('photo numbers') ? JSON.stringify(h.pick ? h.pick(d) : [1]) : JSON.stringify(d.map((x) => ({ i: x.i, scene: h.scene ? h.scene(x) : `scene of ${x.word}` }))) }

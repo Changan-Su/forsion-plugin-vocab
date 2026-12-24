@@ -499,7 +499,7 @@ Return only a JSON array with one entry per item, like [{"i":1,"scene":"fallen t
   const askPick = (x, scene, list) => ({
     prompt: `The selection describes a vocabulary card and some photos found by searching for "scene". You cannot see the photos; judge by their titles and tags only. Choose the photos that would help a learner see the given meaning.
 - A photo fits when its title or tags clearly say it shows the scene, or something that shows the same meaning just as well.
-- Leave out photos about something else, and drawings, maps, logos, book covers, documents, or a person, band or product that merely shares a name.
+- Leave out photos about something else, and drawings, maps, logos, book covers, documents, news photos of politicians or celebrities, or a person, band or product that merely shares a name.
 - When unsure, leave it out. No photo is better than a misleading one.
 Return only a JSON array of photo numbers, best first, at most three, like [4,1]. Return [] if none fits.`,
     selection: JSON.stringify({ word: x.art + x.w, meaning: x.m.slice(0, 2).map((m) => `${m.pos} ${m.m}`.trim()).join('; ').slice(0, 160), scene, photos: list.map((c, k) => ({ n: k + 1, title: c.title.slice(0, 120), tags: c.tags.slice(0, 12).join(', ').slice(0, 200) })) }),

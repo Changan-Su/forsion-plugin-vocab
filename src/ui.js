@@ -42,14 +42,16 @@ const canSay = () => { const x = study.word(); return !!x && env.voice(x.lang) }
 
 // ── 两侧的开合。开始学习时左栏收起、资料关掉，学完还原。收起过这件事记在设置里，学到一半关掉窗口，下次打开也会还原 ──
 const desktop = () => !!ctx.viewLocations?.includes('bottom')
-let info = null, mainView = null
+let info = null, mainView = null, mainBox = null
+/** 宿主打开右栏时会把焦点带过去，那样空格和 I 就不灵了。还给答题区；已经点进笔记的不抢。 */
+const refocus = () => [0, 80, 260].forEach((ms) => setTimeout(() => { const a = document.activeElement; if (info?.isOpen && mainBox && !mainBox.contains(a) && !a?.closest?.('[contenteditable="true"],input,textarea,select')) mainBox.focus({ preventScroll: true }) }, ms))
 function onStudyStart() { closeInfo(); if (desktop() && S.nav) { void saveSet({ left: true }); ctx.closeView?.('nav', { collapse: true }) } }
 function onStudyEnd() { closeInfo(); leftBack() }
 function leftBack() { if (S.set.left && !study.g) { void saveSet({ left: false }); ctx.openView('nav', { location: 'left' }) } }
 const closeInfo = () => { info?.close(); info = null }
 function toggleInfo() {
   if (info?.isOpen) return closeInfo()
-  try { info = mainView?.extendView?.open({ id: 'info', title: () => t('info'), side: 'right', mount: mountInfo, onClose: () => { info = null; redraw() } }) || null } catch { info = null }
+  try { info = mainView?.extendView?.open({ id: 'info', title: () => t('info'), side: 'right', mount: mountInfo, onClose: () => { info = null; redraw() } }) || null; refocus() } catch { info = null }
   redraw()
 }
 async function begin(kind, force) { if (!(await study.start(kind, force))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
@@ -264,7 +266,7 @@ function mountMain(el, view) {
   mainView = view || null
   const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
   box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg" hidden>'
-  el.append(box)
+  el.append(box); mainBox = box
   const [bg, main, file] = box.children
   let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
@@ -387,7 +389,7 @@ function mountMain(el, view) {
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } box.remove() }
+  return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
 }
 
 // ── 左栏 ──

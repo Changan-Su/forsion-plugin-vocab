@@ -59,17 +59,22 @@ async function picKey() {
 async function picSource() {
   const key = await picKey(), src = key ? 'pixabay' : 'openverse', s = P.stops.get(src)
   if (s?.why === 'bad') throw core.fail('pic_bad')
-  if (s?.why === 'quota' && s.day === today()) throw core.fail('pic_quota')
+  if (s?.why === 'quota' && Date.now() < s.until) throw core.fail('pic_quota')
   if (Date.now() < P.pause) throw core.fail('pic_wait')
   return { src, key }
 }
-const picStop = (src, why) => putPics([{ id: `*${src}`, k: 'stop', why, day: today() }]).then(() => { if (why) picTell(why) })
+/** 停到图库说的时间；它没说就到明天零点。一天里反复撞上同一件事只提示一次。 */
+async function picStop(src, why, secs) {
+  const old = P.stops.get(src), night = new Date(); night.setHours(24, 0, 0, 0)
+  await putPics([{ id: `*${src}`, k: 'stop', why, until: secs > 0 ? Date.now() + Math.min(secs, 172800) * 1000 : night.getTime() }])
+  if (why && !(old?.why === why && Date.now() - old.t < 72e6)) picTell(why)
+}
 /** 同一句画面一天内只搜一次，结果留在缓存文件夹里。 */
 async function picSearch({ src, key }, q) {
   const at = `cache/cand/${core.hash(`${src}|${q}`)}.json`, was = await ctx.storage.readText(at).then((r) => JSON.parse(r)).catch(() => null)
   if (was?.v === 1 && Date.now() - was.t < 864e5 && Array.isArray(was.list)) return was.list
   const r = await picGet(core.STOCK[src].url(q, key)), body = r.status === 200 ? '' : String(r.text() || '').slice(0, 300), what = core.STOCK[src].say(r.status, body, r.headers || {})
-  if (what === 'bad' || what === 'quota') { await picStop(src, what); throw core.fail(`pic_${what}`) }
+  if (what === 'bad' || what === 'quota') { await picStop(src, what, what === 'quota' ? +r.headers?.['retry-after'] : 0); throw core.fail(`pic_${what}`) }
   if (what === 'busy') { P.pause = Date.now() + 60000; throw core.fail('pic_wait') }
   let list; try { if (what === 'ok') list = core.readStock(src, r.json()) } catch { /* 不是 JSON */ }
   if (!list) throw core.fail('pic_down')

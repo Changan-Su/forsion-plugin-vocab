@@ -499,7 +499,7 @@ Return only a JSON array with one entry per item, like [{"i":1,"scene":"fallen t
   const askPick = (x, scene, list) => ({
     prompt: `The selection describes a vocabulary card and some photos found by searching for "scene". You cannot see the photos; judge by their titles and tags only. Choose the photos that would help a learner see the given meaning.
 - A photo fits when its title or tags clearly say it shows the scene, or something that shows the same meaning just as well.
-- Leave out photos about something else, and drawings, maps, logos, book covers, documents, or a person, band or product that merely shares a name.
+- Leave out photos about something else, and drawings, maps, logos, book covers, documents, news photos of politicians or celebrities, or a person, band or product that merely shares a name.
 - When unsure, leave it out. No photo is better than a misleading one.
 Return only a JSON array of photo numbers, best first, at most three, like [4,1]. Return [] if none fits.`,
     selection: JSON.stringify({ word: x.art + x.w, meaning: x.m.slice(0, 2).map((m) => `${m.pos} ${m.m}`.trim()).join('; ').slice(0, 160), scene, photos: list.map((c, k) => ({ n: k + 1, title: c.title.slice(0, 120), tags: c.tags.slice(0, 12).join(', ').slice(0, 200) })) }),
@@ -1232,17 +1232,22 @@ async function picKey() {
 async function picSource() {
   const key = await picKey(), src = key ? 'pixabay' : 'openverse', s = P.stops.get(src)
   if (s?.why === 'bad') throw core.fail('pic_bad')
-  if (s?.why === 'quota' && s.day === today()) throw core.fail('pic_quota')
+  if (s?.why === 'quota' && Date.now() < s.until) throw core.fail('pic_quota')
   if (Date.now() < P.pause) throw core.fail('pic_wait')
   return { src, key }
 }
-const picStop = (src, why) => putPics([{ id: `*${src}`, k: 'stop', why, day: today() }]).then(() => { if (why) picTell(why) })
+/** 停到图库说的时间；它没说就到明天零点。一天里反复撞上同一件事只提示一次。 */
+async function picStop(src, why, secs) {
+  const old = P.stops.get(src), night = new Date(); night.setHours(24, 0, 0, 0)
+  await putPics([{ id: `*${src}`, k: 'stop', why, until: secs > 0 ? Date.now() + Math.min(secs, 172800) * 1000 : night.getTime() }])
+  if (why && !(old?.why === why && Date.now() - old.t < 72e6)) picTell(why)
+}
 /** 同一句画面一天内只搜一次，结果留在缓存文件夹里。 */
 async function picSearch({ src, key }, q) {
   const at = `cache/cand/${core.hash(`${src}|${q}`)}.json`, was = await ctx.storage.readText(at).then((r) => JSON.parse(r)).catch(() => null)
   if (was?.v === 1 && Date.now() - was.t < 864e5 && Array.isArray(was.list)) return was.list
   const r = await picGet(core.STOCK[src].url(q, key)), body = r.status === 200 ? '' : String(r.text() || '').slice(0, 300), what = core.STOCK[src].say(r.status, body, r.headers || {})
-  if (what === 'bad' || what === 'quota') { await picStop(src, what); throw core.fail(`pic_${what}`) }
+  if (what === 'bad' || what === 'quota') { await picStop(src, what, what === 'quota' ? +r.headers?.['retry-after'] : 0); throw core.fail(`pic_${what}`) }
   if (what === 'busy') { P.pause = Date.now() + 60000; throw core.fail('pic_wait') }
   let list; try { if (what === 'ok') list = core.readStock(src, r.json()) } catch { /* 不是 JSON */ }
   if (!list) throw core.fail('pic_down')
@@ -1648,7 +1653,7 @@ function picSettings(draw) {
     stop() { gone = true; picPages.delete(re) },
     group: () => (!canPics() ? [] : [{ id: 'pics', title: t('pics'), items: [
       { type: 'switch', id: 'pics', title: t('picsOn'), desc: P.ok === false ? t('e.pics') : t('picsD'), value: S.set.pics === true, onChange: (v) => saveSet({ pics: v }) },
-      { type: 'input', id: 'key', inputType: 'password', title: 'Pixabay key', desc: state === 'none' ? t(P.stops.get('openverse')?.why === 'quota' && P.stops.get('openverse').day === today() ? 'k_out' : 'k_none') : state ? t(`k_${state}`) : '', placeholder: t(state === 'ok' ? 'keyP2' : 'keyP'), value: key, onChange: (v) => { key = v }, button: { label: t('keyCheck'), kind: 'primary', onClick: (v) => void check(v) } },
+      { type: 'input', id: 'key', inputType: 'password', title: 'Pixabay key', desc: state === 'none' ? t(P.stops.get('openverse')?.why === 'quota' && Date.now() < P.stops.get('openverse').until ? 'k_out' : 'k_none') : state ? t(`k_${state}`) : '', placeholder: t(state === 'ok' ? 'keyP2' : 'keyP'), value: key, onChange: (v) => { key = v }, button: { label: t('keyCheck'), kind: 'primary', onClick: (v) => void check(v) } },
       { type: 'button', id: 'keyops', title: t('keyT'), desc: t('keyD'), buttons: [{ label: t('keyGet'), onClick: () => window.open(KEY_PAGE, '_blank') }, ...(has() ? [{ label: t('keyDrop'), kind: 'danger', confirm: { title: t('keyDropQ'), message: t('keyDropD'), confirmLabel: t('keyDrop'), danger: true }, onClick: () => picDropKey().then(re, () => { state = 'unsaved'; draw() }) }] : [])] },
       { type: 'button', id: 'store', title: t('stored'), desc: use ? t(use.n ? 'storedN' : 'stored0', { n: fmt(use.n), s: mb(use.bytes) }) : t('storedX'), buttons: [{ label: t('clear'), disabled: !use?.n, confirm: { title: t('clearQ'), message: t('clearD'), confirmLabel: t('clear'), danger: true }, onClick: () => picClear().then(re, (e) => { say(picErr(e), { level: 'warning', key: 'vocab-pic' }); re() }) }] },
     ] }]),
@@ -1700,14 +1705,16 @@ const canSay = () => { const x = study.word(); return !!x && env.voice(x.lang) }
 
 // ── 两侧的开合。开始学习时左栏收起、资料关掉，学完还原。收起过这件事记在设置里，学到一半关掉窗口，下次打开也会还原 ──
 const desktop = () => !!ctx.viewLocations?.includes('bottom')
-let info = null, mainView = null
+let info = null, mainView = null, mainBox = null
+/** 宿主打开右栏时会把焦点带过去，那样空格和 I 就不灵了。还给答题区；已经点进笔记的不抢。 */
+const refocus = () => [0, 80, 260].forEach((ms) => setTimeout(() => { const a = document.activeElement; if (info?.isOpen && mainBox && !mainBox.contains(a) && !a?.closest?.('[contenteditable="true"],input,textarea,select')) mainBox.focus({ preventScroll: true }) }, ms))
 function onStudyStart() { closeInfo(); if (desktop() && S.nav) { void saveSet({ left: true }); ctx.closeView?.('nav', { collapse: true }) } }
 function onStudyEnd() { closeInfo(); leftBack() }
 function leftBack() { if (S.set.left && !study.g) { void saveSet({ left: false }); ctx.openView('nav', { location: 'left' }) } }
 const closeInfo = () => { info?.close(); info = null }
 function toggleInfo() {
   if (info?.isOpen) return closeInfo()
-  try { info = mainView?.extendView?.open({ id: 'info', title: () => t('info'), side: 'right', mount: mountInfo, onClose: () => { info = null; redraw() } }) || null } catch { info = null }
+  try { info = mainView?.extendView?.open({ id: 'info', title: () => t('info'), side: 'right', mount: mountInfo, onClose: () => { info = null; redraw() } }) || null; refocus() } catch { info = null }
   redraw()
 }
 async function begin(kind, force) { if (!(await study.start(kind, force))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
@@ -1922,7 +1929,7 @@ function mountMain(el, view) {
   mainView = view || null
   const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
   box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg" hidden>'
-  el.append(box)
+  el.append(box); mainBox = box
   const [bg, main, file] = box.children
   let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
@@ -2045,7 +2052,7 @@ function mountMain(el, view) {
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } box.remove() }
+  return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
 }
 
 // ── 左栏 ──

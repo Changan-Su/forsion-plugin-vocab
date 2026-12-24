@@ -26,6 +26,15 @@
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+## Photo libraries
+
+No photos are bundled. When the user turns on online picture search, photos are fetched from one of these services and stored on the user's computer. The source, license and author are shown under each picture, with a link to the original page.
+
+- [Pixabay](https://pixabay.com/), with the user's own API key, under the [Pixabay Content License](https://pixabay.com/service/license-summary/). Search results are cached for 24 hours and photos are stored locally, as the [API documentation](https://pixabay.com/api/docs/) asks.
+- [Openverse](https://openverse.org/), without an account. Each photo keeps its own Creative Commons license or public domain mark.
+
+`test/fixtures/stock.json` holds titles, categories and page addresses of files on [Wikimedia Commons](https://commons.wikimedia.org/), used to test how the model picks a photo. It contains no images.
+
 ## Lucide
 
 The `back`, `ear` and `keyboard` icons in `src/ui.js` are drawn from [Lucide](https://lucide.dev), ISC License.

@@ -1,6 +1,6 @@
 # Words
 
-Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Three question types are mixed (word to meaning, sound to meaning, type the word), and reviews are scheduled by how well you remember. The plugin never goes online.
+Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Three question types are mixed (word to meaning, sound to meaning, type the word), and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default, and nothing else goes online.
 
 [中文](README.md)
 
@@ -76,6 +76,30 @@ Progress is kept in the plugin's own data folder on this computer, by language a
 - A word counts as Known when its interval reaches 21 days.
 - 20 new words and up to 100 reviews a day by default. Change this in settings.
 
+## Pictures
+
+The word card and the details panel can show a picture. For each word, the first of these that exists is used:
+
+1. Your own choice: a picture you added, one you switched to, or "No picture".
+2. The picture column in the word book: an image in the vault (path relative to the word book, or from the vault root) or an https address. The importer recognizes this column.
+3. A picture found earlier and stored on this computer.
+4. Only when there is none of the above and "Find a picture online for words without one" is on, a search is made.
+
+If a picture doesn't fit, point at it and click Change. You can edit the scene and search again, pick another one, use your own picture, or have none. For a word without a picture, use the "⋯" menu at the top right of the card or on its row in the word list.
+
+### Searching online
+
+Off by default. While it is off, no picture is searched and no model is used. While it is on:
+
+- At the start of a group, the words without a picture go to the model you are using in Forsion, together with their meanings and examples. It writes one short English scene for each, and that scene is searched. The model then picks a photo by title and tags, or none if nothing fits. This uses a little model quota.
+- The photo library only receives the scene. If the model can't write one, nothing is searched; the word itself is never sent.
+- The model can't see the photos, only their titles and tags, so some will be a poor fit.
+- With a Pixabay key, [Pixabay](https://pixabay.com/) is searched. Without one, [Openverse](https://openverse.org/) is, which allows 10 searches a day without an account, shared with Forsion's cover search. When searches run out, the key stops working or the keychain can't be read, you are told once and it pauses. Studying goes on as usual.
+- The key is kept in the system keychain. Pictures and scenes are kept in the plugin's own data folder and work offline. Pictures found online can be cleared in the settings; your own pictures and "No picture" choices stay.
+- Source, license and author are shown under the picture. Click them to open the original page.
+
+If the picture column of a word book holds a web address, the picture is read straight from that address when shown, whatever this switch says.
+
 ## Sound
 
 The plugin uses your system voices and picks one for the book's language. If there is no voice for that language, the speaker buttons and listening questions are left out.
@@ -94,7 +118,7 @@ python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild th
 ./install.sh                    # installs into the Forsion on this computer
 ```
 
-The walk-through in a real window is `test/ui.cjs`; run it inside the Forsion workspace.
+The walk-through in a real window is `test/ui.cjs`, and `test/live.mjs` checks the two picture prompts with a real model; run both inside the Forsion workspace.
 
 Question types are rows in the `KINDS` table in `src/core.js`. To add one, add a row there and its drawing in `BODY` in `src/ui.js`.
 
