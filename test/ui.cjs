@@ -1,6 +1,7 @@
 /**
  * 真窗口台架：隔离的 Forsion（临时 home + 临时智库）里装上真的 main.js，从导入一份 TXT 走到背完一组，再重启一次。
- *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs
+ *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs         主线：导入、背一组、重启、各页、暗色、手机宽度、英文
+ *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs more    另外几条路：粘贴、改列、指定已有的数据库、设置页、撤销
  * 截图写进 .raw/。要占 GUI 锁，在 Forsion 仓里用 .claude/skills/forsion-demo/scripts/locked-run.cjs 跑。
  */
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -10,8 +11,10 @@ let vault, home, failed = 0
 const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d === '' ? '' : `  | ${d}`}`) }
 const until = async (f, ms = 9000) => { const end = Date.now() + ms; for (;;) { try { const v = await f(); if (v) return v } catch { /* 还没好 */ } if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 60)) } }
 const WORDS = { canal: 'n. 运河；水道', harbour: 'n. 港口', ferry: 'n. 渡船', narrow: 'adj. 狭窄的；勉强的', drift: 'v. 漂流', anchor: 'n. 锚', linger: 'v. 逗留；徘徊', quay: 'n. 码头', shallow: 'adj. 浅的', current: 'n. 水流；电流', timber: 'n. 木材', bridge: 'n. 桥' }
+const MORE = process.argv[2] === 'more', OWN = { version: 2, name: '法语生词', columns: [{ id: 'q', name: '词', type: 'text' }, { id: 'a', name: '意思', type: 'text' }, { id: 'n', name: '哪天记的', type: 'text' }], rows: [['le canal', '运河'], ['la rue', '街'], ['le pont', '桥'], ["l'eau", '水']].map((r, i) => ({ id: `r${i}`, cells: { q: r[0], a: r[1], n: '周一' } })) }
 const seed = (x) => {
   vault = x.vault; home = x.home
+  if (MORE) fs.writeFileSync(path.join(vault, '法语生词.db'), JSON.stringify(OWN, null, 2))
   const d = path.join(home, 'plugins/vocab'); fs.mkdirSync(d, { recursive: true })
   for (const f of ['manifest.json', 'icon.svg']) fs.copyFileSync(path.join(REPO, f), path.join(d, f))
   fs.cpSync(path.join(REPO, 'spaces'), path.join(d, 'spaces'), { recursive: true })
@@ -29,7 +32,18 @@ const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = 
   win.setDefaultTimeout(6000)
   try {
     check('智库恢复', await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000)); await enter()
-    check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); await s.shot('01-empty')
+    check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); if (!MORE) await s.shot('01-empty')
+    if (MORE) {
+      await win.getByText('导入', { exact: true }).last().click(); await page('imp'); await M.locator('textarea').fill('1,canal,"运河, 水道",kəˈnæl\n2,ferry,渡船,ˈferi\n3,ferry,,\n4,quay,,kiː\n'); check('粘贴的 CSV 认得出', await until(async () => /CSV · 4 列 · 4 行/.test(await M.innerText())))
+      const heads = async () => (await M.locator('[data-ctl="role"]').allInnerTexts()).map((x) => x.trim()).join('|'); check('每列猜对', /^作为自己的列\|单词\|释义\|音标$/.test(await heads()), await heads()); check('光标还在输入框里', await s.ev(() => document.activeElement?.tagName === 'TEXTAREA'))
+      await M.locator('[data-ctl="role"] button').first().click(); await win.getByText('不导入', { exact: true }).last().click(); check('改一列后重新汇总', await until(async () => /不导入/.test((await heads()).split('|')[0])), await heads()); await s.shot('40-paste')
+      await M.locator('[data-k="name"]').fill('粘的词'); await act('impsave').click(); check('存成词书', await until(() => fs.existsSync(path.join(vault, 'Plugins/vocab/粘的词.db')))); await page('books')
+      await act('add').click(); await win.getByText('用已有的数据库').last().click(); await s.sleep(400); await s.shot('41-link'); await win.getByText('加三列，当词书用').last().click()
+      const own = () => JSON.parse(fs.readFileSync(path.join(vault, '法语生词.db'), 'utf8')); check('已有的表只多三列，行没动', await until(() => own().columns.length === 6) && JSON.stringify(own().rows) === JSON.stringify(OWN.rows)); check('认成法语', await until(async () => /法语生词/.test(await M.innerText()) && /法/.test(await M.locator('.vw-cover u').allInnerTexts().then((x) => x.join())))); await s.sleep(400)
+      await M.locator('.vw-bk', { hasText: '法语生词' }).getByText('背这本').click(); await act('home').click(); await page('home'); await act('learn').click(); await page('learn'); const w = await M.locator('.vw-w').innerText(); await act('easy').click(); await until(async () => (await M.locator('.vw-w').innerText()) !== w); await win.getByText('撤销', { exact: true }).first().click(); check('太简单能撤销', await until(async () => (await M.locator('.vw-w').innerText()) === w), w); await act('quit').click()
+      await s.ev(() => window.__ctx.app.openSettings('plugin:vocab')); check('设置页打得开', await until(() => win.getByText('每天新学', { exact: false }).count())); await s.sleep(500); await s.shot('42-settings')
+      check('没有页面报错', !s.errors.length, s.errors.slice(0, 2).join(' ')); return
+    }
     await win.getByText('导入', { exact: true }).last().click(); await page('imp')
     const [fc] = await Promise.all([win.waitForEvent('filechooser'), act('pickfile').click()]); await fc.setFiles([txt])
     check('读出 TXT', await until(async () => /13 行/.test(await M.innerText())), (await M.innerText()).replace(/\s+/g, ' ').slice(0, 200)); await s.shot('02-import')
@@ -88,6 +102,5 @@ const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = 
     // 英文
     await s.ev(() => localStorage.setItem('vocab.test.en', '1')); await win.reload({ waitUntil: 'domcontentloaded' }); await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000); await enter(); await page('home'); await s.sleep(400); await s.shot('31-en-home'); await nav.locator('[data-a="modes"]').click(); await page('modes'); await s.shot('32-en-modes')
     check('没有页面报错', !s.errors.length, s.errors.slice(0, 2).join(' '))
-  } catch (e) { failed++; console.log('FAIL  中途停下 ', String(e.stack || e).slice(0, 900)); await s.shot('x-fail').catch(() => {}) } finally { await s.done(); fs.rmSync(tmp, { recursive: true, force: true }) }
-  console.log(failed ? `\n${failed} 项没过` : '\n全过'); process.exit(failed ? 1 : 0)
+  } catch (e) { failed++; console.log('FAIL  中途停下 ', String(e.stack || e).slice(0, 900)); await s.shot('x-fail').catch(() => {}) } finally { await s.done(); fs.rmSync(tmp, { recursive: true, force: true }); console.log(failed ? `\n${failed} 项没过` : '\n全过'); process.exitCode = failed ? 1 : 0 }
 })()

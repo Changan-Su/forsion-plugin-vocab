@@ -990,7 +990,7 @@ const CSS = `.vw,.vwd{--vw-line:color-mix(in oklab,var(--accent-ink) 50%,var(--b
 .vw *,.vwd *{box-sizing:border-box}
 .vw button,.vw input,.vw textarea,.vw select{font:inherit;color:inherit}
 .vw button{border:0;background:transparent;padding:0;cursor:pointer;text-align:left}
-.vw button:focus-visible,.vw input:focus-visible,.vw select:focus-visible,.vw [contenteditable]:focus-visible{outline:1.5px solid var(--vw-line);outline-offset:1px}
+.vw button:focus-visible,.vw input:focus-visible,.vw select:focus-visible{outline:1.5px solid var(--vw-line);outline-offset:1px}
 .vw svg{flex:none;display:block}
 /* 底图：和主页同一画法。外壳里只有这一张，换页不动 */
 .vw-bg{position:absolute;left:0;top:0;width:100%;height:max(33.4cqw,230px);object-fit:cover;--o:1;--s:1;opacity:calc(var(--o)*var(--s));-webkit-mask-image:linear-gradient(to bottom,black 20%,transparent 80%);mask-image:linear-gradient(to bottom,black 20%,transparent 80%);pointer-events:none}
@@ -1131,7 +1131,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-info .vw-pair,.vw-stack .vw-pair{display:block;line-height:1.55;margin-bottom:8px}.vw-info .vw-pair b,.vw-info .vw-pair span,.vw-stack .vw-pair b,.vw-stack .vw-pair span{display:block}
 .vw-info .vw-w{font-size:24px}
 .vw-empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--text-muted);padding:30px}
-.vw-info .vw-body{margin:0 -4px;min-height:80px}
+.vw-info .vw-body{min-height:80px}.vw-info .vw-body [contenteditable]{outline:none}
 /* 只要记录的正文：标题就是单词那一列，在这里改会把词改掉 */
 .vw-info .plugin-record>:not(.plugin-record-body){display:none}.vw-info .plugin-record,.vw-info .plugin-record-body{margin:0;padding:0;border:0}
 /* 词表：只画看得见的行 */
