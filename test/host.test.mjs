@@ -26,6 +26,9 @@ test('背完一组：每题都记进度，表只在结束时写一次；重启�
   const b = await h.boot(); done(t)(b); eq([b.counts().new, b.counts().streak, core.statusOf(b.S.cards.get('en:canal'))], [0, 1, 'learning'])
   h.writes.length = 0; await sleep(60); eq(h.writes.filter((x) => x === P), [])
 })
+test('没点过「背这本」：再加一本，正在背的不变', async (t) => {
+  const { app } = await host(); done(t)(app); app.S.cur = ''; await app.createBook({ name: 'AAA', lang: 'en', words: words(2), extra: [] }); eq(app.book().path, P)
+})
 test('半路关掉窗口：已经会了的都在进度里，下次打开再写回表', async (t) => {
   const { h, app } = await host(); done(t)(app); await app.play('new', () => 'ok', 9); assert.equal(h.cards().size, 3); app.dispose()
   eq(cell(h, 'canal'), undefined); const b = await h.boot(); done(t)(b); assert.equal(b.counts().fresh, 3); eq(cell(h, 'canal'), '在学')

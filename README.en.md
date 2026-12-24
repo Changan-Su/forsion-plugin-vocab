@@ -61,6 +61,31 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 - If sync or a backup restores an older table, your progress does not go back with it. Those cells are updated the next time you answer the word.
 - If you send a word book to someone, the progress in those three columns goes with it.
 
+## Word packs
+
+"Make a word pack" in a word book's menu (the "⋯" under its cover) gives you a zip you can send to someone.
+
+- Included: words, meanings, phonetics, examples, your own pictures, picture files that belong to the word book, and the columns of your own that you switch on.
+- Left out: status, next review, missed counts, your notes, columns you didn't switch on, pictures found online, and pictures given as web addresses. Up to 480 pictures are included; those longer than 1000 pixels on a side or over 300 KB are made smaller.
+- Making a pack of the same book again keeps its ID and raises the version, so people who have it can tell it is a new version.
+
+To use a pack, choose the whole zip under Add word book → Import. Choosing only the `.vocab.json` inside also works, but without the pictures. Status values and web picture addresses in a pack are ignored.
+
+The zip uses Forsion's content add-on format. Packs you subscribe to in the Workshop (or a `.vocab.json` you put in the vault yourself) are listed at the bottom of the Word books page. "Add" makes your own copy, pictures included, so unsubscribing later doesn't affect it. When the author publishes a new version, only the new words are listed and you decide whether to add them. Existing words, your changes and words you deleted are left alone.
+
+A `.vocab.json` looks like this:
+
+```json
+{
+  "kind": "forsion-vocab-book", "v": 1,
+  "uid": "riverwords01", "rev": 1, "name": "River words", "lang": "en",
+  "cols": ["Lesson"],
+  "words": [{ "w": "canal", "mean": "n. a man-made waterway", "ph": "kəˈnæl", "ex": "A boat on the canal.", "pic": "img/canal.webp", "own": { "Lesson": "1" } }]
+}
+```
+
+`uid` is 6 to 32 lowercase letters and digits and never changes for the same book. `rev` must grow with every version. `lang` is one of en, ja, fr, de, es, it, pt, ko, ru. Only `w` is required for a word. Pictures go into `img/` in the same folder, named with English letters and digits, as PNG, JPG, GIF or WebP.
+
 ## Where progress is stored
 
 Progress is kept in the plugin's own data folder on this computer, by language and word. The same word in several books shares one record, and deleting a book does not lose it. In French, `le canal` and `canal` are the same word.

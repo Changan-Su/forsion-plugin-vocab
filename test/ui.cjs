@@ -5,6 +5,7 @@
  *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs more    另外几条路：粘贴、改列、指定已有的数据库、设置页、撤销
  *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs pics    配图：首页小卡、三步引导、词卡上的图、换一张、设置、关掉。图库和模型是假的，钥匙串和文件是真的
  *                                                                    VOCAB_PHOTOS=<一个放 .jpg 的文件夹> 时用那里的照片当搜到的图，不给就画色块
+ *   GENESIS_DESKTOP=<已构建的 desktop 检出> node test/ui.cjs packs   词书包：打包、宿主检查、放进 Plugins/market-xxx/、加进来、背、并新词、从导入页选 zip
  * 截图写进 .raw/。要占 GUI 锁，在 Forsion 仓里用 .claude/skills/forsion-demo/scripts/locked-run.cjs 跑。
  */
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -15,7 +16,7 @@ const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS'
 const until = async (f, ms = 9000) => { const end = Date.now() + ms; for (;;) { try { const v = await f(); if (v) return v } catch { /* 还没好 */ } if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 60)) } }
 const WORDS = { canal: 'n. 运河；水道', harbour: 'n. 港口', ferry: 'n. 渡船', narrow: 'adj. 狭窄的；勉强的', drift: 'v. 漂流', anchor: 'n. 锚', linger: 'v. 逗留；徘徊', quay: 'n. 码头', shallow: 'adj. 浅的', current: 'n. 水流；电流', timber: 'n. 木材', bridge: 'n. 桥' }
 const MORE = process.argv[2] === 'more', OWN = { version: 2, name: '法语生词', columns: [{ id: 'q', name: '词', type: 'text' }, { id: 'a', name: '意思', type: 'text' }, { id: 'n', name: '哪天记的', type: 'text' }], rows: [['le canal', '运河'], ['la rue', '街'], ['le pont', '桥'], ["l'eau", '水']].map((r, i) => ({ id: `r${i}`, cells: { q: r[0], a: r[1], n: '周一' } })) }
-const PICS = process.argv[2] === 'pics', KEY = '12345678-uitestuitestuitest'
+const PACKS = process.argv[2] === 'packs', PICS = process.argv[2] === 'pics' || PACKS, KEY = '12345678-uitestuitestuitest'
 const photos = PICS && process.env.VOCAB_PHOTOS ? fs.readdirSync(process.env.VOCAB_PHOTOS).filter((f) => /\.jpg$/.test(f)).sort().slice(0, 12).map((f) => fs.readFileSync(path.join(process.env.VOCAB_PHOTOS, f)).toString('base64')) : []
 /** 假图库和假模型，塞在插件外面。window.__pics.real = true 时联网走真的。 */
 const FAKE = `;{ const real = ctx, F = (window.__pics = { calls: [], asks: [], real: false, photos: ${JSON.stringify(photos)} }), enc = new TextEncoder(), pause = (n) => new Promise((r) => setTimeout(r, n))
@@ -29,7 +30,7 @@ const FAKE = `;{ const real = ctx, F = (window.__pics = { calls: [], asks: [], r
   const tangu = Object.create(real.tangu || {}, { complete: { value: async (r) => { F.asks.push(r); await pause(80); const d = JSON.parse(r.selection); return { text: r.prompt.includes('photo numbers') ? '[1]' : JSON.stringify(d.map((x) => ({ i: x.i, scene: 'boats near the ' + x.word }))) } } } })
   ctx = Object.create(ctx, { net: { value: net }, tangu: { value: tangu } }); window.__ctx = ctx; window.__real = real }
 `
-const BOOK = () => { const core = new Function(`${fs.readFileSync(path.join(REPO, 'main.js'), 'utf8').split('/* @@HOST */')[0]};return core`)(); return core.newTable({ name: '河边的词', lang: 'en', words: Object.entries(WORDS).map(([w, mean]) => ({ w, mean, pic: w === 'harbour' ? '图/harbour.png' : '' })) }) }
+const BOOK = () => { const core = new Function(`${fs.readFileSync(path.join(REPO, 'main.js'), 'utf8').split('/* @@HOST */')[0]};return core`)(); return core.newTable({ name: '河边的词', lang: 'en', words: Object.entries(WORDS).map(([w, mean]) => ({ w, mean, pic: w === 'harbour' ? '图/harbour.png' : '', own: PACKS ? { 0: w < 'd' ? '第一课' : '第二课', 1: `记一笔 ${w}` } : undefined })), extra: PACKS ? [{ i: 0, name: '分组' }, { i: 1, name: '笔记' }] : [] }) }
 const seed = (x) => {
   vault = x.vault; home = x.home
   if (PICS) { fs.mkdirSync(path.join(vault, 'Plugins/vocab/图'), { recursive: true }); fs.writeFileSync(path.join(vault, 'Plugins/vocab/河边的词.db'), JSON.stringify(BOOK(), null, 2)); fs.copyFileSync(path.join(REPO, 'src/assets/ink-tide.webp'), path.join(vault, 'Plugins/vocab/图/harbour.png')) }
@@ -42,6 +43,25 @@ const seed = (x) => {
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])) : [])
 const dbFile = () => walk(vault).find((f) => /河边的词\.db$/.test(f)), db = () => JSON.parse(fs.readFileSync(dbFile(), 'utf8'))
 
+async function packs(s, M, act, page, tmp) {
+  const { win } = s, dlg = () => win.locator('.vwd').last(), btn = (n) => win.getByRole('button', { name: n, exact: true }).last(), body = async () => (await M.innerText()).replace(/\s+/g, ' '), bookFile = (n) => path.join(vault, 'Plugins/vocab', `${n}.db`), rows = (n) => JSON.parse(fs.readFileSync(bookFile(n), 'utf8')).rows
+  const { hostCheck } = await import(path.join(REPO, 'test/content-addon.mjs')), C = await hostCheck()
+  const make = async (name, col) => { await M.locator('.vw-bk', { hasText: '河边的词' }).first().locator('[data-bm]').click(); await s.sleep(200); await win.getByText('打成词书包').last().click(); await until(() => dlg().count()); if (name) await dlg().locator('input').fill(name); if (col) await dlg().locator('.vw-sw').first().click(); await s.sleep(200); if (col) await s.shot('81-pack-dialog'); const f = path.join(tmp, `${Date.now()}.zip`); await s.app.evaluate(({ BrowserWindow }, f) => { globalThis.__dl = ''; for (const w of BrowserWindow.getAllWindows()) w.webContents.session.once('will-download', (e, item) => { item.setSavePath(f); item.once('done', (_, how) => { globalThis.__dl = `${how}|${item.getFilename()}` }) }) }, f); await btn('打包').click(); let how = ''; await until(async () => (how = await s.app.evaluate(() => globalThis.__dl)), 15000); return { f, name: how.replace('completed|', '') } }
+  const drop = async (zip, dir) => { const r = await C.readContentPackage(fs.readFileSync(zip)); check('宿主认成内容拓展', r.ok, r.ok ? r.files.map((x) => x.rel).join(' ') : JSON.stringify(r)); for (const x of r.files) { const at = path.join(vault, 'Plugins', dir, x.rel); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, x.bytes) } return r }
+  await page('home'); await s.ev(() => window.__ctx.databases.mutate('Plugins/vocab/河边的词.db', (d) => ({ ...d, rows: d.rows.map((r) => (r.cells['vocab-word-en'] === 'canal' ? { ...r, cells: { ...r.cells, 'vocab-status': '已掌握', 'vocab-due': '2027-01-20', 'vocab-miss': 3 } } : r)) }))); await until(async () => rows('河边的词')[0].cells['vocab-status'])
+  await act('books').click().catch(() => win.locator('.vw:not([data-page]) [data-a="books"]').first().click()); await page('books'); const one = await make('河边入门', true); check('打出 zip', one.name === '河边入门.zip', one.name)
+  const got = await drop(one.f, 'market-7788'), raw = got.files.find((x) => /json$/.test(x.rel)).bytes.toString(); check('不带学习状态和没勾的列，带了勾上的列和自带的图', !/已掌握|2027-01-20|记一笔/.test(raw) && /第一课/.test(raw) && got.files.some((x) => /^img\//.test(x.rel)))
+  check('词书页列出创意工坊来的词书', await until(async () => /创意工坊来的词书 ?河边入门/.test(await body()), 12000), (await body()).slice(-120)); await s.sleep(300); await s.shot('82-from-market'); await M.locator('[data-pack]').click(); check('加进来成了自己的一本', await until(() => fs.existsSync(bookFile('河边入门')) && rows('河边入门').length === 12)); check('已经加过的写明', await until(async () => /已经加过了/.test(await body()))); await s.sleep(300); await s.shot('83-added')
+  // 退订：那个文件夹没了，自己的一本照样有图
+  fs.rmSync(path.join(vault, 'Plugins/market-7788'), { recursive: true }); await M.locator('.vw-bk', { hasText: '河边入门' }).getByText('背这本').click(); await win.locator('.vw:not([data-page]) [data-open]', { hasText: '河边入门' }).click(); await page('home'); await act('learn').click(); await page('learn')
+  let pic = ''; for (let i = 0; i < 6 && !pic; i++) { const w = await M.locator('.vw-w').innerText(), k = await s.ev((m) => [...document.querySelectorAll('.vw-opts button')].findIndex((o) => m.includes(o.querySelector('span').textContent.split('，')[0])), WORDS[w]); await win.keyboard.press(String(k + 1)); await s.sleep(80); await win.keyboard.press(' '); await until(() => M.locator('.vw-chead').count()); if (w === 'harbour') pic = await until(() => s.ev(() => { const im = document.querySelector('.vw[data-page] .vw-fig img'); return im && im.naturalWidth > 0 && im.src })); else await win.keyboard.press(' '); await s.sleep(80) }
+  check('加进来的能背，图也在', /pics-/.test(decodeURIComponent(pic || '')), decodeURIComponent(pic || '').slice(-60)); await s.shot('84-learn'); await act('quit').click(); await page('home')
+  // 作者加了两个词再打一次
+  await s.ev(() => window.__ctx.databases.mutate('Plugins/vocab/河边的词.db', (d) => ({ ...d, rows: [...d.rows, { id: 'n1', cells: { 'vocab-word-en': 'weir', 'vocab-mean': 'n. 堰' } }, { id: 'n2', cells: { 'vocab-word-en': 'jetty', 'vocab-mean': 'n. 突堤' } }] }))); await until(() => rows('河边的词').length === 14); await win.locator('.vw:not([data-page]) [data-a="books"]').first().click(); await page('books'); await s.sleep(400)
+  const two = await make('河边入门'), r2 = await drop(two.f, 'market-7788 (1.0.1)'); check('版本号往上走', r2.manifest.version === '1.0.1'); check('新版只说有几个新词', await until(async () => /有 2 个新词/.test(await body()), 12000), (await body()).slice(-90)); await M.locator('[data-pack]').click(); await until(() => dlg().count()); await s.sleep(200); await s.shot('85-news'); check('列的是新增的两个', /weir[\s\S]*jetty/.test(await dlg().innerText()) && !/canal/.test(await dlg().innerText())); check('没点之前不动', rows('河边入门').length === 12); await btn('并进来').click(); check('并进来排在最后', await until(() => rows('河边入门').length === 14 && rows('河边入门')[13].cells['vocab-word-en'] === 'jetty'))
+  // 导入页直接选 zip
+  await act('add').click(); await win.getByText('导入', { exact: true }).last().click(); await page('imp'); const [fc] = await Promise.all([win.waitForEvent('filechooser'), act('pickfile').click()]); await fc.setFiles([one.f]); check('导入页认得 zip，说明这本加过', await until(async () => /词书包 · 英语 · 12 个词/.test(await body()) && /这本已经加过/.test(await body())), (await body()).slice(0, 160)); await s.sleep(200); await s.shot('86-import-zip'); await M.locator('[data-k="name"]').fill('朋友给的'); await act('impsave').click(); check('存成另外一本', await until(() => fs.existsSync(bookFile('朋友给的')) && rows('朋友给的').length === 12)); check('没有页面报错', !s.errors.length, s.errors.slice(0, 2).join(' '))
+}
 async function pics(s, M, act, page, tmp) {
   const { win } = s, dlg = () => win.locator('.vwd').last(), calls = () => s.ev(() => window.__pics.calls), set = () => s.ev(() => window.__ctx.loadData()), index = async () => ((await s.ev(() => window.__ctx.storage.readText('pics.jsonl'))) || '').split('\n').filter(Boolean).map((l) => JSON.parse(l))
   const btn = (n) => win.getByRole('button', { name: n, exact: true }).last(), src = () => s.ev(() => document.querySelector('.vw[data-page] .vw-fig img')?.src || ''), shown = () => s.ev(() => { const i = document.querySelector('.vw[data-page] .vw-fig img'); return !!i && i.complete && i.naturalWidth > 0 })
@@ -80,6 +100,7 @@ async function pics(s, M, act, page, tmp) {
   win.setDefaultTimeout(6000)
   try {
     check('智库恢复', await until(() => s.ev(() => !!window.__ctx?.app.vaultRoot()), 30000)); await enter()
+    if (PACKS) return await packs(s, M, act, page, tmp)
     if (PICS) return await pics(s, M, act, page, tmp)
     check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); if (!MORE) await s.shot('01-empty')
     if (process.argv[2] === 'exam') {

@@ -260,7 +260,7 @@ async function createBook({ name, lang, words, extra }) {
     if ((await ctx.app.readFile(path)) !== null) continue
     const table = core.newTable({ name: nm, lang, ui: uiLang(), words, extra })
     if (!(await ctx.app.writeFileScoped(path, JSON.stringify(table, null, 2), home, { create: true }))) continue
-    if (!S.books.length || !S.cur) S.cur = path
+    S.cur ||= S.books[0]?.path || path // 没点过「背这本」时背的是第一本，新加的不顶掉它
     await untilListed(path, home)
     return path
   }
@@ -285,7 +285,7 @@ async function linkBook(path, link) {
     const ok = ctx.databases.mutate(path, (d) => { if (root() !== home) return null; const x = core.addStatusCols(d, ui); same = !x; return x })
     if (!ok && !same) throw core.fail('write')
   })
-  S.links[path] = link; if (!S.cur) S.cur = path
+  S.links[path] = link; S.cur ||= S.books[0]?.path || path
   if (!(await saveBooks())) throw core.fail('books')
   await load()
 }
