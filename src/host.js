@@ -67,7 +67,7 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = () => { if (!S.gone && S.phase === 'ready' && !study.busy()) refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (S.phase === 'ready' && !study.busy()) refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的两份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的。 */
@@ -99,6 +99,9 @@ function allTables(home, ms = 60000) {
     off = ctx.databases.subscribe(({ ready, databases }) => { if (root() !== home) end(() => no(core.fail('vault'))); else if (ready) end(() => ok(databases)) })
   })
 }
+// 设置窗口里也会跑一份插件。只有画出界面的那份才读词书、写进度，免得几份一起忙
+let awake = false
+function wake() { if (!awake) { awake = true; void load() } }
 let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {

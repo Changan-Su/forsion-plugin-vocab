@@ -669,7 +669,7 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = () => { if (!S.gone && S.phase === 'ready' && !study.busy()) refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (S.phase === 'ready' && !study.busy()) refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的两份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的。 */
@@ -701,6 +701,9 @@ function allTables(home, ms = 60000) {
     off = ctx.databases.subscribe(({ ready, databases }) => { if (root() !== home) end(() => no(core.fail('vault'))); else if (ready) end(() => ok(databases)) })
   })
 }
+// 设置窗口里也会跑一份插件。只有画出界面的那份才读词书、写进度，免得几份一起忙
+let awake = false
+function wake() { if (!awake) { awake = true; void load() } }
 let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
@@ -1388,10 +1391,14 @@ function bookMenu(anchor, path) {
 }
 
 // ── 设置 ──
+async function loadSet() {
+  try { const d = await ctx.loadData?.(); if (d && typeof d === 'object') S.set = { ...DEFAULTS, ...d, on: { ...DEFAULTS.on, ...d.on } }; S.setOk = true } catch (e) { S.setOk = false; console.error('[vocab] 设置读不出来', e) }
+  redraw()
+}
 async function saveSet(patch) {
   Object.assign(S.set, patch); redraw()
   if (!S.setOk) return
-  try { await ctx.saveData?.(S.set) } catch (e) { console.error('[vocab] 设置没存上', e); say(t('n.set'), { level: 'warning', key: 'vocab' }) }
+  try { await ctx.saveData?.(S.set); bus?.postMessage('set') } catch (e) { console.error('[vocab] 设置没存上', e); say(t('n.set'), { level: 'warning', key: 'vocab' }) }
 }
 const BGS = ['paper', 'ink', 'none'], pickOf = (list, value, onChange) => ({ value: String(value), options: [...new Set([...list, value])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: String(n) })), onChange: (v) => saveSet(onChange(+v)) })
 const lookMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [{ section: t('bg') }, ...BGS.map((k) => ({ label: t(`bg_${k}`), checked: S.set.bg === k, run: () => saveSet({ bg: k }) })), { section: t('daily') }, ...[10, 20, 30, 50].map((n) => ({ label: t('words', { n }), checked: S.set.daily === n, run: () => saveSet({ daily: n }) }))])
@@ -1524,7 +1531,7 @@ function mountMain(el, view) {
   })
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
-  if (S.phase === 'loading' || root() !== S.home) void load()
+  wake()
   return () => { listeners.delete(draw); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } box.remove() }
 }
 
@@ -1548,7 +1555,7 @@ function mountNav(el, view) {
   })
   const seen = (v) => { if (S.nav !== v) { S.nav = v; redraw() } }
   const off = view?.onLayout?.((l) => seen(!!l.visible && l.width > 0)); if (!off) seen(true)
-  listeners.add(draw); draw()
+  listeners.add(draw); draw(); wake()
   return () => { listeners.delete(draw); off?.(); S.nav = false; box.remove(); queueMicrotask(redraw) }
 }
 
@@ -1588,14 +1595,12 @@ const offs = []
 offs.push(ctx.subscribeLocale?.(redraw))
 let rescan = 0
 offs.push(ctx.app.onVaultEvent?.((events) => {
+  if (!awake) return
   if (events.some((e) => (e.type || e.kind) === 'vault')) return void load()
   if (events.some((e) => /\.db$/i.test(e.path || '') && ['create', 'delete', 'rename'].includes(e.type || e.kind))) { clearTimeout(rescan); rescan = setTimeout(() => { if (!S.gone && S.phase === 'ready') void load() }, 700) }
 }))
 // 智库是启动后才恢复的；日期过了零点，今天的量也要跟着换
 let day = today()
-const timer = setInterval(() => { if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
-void (async () => {
-  try { const d = await ctx.loadData?.(); if (d && typeof d === 'object') S.set = { ...DEFAULTS, ...d, on: { ...DEFAULTS.on, ...d.on } } } catch (e) { S.setOk = false; console.error('[vocab] 设置读不出来', e) }
-  void load()
-})()
+const timer = setInterval(() => { if (!awake) return; if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
+void loadSet()
 return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(syncTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }
