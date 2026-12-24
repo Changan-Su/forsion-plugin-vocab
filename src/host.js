@@ -9,7 +9,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false, left: false }
+// pics：null 没动过，true 开，false 关（点过「不用了」也算关）
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, bg: 'paper', rich: false, left: false, pics: null }
 
 // 一个窗口一份状态，几个视图共用
 const S = {
@@ -81,7 +82,7 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的两份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的。 */
@@ -138,7 +139,7 @@ async function load() {
     S.readable = { books: books.ok, sync: sync.ok }
     if (!books.ok) S.note = t('n.books')
     S.links = books.data?.links || {}; S.sync = sync.data?.books || {}; S.cur = books.data?.cur || S.cur
-    await loadDict()
+    await Promise.all([loadDict(), P.ok === true ? null : loadPics()])
     const tables = await allTables(home); if (stale()) return
     relink(tables)
     take(tables)
@@ -360,6 +361,7 @@ const study = {
     const g = study.g, x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
     if (core.KINDS[study.q.kind].sound) study.say()
+    picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
   say(tag) { const x = study.word(); if (x) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },

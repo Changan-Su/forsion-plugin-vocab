@@ -6,7 +6,7 @@ const real = globalThis.setTimeout, SPEED = 60
 export const sleep = (ms) => new Promise((r) => real(r, ms))
 const END = '\nreturn () => { S.gone = true'
 if (SRC.split(END).length !== 2) throw new Error('main.js 的结尾变了，测试钩子插不进去')
-const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing })${END}`)
+const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, loadPics, askPics })${END}`)
 
 function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
@@ -15,7 +15,7 @@ function makeLocks() { // 够用的排他锁：同名的一个个来
 /** 同一台电脑上几个窗口之间的广播。 */
 const makeBus = () => { const all = new Set(); return class { constructor() { all.add(this) } postMessage(data) { for (const x of all) if (x !== this) real(() => x.onmessage?.({ data }), 1) } close() { all.delete(this) } } }
 export function makeHost() {
-  const h = { root: '/v', vault: new Map(), data: new Map(), vdata: new Map(), notes: [], writes: [], locks: makeLocks(), subs: new Set(), snap: new Map(), locale: 'zh', ready: true, settings: null, events: null, closed: 0 }
+  const h = { root: '/v', vault: new Map(), data: new Map(), vdata: new Map(), notes: [], writes: [], locks: makeLocks(), subs: new Set(), snap: new Map(), locale: 'zh', ready: true, settings: null, events: null, closed: 0, calls: [], asks: [], secrets: new Map(), openverse: 10, badKeys: new Set(), logs: [] }
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
   const emit = () => { for (const s of [...h.subs]) s() }
   /** 磁盘变了（别的窗口、同步、用户）：快照跟着刷新。 */
@@ -29,14 +29,31 @@ export function makeHost() {
     readText: async (p) => { if (h.readFails?.(p)) throw new Error('EIO'); return map().get(p) ?? null },
     write: async (p, x) => { if (h.writeFails?.(p)) throw new Error('EIO'); map().set(p, x); h.writes.push(tag + p) },
     append: async (p, x) => { if (h.writeFails?.(p)) throw new Error('EIO'); map().set(p, (map().get(p) || '') + x); h.writes.push(tag + p) },
+    readBytes: async (p) => map().get(p) ?? null, remove: async (p) => { if (h.writeFails?.(p)) throw new Error('EIO'); for (const k of [...map().keys()]) if (k === p || k.startsWith(`${p}/`)) map().delete(k) }, url: (p) => `forsion-plugin://${p}`,
+    list: async (d) => [...map()].filter(([k]) => k.startsWith(`${d}/`)).map(([k, v]) => ({ name: k.split('/').pop(), path: k, kind: 'file', size: v.length, mtime: 0 })),
     move: async (a, b) => { map().set(b, map().get(a)); map().delete(a) }, hostPath: async (p) => `/home/${p}`,
   })
   const Bus = makeBus(), kept = new Map(), local = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
+  // 图库、钥匙串、模型。h.calls = 每次联网的网址；h.asks = 每次用模型的请求
+  const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(60).fill(7)]), res = (status, body, headers = {}) => ({ status, headers, url: '', bytes: body instanceof Uint8Array ? body : new TextEncoder().encode(body), text() { return new TextDecoder().decode(this.bytes) }, json() { return JSON.parse(this.text()) } })
+  h.photos = (q) => [`${q} photo`, 'a cat', q].map((title, i) => ({ id: `${core.hash(q)}${i}`, title, tags: [{ name: 'outdoor' }], creator: `Ann ${i}`, license: 'by', license_version: '2.0', foreign_landing_url: `https://example.org/${core.hash(q)}/${i}`, thumbnail: `https://api.openverse.org/v1/images/${core.hash(q)}${i}/thumb/` }))
+  h.request = async (url) => {
+    h.calls.push(url); await sleep(h.slowNet || 1)
+    if (h.offline) throw Object.assign(new Error(`connect failed: ${url}`), { code: 'net_failed' })
+    const u = new URL(url), q = u.searchParams.get('q')
+    if (u.host === 'pixabay.com' && u.pathname === '/api/') return h.badKeys.has(u.searchParams.get('key')) ? res(400, '[ERROR 400] Invalid or missing API key') : h.busy ? res(429, 'API rate limit exceeded') : res(200, JSON.stringify({ hits: [0, 1].map((i) => ({ id: i + 1, pageURL: `https://pixabay.com/photos/${i}`, tags: `${q}, nature`, user: 'bob', webformatURL: `https://pixabay.com/get/${i}.jpg`, previewURL: `https://cdn.pixabay.com/${i}.jpg` })) }))
+    if (u.pathname === '/v1/images/') { if (h.openverse <= 0) return res(429, '{}', { 'x-ratelimit-available-anon_search': '0' }); h.openverse--; return res(200, JSON.stringify({ results: h.photos(q) }), { 'x-ratelimit-available-anon_search': String(h.openverse) }) }
+    return h.badImage?.(url) ? res(424, 'no') : res(200, JPG)
+  }
+  h.model = ({ prompt, selection }) => { const d = JSON.parse(selection); return prompt.includes('photo numbers') ? JSON.stringify(h.pick ? h.pick(d) : [1]) : JSON.stringify(d.map((x) => ({ i: x.i, scene: h.scene ? h.scene(x) : `scene of ${x.word}` }))) }
+  const secret = (f) => async (...a) => { if (h.locked) throw Object.assign(new Error('locked'), { code: 'secrets_locked' }); return f(...a) }
   h.boot = async (wait = true) => {
     let t; const root0 = {}
     const ctx = {
       test: (x) => { t = x }, getLocale: () => h.locale, notify: (m, o) => h.notes.push([m, o]), registerView() {}, registerCommand() {}, registerSettingsPage() {}, addStyle() {}, openView() {}, closeView() {}, viewLocations: ['left', 'main', 'right', 'bottom'],
       loadData: async () => { const was = structuredClone(h.settings); if (h.slowSet) await sleep(h.slowSet); if (h.setFails) throw new Error('EIO'); return was }, saveData: async (d) => { h.settings = structuredClone(d) },
+      net: { request: (u) => h.request(u) }, secrets: { get: secret((k) => h.secrets.get(k) ?? null), set: secret((k, v) => void h.secrets.set(k, v)), delete: async (k) => void h.secrets.delete(k), has: async (k) => h.secrets.has(k) },
+      tangu: { complete: async (r) => { h.asks.push(r); await sleep(1); if (h.modelFails) throw new Error('no model'); return { text: h.model(r) } } },
       ui: { contextMenu() {}, openDialog() {}, icon: () => null },
       storage: { ...store(() => h.data, ''), vault: () => { const r = h.root; return r ? store(() => { if (h.root !== r) throw new Error('库已经换了'); return (root0[r] ||= r === '/v' ? h.vdata : new Map()) }, 'v:') : null } },
       app: {
@@ -62,7 +79,7 @@ export function makeHost() {
       },
     }
     const intervals = [], st = (fn, ms) => real(fn, ms / SPEED), si = (fn, ms) => { const i = setInterval(fn, ms / SPEED); i.unref(); intervals.push(i); return i }
-    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace(/"dict":"[^"]*"/, `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, {}, Bus, local, { ...console, error() {}, warn() {} })
+    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace(/"dict":"[^"]*"/, `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, {}, Bus, local, { ...console, error: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')), warn: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')) })
     await sleep(1); t.wake()
     const until = async (f, what) => { for (let i = 0; i < 1500; i++) { if (f()) return; await sleep(2) } throw new Error(`等不到：${what}；现在是 ${t.S.phase}`) }
     const settled = async () => { await until(() => t.S.phase !== 'loading', '读完'); await until(() => !t.isFlushing(), '写完'); await sleep(30) }

@@ -122,11 +122,27 @@ const core = (() => {
   }
   const HEAD = [
     ['word', /^(单词|词|生词|词汇|单字|word|words|term|front|vocabulary|単語|言葉|mot)$/i], ['mean', /^(释义|解释|意思|中文|中文释义|翻译|词义|meaning|definition|translation|back|意味)$/i],
-    ['ph', /^(音标|假名|读音|发音|phonetic|phonetics|pronunciation|ipa|kana|reading|読み|よみ)$/i], ['ex', /^(例句|句子|example|examples|sentence|例文)$/i], ['own', /^(笔记|备注|标签|分组|添加时间|note|notes|tags?|date|time)$/i],
+    ['ph', /^(音标|假名|读音|发音|phonetic|phonetics|pronunciation|ipa|kana|reading|読み|よみ)$/i], ['ex', /^(例句|句子|example|examples|sentence|例文)$/i], ['pic', /^(图片|配图|图|image|images|picture|photo|pic|img|画像|写真)$/i], ['own', /^(笔记|备注|标签|分组|添加时间|note|notes|tags?|date|time)$/i],
   ]
+  // 图片格子：智库里的路径（相对词书，或者从笔记库根目录算起）、![[图.png]]、![](图.png)、<img src>，或者 https 网址
+  const PIC_EXT = /\.(png|jpe?g|webp|gif|avif|svg)$/i
+  function picRef(cell) {
+    let s = String(Array.isArray(cell) ? cell.find((x) => typeof x === 'string' && x) || '' : cell ?? '').trim()
+    s = (/<img\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(s) || /^!?\[\[([^\]|#]+)/.exec(s) || /^!\[[^\]]*\]\(\s*<?([^)>]+?)>?\s*\)/.exec(s) || [])[1] || s
+    if (/^https:\/\/[^\s/]+\.[^\s/]+(\/\S*)?$/i.test(s)) return { url: s }
+    if (/%[\da-f]{2}/i.test(s)) try { s = decodeURIComponent(s) } catch { /* 名字里本来就有百分号 */ }
+    if (/^[a-z][a-z\d+.-]*:|^[/\\]|^[a-z]:/i.test(s) || !PIC_EXT.test(s) || s.length > 400) return null
+    return { file: s.replace(/\\/g, '/').replace(/^\.\//, '') }
+  }
+  const looksPic = (c) => { const r = picRef(c); return !!r && (!!r.file || PIC_EXT.test(r.url.replace(/[?#].*$/, ''))) }
+  /** 图片可能在的几个位置：先按词书所在的文件夹算，再按笔记库根目录算。跑出笔记库的不要。 */
+  function picPaths(file, book) {
+    const join = (dir) => { const out = []; for (const k of [...dir.split('/'), ...file.split('/')]) { if (!k || k === '.') continue; if (k === '..') { if (!out.length) return ''; out.pop() } else out.push(k) } return out.join('/') }
+    return [...new Set([join(book.split('/').slice(0, -1).join('/')), join('')])].filter(Boolean)
+  }
   const headRole = (c) => (HEAD.find((h) => h[1].test(clean(c))) || [])[0]
   const SEP = { tab: '\t', comma: ',', semicolon: ';', space: ' ', pipe: '|', colon: ':' }
-  const strip = (c) => clean(unxml(c.replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\[sound:[^\]]*\]/g, '')))
+  const strip = (c) => clean(unxml(c.replace(/^\s*<img\b[^>]*>\s*$/i, (m) => picRef(m)?.url || picRef(m)?.file || '').replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\[sound:[^\]]*\]/g, '')))
   /** 文字 → { fmt, rows, head, roles, lang }；认不出返回 null。 */
   function parseText(raw, name) {
     let s = String(raw).replace(/^\uFEFF/, ''), d = null, plain = false, html = false, anki = false, colNames = null
@@ -174,6 +190,7 @@ const core = (() => {
     cols.forEach((c, i) => {
       if (roles[i]) return
       if (!c.length) return put(i, 'skip')
+      if (!used.pic && c.filter(looksPic).length / c.length > 0.6) return put(i, 'pic')
       if (!used.word && frac(c, IPA) <= 0.6 && frac(c, /^[\d\s.,:/-]+$/) < 0.6) return put(i, 'word')
       if (!used.ph && (frac(c, IPA) > 0.5 || (kana && frac(c, /^[\u3040-\u30ffー]+$/) > 0.6))) return put(i, 'ph')
       if (!used.ex && avg(c) > (kana ? 4.5 : 18) && (kana ? frac(c, KANA) > 0.6 : frac(c, /^[\x20-\u024f’“”—]+$/) > 0.6)) return put(i, 'ex')
@@ -203,10 +220,10 @@ const core = (() => {
     for (const r of im.rows) {
       const id = kid(im.lang, r[wi]); if (!id) continue
       const g = (role) => (at(role) < 0 ? '' : r[at(role)] || ''), own = Object.fromEntries(extra.filter((c) => r[c.i]).map((c) => [c.i, r[c.i]]))
-      const now = { mean: g('mean'), ph: g('ph').replace(/^[/[]|[/\]]$/g, ''), ex: g('ex') }, old = seen.get(id)
+      const now = { mean: g('mean'), ph: g('ph').replace(/^[/[]|[/\]]$/g, ''), ex: g('ex'), pic: picRef(g('pic')) ? g('pic') : '' }, old = seen.get(id)
       if (old) { // 重复的合成一行：前面空着的才拿后面的补
         dup.push(old.w)
-        for (const k of ['mean', 'ph', 'ex']) if (!old[k]) old[k] = now[k]
+        for (const k of ['mean', 'ph', 'ex', 'pic']) if (!old[k]) old[k] = now[k]
         for (const k in own) if (!old.own[k]) old.own[k] = own[k]
         continue
       }
@@ -225,10 +242,10 @@ const core = (() => {
   // ── 词书 = 数据库 ───────────────────────────────────────────────────────
   // 语言写在单词列的 id 里：表发给别人、改名、挪走以后还认得出来。
   const WORD_COL = /^vocab-word-([a-z]{2,3})$/
-  const COL = { mean: 'vocab-mean', ph: 'vocab-ph', ex: 'vocab-ex', status: 'vocab-status', due: 'vocab-due', miss: 'vocab-miss' }
+  const COL = { mean: 'vocab-mean', ph: 'vocab-ph', ex: 'vocab-ex', status: 'vocab-status', due: 'vocab-due', miss: 'vocab-miss', pic: 'vocab-pic' }
   const NAMES = {
-    zh: { word: '单词', mean: '释义', ph: '音标', kana: '假名', ex: '例句', status: '状态', due: '下次复习', miss: '记错' },
-    en: { word: 'Word', mean: 'Meaning', ph: 'Phonetic', kana: 'Kana', ex: 'Example', status: 'Status', due: 'Next review', miss: 'Missed' },
+    zh: { word: '单词', mean: '释义', ph: '音标', kana: '假名', ex: '例句', pic: '图片', status: '状态', due: '下次复习', miss: '记错' },
+    en: { word: 'Word', mean: 'Meaning', ph: 'Phonetic', kana: 'Kana', ex: 'Example', pic: 'Picture', status: 'Status', due: 'Next review', miss: 'Missed' },
   }
   const ST = { new: ['未学', 'New'], learning: ['在学', 'Learning'], known: ['已掌握', 'Known'], easy: ['太简单', 'Too easy'] }
   const stKey = (v) => (v === undefined || v === null || v === '' ? '' : Object.keys(ST).find((k) => ST[k].includes(v)) || `?${v}`)
@@ -244,7 +261,7 @@ const core = (() => {
     return {
       version: 2, name,
       columns: [
-        { id: word, name: n.word, type: 'text' }, { id: COL.mean, name: n.mean, type: 'text' }, { id: COL.ph, name: lang === 'ja' ? n.kana : n.ph, type: 'text' }, { id: COL.ex, name: n.ex, type: 'text' },
+        { id: word, name: n.word, type: 'text' }, { id: COL.mean, name: n.mean, type: 'text' }, { id: COL.ph, name: lang === 'ja' ? n.kana : n.ph, type: 'text' }, { id: COL.ex, name: n.ex, type: 'text' }, ...(words.some((x) => x.pic) ? [{ id: COL.pic, name: n.pic, type: 'file' }] : []),
         ...xs.map((c) => ({ id: c.id, name: c.name, type: 'text' })), ...stCols(ui),
       ],
       rows: words.map((x) => {
@@ -252,6 +269,7 @@ const core = (() => {
         if (x.mean) cells[COL.mean] = x.mean
         if (x.ph) cells[COL.ph] = x.ph
         if (x.ex) cells[COL.ex] = x.ex
+        if (x.pic) { const r = picRef(x.pic); if (r) cells[COL.pic] = r.url || r.file }
         for (const c of xs) if (x.own?.[c.i]) cells[c.id] = x.own[c.i]
         return { id: next(), cells }
       }),
@@ -262,13 +280,13 @@ const core = (() => {
     const have = new Set(db.columns.map((c) => c.id)), add = stCols(ui).filter((c) => !have.has(c.id))
     return add.length ? { ...db, columns: [...db.columns, ...add] } : null
   }
-  /** 这张表是不是词书；是就给出各列在哪。link = 用户指定过的 { lang, word, mean, ph, ex }。 */
+  /** 这张表是不是词书；是就给出各列在哪。link = 用户指定过的 { lang, word, mean, ph, ex, pic }。 */
   function bookMap(db, link) {
     if (!db || db.kind === 'notes') return null
     const has = (id) => (id && db.columns.some((c) => c.id === id) ? id : ''), own = db.columns.find((c) => WORD_COL.test(c.id)), st = { status: has(COL.status), due: has(COL.due), miss: has(COL.miss) }
-    if (own) return { lang: WORD_COL.exec(own.id)[1], word: own.id, mean: has(COL.mean), ph: has(COL.ph), ex: has(COL.ex), ...st }
+    if (own) return { lang: WORD_COL.exec(own.id)[1], word: own.id, mean: has(COL.mean), ph: has(COL.ph), ex: has(COL.ex), pic: has(COL.pic), ...st }
     if (!link || !has(link.word)) return null
-    return { lang: link.lang, word: link.word, mean: has(link.mean), ph: has(link.ph), ex: has(link.ex), ...st, linked: true }
+    return { lang: link.lang, word: link.word, mean: has(link.mean), ph: has(link.ph), ex: has(link.ex), pic: has(link.pic) || has(COL.pic), ...st, linked: true }
   }
   const text = (v) => (Array.isArray(v) ? v.join('，') : v === undefined || v === null || typeof v === 'boolean' ? '' : String(v))
   const rowWord = (db, map, r) => text(r.cells[map.word] ?? (db.columns[0]?.id === map.word ? r.name : ''))
@@ -281,7 +299,7 @@ const core = (() => {
       rows.push({ id, row: r.id, now: [text(r.cells[map.status]), text(r.cells[map.due]), text(r.cells[map.miss])] })
       if (byId.has(id)) continue
       const g = (k) => (map[k] ? clean(text(r.cells[map[k]])) : ''), raw = map.mean ? text(r.cells[map.mean]) : '', d = map.lang === 'en' && (!raw || !g('ph')) ? dict(id) : undefined
-      const x = { id, row: r.id, lang: map.lang, w, art, raw, m: parseMean(raw || d?.m || ''), ph: g('ph') || d?.ph || '', ex: g('ex'), extra: extra.map((c) => [c.name, text(r.cells[c.id])]).filter((e) => e[1]) }
+      const x = { id, row: r.id, lang: map.lang, w, art, raw, m: parseMean(raw || d?.m || ''), ph: g('ph') || d?.ph || '', ex: g('ex'), pic: map.pic ? picRef(r.cells[map.pic]) : null, book: db.path, extra: extra.map((c) => [c.name, text(r.cells[c.id])]).filter((e) => e[1]) }
       words.push(x); byId.set(id, x)
     }
     return { path: db.path, name: db.name, lang: map.lang, map, words, byId, rows, cols: db.columns.map((c) => c.id) }
@@ -420,6 +438,107 @@ const core = (() => {
     return edits.every((e) => { const r = rows.get(e.row); return !r || kid(map.lang, rowWord(db, map, r)) !== e.id || e.set.every((k) => !db.columns.some((c) => c.id === ids[k]) || text(r.cells[ids[k]]) !== e.from[k]) })
   }
 
+  // ── 配图 ────────────────────────────────────────────────────────────────
+  // 索引只往后加，同一个词以最后一条为准：
+  // own 用户放的图；none 用户不要图；net 搜来的（u = 用户自己挑的）；miss 搜过，没有合适的；todo 只写好了画面。
+  // 「*图库名」的几条记「这家先别搜了」：why = quota 当天次数用完、bad key 不对、'' 又能用了。
+  const PIC_HEADER = JSON.stringify({ v: 1, kind: 'vocab-pics' }), PIC_FILE = /^pics\/(net|own)\/[\w-]+\.(jpg|png|webp|gif|avif)$/, MISS_DAYS = 30
+  function parsePics(raw) {
+    const map = new Map(), stops = new Map()
+    if (raw === null || raw === undefined) return { map, stops, last: 0, fresh: true }
+    const lines = String(raw).split('\n').filter((l) => l.trim()); let head, bad = 0, last = 0
+    try { head = JSON.parse(lines[0]) } catch { throw fail('pics') }
+    if (head?.kind !== 'vocab-pics' || head.v !== 1) throw fail('pics')
+    for (const l of lines) {
+      let o
+      try { o = JSON.parse(l) } catch { bad++; continue }
+      if (o?.kind === 'vocab-pics') continue
+      if (typeof o?.id !== 'string' || !Number.isFinite(o.t)) { bad++; continue }
+      if (o.id[0] === '*') stops.set(o.id.slice(1), o)
+      else if (!['own', 'none', 'net', 'miss', 'todo'].includes(o.k) || (['own', 'net'].includes(o.k) && !PIC_FILE.test(o.f))) { bad++; continue } else map.set(o.id, o)
+      last = Math.max(last, o.t)
+    }
+    if (bad > 3 && bad > lines.length * 0.02) throw fail('pics')
+    return { map, stops, last, fresh: false }
+  }
+  /**
+   * 一个词用哪张图，找到就停：用户定过的 → 词书自带的 → 以前搜到的。都没有返回 null。
+   * dead(地址) = 这张图打不开；词书里的地址带上 paths，由调用方逐个试。
+   */
+  function picOf(x, e, dead = () => false) {
+    const saved = (e?.k === 'own' || e?.k === 'net') && !dead(e.f) ? { from: e.k, file: e.f, by: e.by || '', lic: e.lic || '', src: e.src || '', url: e.url || '' } : null
+    if (saved && (e.k === 'own' || e.u)) return saved
+    if (e?.k === 'none') return { from: 'none' }
+    if (x.pic?.url && !dead(x.pic.url)) return { from: 'book', url: x.pic.url }
+    const path = x.pic?.file && picPaths(x.pic.file, x.book).find((p) => !dead(p)); if (path) return { from: 'book', path }
+    return saved
+  }
+  /** 要不要替这个词去搜：上面三样都没有，也没有刚搜过却没有合适的。 */
+  const picNeed = (x, e, now, dead) => usable(x) && !picOf(x, e, dead) && !(e?.k === 'miss' && now - e.t < MISS_DAYS * 864e5)
+  const cleanScene = (s) => clean(String(s ?? '').replace(/[^\p{L}\p{N}\s'’,-]/gu, ' ')).split(' ').slice(0, 10).join(' ').slice(0, 90).trim()
+
+  // 给模型的两段话。词和候选图的标题都当数据放在 selection 里，不拼进指令
+  const askScenes = (list) => ({
+    prompt: `Each item in the selection is a word from a vocabulary book, with the exact meaning the learner is studying. For each item, write one short English phrase to type into a stock photo search, describing a single real scene in which a learner can SEE that meaning.
+Rules:
+- 2 to 6 plain English words. Name concrete, visible things: objects, people, animals, places, actions.
+- Follow the given meaning and part of speech, not other meanings of the word. For an abstract word, pick one everyday situation that shows it (to hinder: "fallen tree blocking road"; to reconcile: "two people shaking hands").
+- Do not use the word itself unless it names a visible thing.
+- No text, logos, brands, maps, charts, flags, religious or political symbols, celebrities, violence, nudity, illness or injury.
+- If no photo could show the meaning (articles, conjunctions, most grammar words), use an empty string.
+Return only a JSON array with one entry per item, like [{"i":1,"scene":"fallen tree blocking road"}]. No code fence, no comments.`,
+    selection: JSON.stringify(list.map((x, k) => ({ i: k + 1, word: x.art + x.w, language: LANGS[x.lang]?.en || x.lang, meaning: x.m.slice(0, 2).map((m) => `${m.pos} ${m.m}`.trim()).join('; ').slice(0, 160), ...(x.ex ? { example: x.ex.slice(0, 160) } : {}) }))),
+  })
+  const grabJson = (text) => { const s = String(text ?? ''), a = s.indexOf('['), b = s.lastIndexOf(']'); if (a < 0 || b < a) return null; try { return JSON.parse(s.slice(a, b + 1)) } catch { return null } }
+  /** → 第几个词 → 画面。整段读不出来返回 null；空字符串 = 模型说这个意思拍不出来。 */
+  function readScenes(text, n) {
+    const list = grabJson(text); if (!Array.isArray(list)) return null
+    const out = new Map(); for (const o of list) if (Number.isInteger(o?.i) && o.i > 0 && o.i <= n && typeof o.scene === 'string') out.set(o.i - 1, cleanScene(o.scene))
+    return out
+  }
+  const askPick = (x, scene, list) => ({
+    prompt: `The selection describes a vocabulary card and some photos found by searching for "scene". You cannot see the photos; judge by their titles and tags only. Choose the photos that would help a learner see the given meaning.
+- A photo fits when its title or tags clearly say it shows the scene, or something that shows the same meaning just as well.
+- Leave out photos about something else, and drawings, maps, logos, book covers, documents, or a person, band or product that merely shares a name.
+- When unsure, leave it out. No photo is better than a misleading one.
+Return only a JSON array of photo numbers, best first, at most three, like [4,1]. Return [] if none fits.`,
+    selection: JSON.stringify({ word: x.art + x.w, meaning: x.m.slice(0, 2).map((m) => `${m.pos} ${m.m}`.trim()).join('; ').slice(0, 160), scene, photos: list.map((c, k) => ({ n: k + 1, title: c.title.slice(0, 120), tags: c.tags.slice(0, 12).join(', ').slice(0, 200) })) }),
+  })
+  /** → 候选的下标，最合适的在前。读不出来返回 null，和「都不合适」分开。 */
+  function readPick(text, n) { const list = grabJson(text); return Array.isArray(list) ? [...new Set(list.filter((k) => Number.isInteger(k) && k > 0 && k <= n).map((k) => k - 1))].slice(0, 3) : null }
+
+  // 图库。每家：网址、把结果认成同一种样子、把回应归类。发出去的只有画面那句话
+  const webUrl = (u) => (/^https:\/\//i.test(u || '') ? String(u) : ''), hostOf = (u) => (/^https:\/\/([^/:?#]+)/i.exec(u || '') || [])[1]?.toLowerCase() || ''
+  const licName = (l, v) => (!l ? '' : l === 'cc0' ? 'CC0' : l === 'pdm' ? 'Public domain' : `CC ${String(l).toUpperCase()}${v ? ` ${v}` : ''}`)
+  const STOCK = {
+    pixabay: {
+      name: 'Pixabay', hosts: ['pixabay.com', 'cdn.pixabay.com'],
+      url: (q, key) => `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&image_type=photo&safesearch=true&per_page=9`,
+      list: (d) => (d?.hits || []).map((h) => ({ id: `px${h.id}`, title: '', tags: clean(h.tags).split(/\s*,\s*/).filter(Boolean), by: clean(h.user), lic: 'Pixabay License', url: webUrl(h.pageURL), img: webUrl(h.webformatURL), small: webUrl(h.previewURL) })),
+      say: (status, body) => (status === 200 ? 'ok' : status === 400 && /invalid or missing api key/i.test(body) ? 'bad' : status === 429 ? 'busy' : 'down'),
+      left: () => null,
+    },
+    openverse: {
+      name: 'Openverse', hosts: ['api.openverse.org'],
+      url: (q) => `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=9&license_type=commercial&mature=false`,
+      list: (d) => (d?.results || []).map((h) => ({ id: `ov${h.id}`, title: clean(h.title), tags: (h.tags || []).map((g) => clean(g?.name)).filter(Boolean), by: clean(h.creator), lic: licName(h.license, h.license_version), url: webUrl(h.foreign_landing_url), img: webUrl(h.thumbnail), small: '' })),
+      // 429 有两种：当天的次数用完，或者一分钟里发得太快
+      say: (status, body, head) => (status === 200 ? 'ok' : status === 429 ? (+head['x-ratelimit-available-anon_search'] > 0 ? 'busy' : 'quota') : 'down'),
+      left: (head) => { const v = head['x-ratelimit-available-anon_search']; return v === undefined || v === '' || !Number.isFinite(+v) ? null : +v },
+    },
+  }
+  /** 图片地址只收这家自己的主机，别的宿主本来也不让去。 */
+  const readStock = (src, d) => STOCK[src].list(d).filter((c) => c.img && STOCK[src].hosts.includes(hostOf(c.img))).map((c) => ({ ...c, src: STOCK[src].name, small: STOCK[src].hosts.includes(hostOf(c.small)) ? c.small : c.img }))
+  /** 看开头几个字节认图片种类，不信名字和响应头。 */
+  function picKind(b) {
+    if (!b || b.length < 12) return ''
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg'
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png'
+    const s = String.fromCharCode(...b.subarray(0, 12))
+    return s.startsWith('GIF8') ? 'gif' : s.startsWith('RIFF') && s.endsWith('WEBP') ? 'webp' : s.slice(4, 8) === 'ftyp' && /avi[fs]/.test(s.slice(8)) ? 'avif' : ''
+  }
+  const hash = (s) => { let a = 0x811c9dc5, b = 0x1505; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0 } return (a >>> 0).toString(36) + (b >>> 0).toString(36) }
+
   // ── 判分 ────────────────────────────────────────────────────────────────
   const letters = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M}]/gu, '')
   const fold = (s) => letters(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').toLowerCase()
@@ -545,5 +664,6 @@ const core = (() => {
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
     grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, picKind, hash,
   }
 })()

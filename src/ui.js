@@ -23,6 +23,12 @@ const exHtml = (x) => { if (!x.ex) return ''; const [a, w, z] = core.splitEx(x.e
 const pairs = (list) => list.map((p) => `<div class="vw-pair"><b>${esc(p[0])}</b><span>${esc(p[1])}</span></div>`).join('')
 const title = (x) => `${x.lang === 'ja' && x.ph ? `<div class="vw-kana" lang="ja">${esc(x.ph)}</div>` : ''}<h1 class="vw-w" lang="${x.lang}">${esc(disp(x))}</h1>`
 const means = (x) => `<div class="vw-means">${x.m.map((k, i) => `<div><small>${esc(k.pos)}</small><span class="${i ? 'n' : ''}">${i ? esc(k.m) : `<b>${esc(k.m)}</b>`}</span></div>`).join('')}</div>`
+/** 配图。没有就什么都不画，也不留空位。 */
+function fig(x) {
+  const p = picFor(x), src = p && picSrc(p); if (!src) return ''
+  const by = p.from === 'own' ? t('picMine') : p.from === 'book' ? t('picBook') : [p.src, p.lic, p.by].filter(Boolean).join(' · ')
+  return `<figure class="vw-fig"><img src="${esc(src)}" data-pic="${esc(picKeyOf(p))}" alt="${esc(disp(x))}" draggable="false"><button class="sw" data-a="swap" data-id="${esc(x.id)}" aria-label="${t('swap')}"><span>${t('swap')}</span></button><figcaption>${p.url && p.from === 'net' ? `<button data-go="${esc(p.url)}" title="${esc(by)}">${esc(by)}</button>` : esc(by)}</figcaption></figure>`
+}
 function phon(x) {
   const v = ic('volume', 15), ph = x.lang !== 'ja' && x.ph ? `/${esc(x.ph)}/` : '', one = (tag, s, sm) => `<button data-a="say" data-l="${tag}" aria-label="${t('play')} ${esc(sm || '')}">${sm ? `<small>${sm}</small>` : ''}${s}${v}</button>`
   const uk = x.lang === 'en' && voiceFor('en-GB'), us = x.lang === 'en' && voiceFor('en-US')
@@ -84,7 +90,7 @@ const PAGE = {
     const b = book(), c = counts(), d = new Date(), loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', gone = !S.nav || !desktop(), lack = b ? b.words.filter((x) => !core.usable(x)).length : 0
     return `<div class="vw-in vw-home" ${gone ? 'data-dock' : ''}><div style="position:absolute;left:0;right:0;top:0">${top('', `<button class="vw-btn sq" data-a="look" aria-label="${t('more')}">${ic('more')}</button>`, '')}</div><div class="vw-date vw-card"><b>${d.toLocaleDateString(loc, { month: 'long', day: 'numeric' })}</b><span>${d.toLocaleDateString(loc, { weekday: 'long' })} · ${c.streak ? t('streak', { n: c.streak }) : t('firstDay')}</span></div>
       <div class="vw-two"><button class="vw-card" data-a="learn"><i>${t('learn')}<small>${esc(b?.name || '')}</small></i><b>${c.new}</b><em>${t('todo')}</em>${!c.new && c.fresh ? `<u>${t('allDone')} · ${t('moreGroup')}</u>` : lack ? `<u>${t('needMean', { n: lack })}</u>` : ''}</button><button class="vw-card" data-a="review"><i>${t('review')}</i><b>${c.review}</b><em>${t('todo')}</em>${c.later ? `<u>${t('later', { n: c.later })}</u>` : ''}</button></div>
-      ${gone ? `<div class="vw-dock vw-card">${[['books', 'book-open'], ['modes', 'list-checks']].map((a) => `<button class="vw-btn" data-a="${a[0]}">${ic(a[1])}${t(a[0])}</button>`).join('')}</div>` : ''}${warn()}</div>`
+      ${askPics() ? `<div class="vw-ask vw-card"><span>${t('askPics')}</span><button class="vw-btn" data-a="nopics">${t('askNo')}</button><button class="vw-btn fill" data-a="yespics">${t('askYes')}</button></div>` : ''}${gone ? `<div class="vw-dock vw-card">${[['books', 'book-open'], ['modes', 'list-checks']].map((a) => `<button class="vw-btn" data-a="${a[0]}">${ic(a[1])}${t(a[0])}</button>`).join('')}</div>` : ''}${warn()}</div>`
   },
   learn() {
     const { g, q } = study; if (!q) return ''
@@ -93,7 +99,7 @@ const PAGE = {
     const head = top(mid, tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`, 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const more = extraHtml(x), side = !!info?.isOpen, open = !side && more && (S.set.rich || narrow())
-    return `<div class="vw-in">${head}<div class="vw-col"><div class="vw-scroll" data-keep="card"><div class="vw-chead"><div>${title(x)}${phon(x)}${means(x)}</div></div>${x.ex ? `<div class="vw-c vw-card">${exHtml(x)}</div>` : ''}${open ? `<div class="vw-sec">${t('extra')}</div><div class="vw-c vw-card vw-stack">${more}</div>` : ''}</div>
+    return `<div class="vw-in">${head}<div class="vw-col"><div class="vw-scroll" data-keep="card"><div class="vw-chead"><div>${title(x)}${phon(x)}${means(x)}</div>${fig(x)}</div>${x.ex ? `<div class="vw-c vw-card">${exHtml(x)}</div>` : ''}${open ? `<div class="vw-sec">${t('extra')}</div><div class="vw-c vw-card vw-stack">${more}</div>` : ''}</div>
       ${foot(`<button class="vw-btn lg" data-a="info" ${side ? 'data-on' : ''}>${ic('book-open')}${t('info')}</button><button class="vw-pri" data-a="next">${t('next')}</button>`, t(canSay() ? 'kCard' : 'kCardM'))}</div></div>`
   },
   summary() {
@@ -117,6 +123,8 @@ const PAGE = {
   imp: () => `<div class="vw-in">${top(`<b>${t('imT')}</b>`, '', 'books')}<div class="vw-page" data-keep="imp"><div class="vw-wrap"><div class="vw-imp"><div class="vw-drop"><textarea spellcheck="false" data-k="raw" data-in="raw" aria-label="${t('drop')}" placeholder="${t('drop')}">${esc(I.raw)}</textarea><div><button class="vw-btn fill" data-a="pickfile">${ic('upload', 15)}${t('pick')}</button><span class="vw-mut vw-meta" style="margin-left:6px">${esc(I.file)}</span></div></div>
     <div class="vw-sup"><div class="vw-mut vw-meta">${t('kindsT')}</div>${['txt', 'csv', 'xls', 'anki'].map((k) => `<div>${t(`f_${k}`)}<small>${t(`f_${k}D`)}</small></div>`).join('')}</div></div><div class="vw-out">${impHtml()}</div></div></div></div>`,
 }
+/** 首页那张小卡：有词书、开关没动过、这台设备上用得了，才出现。 */
+const askPics = () => S.set.pics === null && S.setOk && P.ok === true && S.books.length > 0 && canPics()
 const warnText = () => (S.saveFail ? t('n.save') : S.note || (S.bad ? t('n.bad', { n: S.bad }) : !S.setOk ? t('n.set') : ''))
 const warn = () => { const w = warnText(); return w ? `<div class="vw-warn">${esc(w)}</div>` : '' }
 let narrow = () => false
@@ -191,8 +199,8 @@ async function linkDialog() {
   let tables
   try { tables = (await allTables(S.home)).filter((d) => d.kind === 'table' && !core.bookMap(d, S.links[d.path])) } catch (e) { return say(errText(e), { level: 'warning', key: 'vocab' }) }
   if (!tables.length) return say(t('linkNone'), { key: 'vocab' })
-  const p = { path: tables[0].path }, texts = (d) => d.columns.filter((c) => ['text', 'url'].includes(c.base)), T = () => tables.find((d) => d.path === p.path)
-  const guess = () => { const d = T(), cs = texts(d), r = core.shape(d.rows.slice(0, 200).map((x) => cs.map((c) => core.clean(core.text(x.cells[c.id])))).filter((x) => x.some(Boolean)), { head: cs.map((c) => c.name) }), at = (k) => (r ? cs[r.roles.indexOf(k)]?.id || '' : ''); Object.assign(p, { word: at('word') || cs[0]?.id || '', mean: at('mean'), ph: at('ph'), ex: at('ex'), lang: r?.lang || 'en' }) }
+  const p = { path: tables[0].path }, texts = (d) => d.columns.filter((c) => ['text', 'url', 'file'].includes(c.base)), T = () => tables.find((d) => d.path === p.path)
+  const guess = () => { const d = T(), cs = texts(d), r = core.shape(d.rows.slice(0, 200).map((x) => cs.map((c) => core.clean(core.text(x.cells[c.id])))).filter((x) => x.some(Boolean)), { head: cs.map((c) => c.name) }), at = (k) => (r ? cs[r.roles.indexOf(k)]?.id || '' : ''); Object.assign(p, { word: at('word') || cs[0]?.id || '', mean: at('mean'), ph: at('ph'), ex: at('ex'), pic: at('pic'), lang: r?.lang || 'en' }) }
   guess()
   ctx.ui.openDialog({ title: t('linkT'), body: t('linkNote'), width: 'md', mount(el) {
     const box = document.createElement('div'); box.className = 'vwd'; el.append(box); let ctl = []
@@ -207,7 +215,7 @@ async function linkDialog() {
     paint(); return () => ctl.forEach((c) => c.dispose())
   }, actions: [{ label: t('cancel') }, { label: t('linkGo'), primary: true, run: async () => {
     if (!p.word) return false
-    try { const { path, ...link } = p; for (const k of ['mean', 'ph', 'ex']) if (link[k] === link.word) link[k] = ''; await linkBook(path, link); S.page = 'books'; redraw() } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false }
+    try { const { path, ...link } = p; for (const k of ['mean', 'ph', 'ex', 'pic']) if (link[k] === link.word) link[k] = ''; await linkBook(path, link); S.page = 'books'; redraw() } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }); return false }
   } }] })
 }
 const addMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [
@@ -226,18 +234,19 @@ function bookMenu(anchor, path) {
 let setRead = false
 async function loadSet() {
   try { const d = await ctx.loadData?.(), left = S.set.left; if (d && typeof d === 'object') S.set = { ...DEFAULTS, ...d, on: { ...DEFAULTS.on, ...d.on }, ...(setRead ? { left } : {}) }; setRead = S.setOk = true } catch (e) { S.setOk = false; console.error('[vocab] 设置读不出来', e) }
-  redraw()
+  redraw(); picSwitched()
 }
 async function saveSet(patch) {
   if (!setRead && S.setOk) await setReady // 刚启动还没读完就改：等读完再改，不然会被读到的旧值盖掉
-  Object.assign(S.set, patch); redraw()
+  Object.assign(S.set, patch); redraw(); if ('pics' in patch) picSwitched()
   if (!S.setOk) return
   try { await ctx.saveData?.(S.set); bus?.postMessage('set') } catch (e) { console.error('[vocab] 设置没存上', e); say(t('n.set'), { level: 'warning', key: 'vocab' }) }
 }
 const BGS = ['paper', 'ink', 'none'], pickOf = (list, value, onChange) => ({ value: String(value), options: [...new Set([...list, value])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: String(n) })), onChange: (v) => saveSet(onChange(+v)) })
 const lookMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [{ section: t('bg') }, ...BGS.map((k) => ({ label: t(`bg_${k}`), checked: S.set.bg === k, run: () => saveSet({ bg: k }) })), { section: t('daily') }, ...[10, 20, 30, 50].map((n) => ({ label: t('words', { n }), checked: S.set.daily === n, run: () => saveSet({ daily: n }) }))])
-const cardMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [{ section: t('mode') }, ...[false, true].map((r) => ({ label: t(r ? 'rich' : 'simple'), checked: S.set.rich === r, run: () => saveSet({ rich: r }) }))])
+const cardMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [...(study.q?.phase === 'card' && study.word() ? [{ icon: 'image', label: t(picFor(study.word()) ? 'swap' : 'addPic'), run: () => picDialog(study.word()) }] : []), { section: t('mode') }, ...[false, true].map((r) => ({ label: t(r ? 'rich' : 'simple'), checked: S.set.rich === r, run: () => saveSet({ rich: r }) }))])
 function mountSettings(page) {
+  let pic = null
   const draw = () => page.update({ groups: [
     { id: 'set', title: t('set'), items: [
       { type: 'segmented', id: 'daily', title: t('daily'), desc: t('dailyD'), ...pickOf([10, 20, 30, 50], S.set.daily, (n) => ({ daily: n })) }, { type: 'segmented', id: 'group', title: t('group'), ...pickOf([5, 10, 15, 20], S.set.group, (n) => ({ group: n })) },
@@ -245,8 +254,9 @@ function mountSettings(page) {
     ] },
     { id: 'kinds', title: t('kinds'), items: Object.entries(core.KINDS).filter(([, d]) => !d.always).map(([k]) => ({ type: 'switch', id: k, title: t(`t_${k}`), desc: t(`d_${k}`), value: !!S.set.on[k], onChange: (v) => saveSet({ on: { ...S.set.on, [k]: v } }) })) },
     { id: 'look', title: t('look'), items: [{ type: 'segmented', id: 'bg', title: t('bg'), value: S.set.bg, options: BGS.map((k) => ({ value: k, label: t(`bg_${k}`) })), onChange: (v) => saveSet({ bg: v }) }] },
+    ...(pic?.group() || []),
   ] })
-  draw(); listeners.add(draw); return () => listeners.delete(draw)
+  pic = picSettings(draw); draw(); listeners.add(draw); return () => { listeners.delete(draw); pic.stop() }
 }
 
 // ── 主视图 ──
@@ -291,7 +301,7 @@ function mountMain(el, view) {
       if (n.dataset.ctl === 'lang') put(n, { value: I.r.lang, label: t('lang'), options: langOpts(), onChange: (v) => { I.r.lang = v; impSum(); draw() } })
       if (n.dataset.ctl === 'role') {
         const i = +n.dataset.i
-        put(n, { value: I.r.roles[i], label: t('colN', { n: i + 1 }), options: ['word', 'mean', 'ph', 'ex', 'own', 'skip'].map((k) => ({ value: k, label: t(k === 'ph' && I.r.lang === 'ja' ? 'r_kana' : `r_${k}`) })), onChange: (v) => { if (!['own', 'skip'].includes(v)) I.r.roles = I.r.roles.map((q) => (q === v ? 'own' : q)); I.r.roles[i] = v; impSum(); draw() } })
+        put(n, { value: I.r.roles[i], label: t('colN', { n: i + 1 }), options: ['word', 'mean', 'ph', 'ex', 'pic', 'own', 'skip'].map((k) => ({ value: k, label: t(k === 'ph' && I.r.lang === 'ja' ? 'r_kana' : `r_${k}`) })), onChange: (v) => { if (!['own', 'skip'].includes(v)) I.r.roles = I.r.roles.map((q) => (q === v ? 'own' : q)); I.r.roles[i] = v; impSum(); draw() } })
       }
     }
   }
@@ -315,7 +325,7 @@ function mountMain(el, view) {
   const wordMenu = (anchor, id) => {
     const st = core.statusOf(S.cards.get(id)), x = book(W.path)?.byId.get(id); if (!x) return
     ctx.ui.contextMenu({ anchor, align: 'end' }, [
-      ...(env.voice(x.lang) ? [{ icon: 'volume', label: t('play'), run: () => speak(disp(x), L(x.lang).tag) }] : []), { icon: 'page', label: t('openRow'), run: () => recordDialog(book(W.path), x) }, { separator: true },
+      ...(env.voice(x.lang) ? [{ icon: 'volume', label: t('play'), run: () => speak(disp(x), L(x.lang).tag) }] : []), { icon: 'page', label: t('openRow'), run: () => recordDialog(book(W.path), x) }, { icon: 'image', label: t(picFor(x) ? 'swap' : 'addPic'), run: () => picDialog(x) }, { separator: true },
       ...(st === 'easy' ? [] : [{ icon: 'check', label: t('easy'), run: () => setStatus(id, 'easy') }]), ...(st === 'new' ? [] : [{ icon: 'refresh', label: t('setNew'), run: () => setStatus(id, 'new') }]),
     ])
   }
@@ -323,6 +333,7 @@ function mountMain(el, view) {
   const ACT = {
     home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
     say: (d) => study.say(d.l), hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
+    swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
   }
   box.addEventListener('click', (e) => {
@@ -333,6 +344,7 @@ function mountMain(el, view) {
     if (d.use) { useBook(d.use); return say(t('using', { b: book().name }), { key: 'vocab' }) }
     if (d.bm) return bookMenu(n, d.bm)
     if (d.wm) return wordMenu(n, d.wm)
+    if (d.go) return void window.open(d.go, '_blank')
     if (d.kd) return saveSet({ on: { ...S.set.on, [d.kd]: !S.set.on[d.kd] } })
     if (d.try) return begin('try', d.try)
     if (d.a) ACT[d.a]?.(d, n)
@@ -351,6 +363,7 @@ function mountMain(el, view) {
   box.addEventListener('input', (e) => { if (!e.isComposing) onIn(e.target) })
   box.addEventListener('compositionstart', () => { composing = true })
   box.addEventListener('compositionend', (e) => { composing = false; onIn(e.target); if (late) { late = false; draw() } })
+  box.addEventListener('error', picBroken, true)
   box.addEventListener('submit', async (e) => { e.preventDefault(); const b = book(W.path); if (b && (await addWord(b, W.aw, W.am))) { W.aw = ''; W.am = ''; draw(); main.querySelector('[data-k="aw"]')?.focus() } })
   box.addEventListener('focusout', (e) => { const id = e.target.dataset?.mean; if (!id) return; const b = book(W.path), x = b?.byId.get(id); if (x) setMean(b, x, core.clean(e.target.value)); setTimeout(() => { if (late) { late = false; draw() } else drawList() }, 0) })
   box.addEventListener('scroll', (e) => { if (e.target.matches?.('[data-list]')) requestAnimationFrame(drawList) }, true)
@@ -405,13 +418,18 @@ function mountNav(el, view) {
 function mountInfo(el) {
   const box = document.createElement('div'); box.className = 'vw'; box.style.cssText = 'overflow:auto;background:transparent'; el.append(box)
   let rec = null, at = ''
+  // 图单独换：整块重画会打断正在写的笔记
+  const pic = (x) => { const n = box.querySelector('[data-fig]'), h = x ? fig(x) : ''; if (n && n._h !== h) { n._h = h; n.innerHTML = h } }
+  box.addEventListener('error', picBroken, true)
+  box.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset, x = study.word(); if (d?.go) window.open(d.go, '_blank'); else if (d?.a === 'swap' && x) picDialog(x) })
   const draw = () => {
     const q = study.q, x = study.word(), b = x && S.books.find((k) => k.byId.get(x.id)?.row === x.row), lock = !x ? 'noWord' : q.phase === 'ask' || q.phase === 'retype' ? 'after' : '', key = lock || `${x.id}|${q.phase === 'card'}|${uiLang()}`
-    if (key === at) return
+    if (key === at) return pic(lock || q.phase === 'card' ? null : x)
     at = key; rec?.dispose(); rec = null
     if (lock) { box.innerHTML = `<div class="vw-empty">${t(lock)}</div>`; return }
     const lean = q.phase === 'card'
-    box.innerHTML = `<div class="vw-info">${title(x)}${lean ? '' : means(x)}${x.ex && !lean ? `<h4>${t('examples')}</h4>${exHtml(x)}` : ''}${x.extra.length ? `<h4>${t('extra')}</h4>${pairs(x.extra)}` : ''}<h4>${t('notes')}</h4><div class="vw-body"></div></div>`
+    box.innerHTML = `<div class="vw-info"><div data-fig></div>${title(x)}${lean ? '' : means(x)}${x.ex && !lean ? `<h4>${t('examples')}</h4>${exHtml(x)}` : ''}${x.extra.length ? `<h4>${t('extra')}</h4>${pairs(x.extra)}` : ''}<h4>${t('notes')}</h4><div class="vw-body"></div></div>`
+    if (!lean) pic(x)
     rec = b && note(box.querySelector('.vw-body'), b, x)
   }
   listeners.add(draw); draw()
