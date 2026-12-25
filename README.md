@@ -147,7 +147,7 @@ zip 是 Forsion 的「内容拓展」格式。从创意工坊订阅来的词书�
 ```bash
 node tools/build.mjs            # 把 src/ 拼成 main.js，拼好的文件要一起提交
 node --test test/*.test.mjs     # 单测
-node test/motion.cjs            # 动画检查，无头浏览器，要 GENESIS_DESKTOP 指向装过依赖的 desktop 检出
+GENESIS_DESKTOP=<装过依赖的 desktop 目录> node test/motion.cjs   # 动画检查，无头浏览器；加 --zoom=1.1 查界面缩放
 node test/content-addon.mjs <词书包.zip>   # 用宿主的检查函数核一个词书包
 python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # 重做词典
 ./install.sh                    # 装进本机的 Forsion

@@ -146,7 +146,7 @@ If there is no voice for that language, the speaker buttons and listening questi
 ```bash
 node tools/build.mjs            # joins src/ into main.js; commit the result
 node --test test/*.test.mjs     # unit tests
-node test/motion.cjs            # animation checks in a headless browser; needs GENESIS_DESKTOP
+GENESIS_DESKTOP=<desktop folder with dependencies installed> node test/motion.cjs   # animation checks in a headless browser; add --zoom=1.1 for interface zoom
 python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild the dictionary
 ./install.sh                    # installs into the Forsion on this computer
 ```

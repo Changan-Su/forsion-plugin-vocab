@@ -203,7 +203,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 @keyframes vw-on{from{opacity:var(--vw-o0,1);translate:0 var(--vw-y0,0)}}
 @keyframes vw-move{from{translate:var(--vw-dx,0) var(--vw-dy,0)}}
 @keyframes vw-mix{from{--vw-mix:0%;--vw-ov:var(--vw-ov0,transparent);color:var(--text)}}
-@keyframes vw-shake{0%,100%{translate:0 0}25%{translate:-4px 0}75%{translate:4px 0}}
+@keyframes vw-shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @keyframes vw-bar{from{width:var(--vw-from)}}
 @keyframes vw-roll{from{--vw-n:var(--vw-n0)}}
 @keyframes vw-arc1{0%,100%{opacity:1}14%,28%{opacity:.2}44%{opacity:1}}

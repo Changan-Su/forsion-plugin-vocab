@@ -1210,13 +1210,14 @@ function speak(text, tag) {
     setTalk(me); synth.speak(u)
   } catch { setTalk(null) /* 没有声音就不出声 */ }
 }
-const hush = () => { setTalk(null); try { synth?.cancel() } catch { /* 本来就没在读 */ } }
+/** 停下自己在读的。没在读就不碰：系统语音整个窗口共用，cancel 会把别处的朗读也停掉。 */
+const hush = () => { if (!talk) return; setTalk(null); try { synth.cancel() } catch { /* 已经停了 */ } }
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
   g: null, q: null, last: null, undo: null,
   busy: () => !!study.g && study.g.kind !== 'try',
-  drop() { study.g = null; study.q = null },
+  drop() { study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
   /** kind：new / review / try。force 只给「试一题」用。 */
   async start(kind, force) {
@@ -1231,7 +1232,7 @@ const study = {
   next() {
     const g = study.g, x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
-    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say()
+    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say(); else hush() // 上一题的读音不带进这一题
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
@@ -1823,7 +1824,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 @keyframes vw-on{from{opacity:var(--vw-o0,1);translate:0 var(--vw-y0,0)}}
 @keyframes vw-move{from{translate:var(--vw-dx,0) var(--vw-dy,0)}}
 @keyframes vw-mix{from{--vw-mix:0%;--vw-ov:var(--vw-ov0,transparent);color:var(--text)}}
-@keyframes vw-shake{0%,100%{translate:0 0}25%{translate:-4px 0}75%{translate:4px 0}}
+@keyframes vw-shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @keyframes vw-bar{from{width:var(--vw-from)}}
 @keyframes vw-roll{from{--vw-n:var(--vw-n0)}}
 @keyframes vw-arc1{0%,100%{opacity:1}14%,28%{opacity:.2}44%{opacity:1}}
@@ -1974,7 +1975,7 @@ function newsDialog(f, s) {
 }
 
 // ── 动画 ──────────────────────────────────────────────────────────────────
-// 每次变化都整页重画，节点全是新的，CSS transition 跨不过去。所以重画前量一遍（look），重画后比「刚才那一步」和「现在这一步」（after）：
+// 除了打字，每次变化都整页重画，节点全是新的，CSS transition 跨不过去。所以重画前量一遍（look），重画后比「刚才那一步」和「现在这一步」（after）：
 // 刚发生的事记成一条 run，挂上 style.css 里的关键帧；放到一半又重画，就用负延迟从走到的地方接着放；放完了、或已经是下一步，就删掉，不会重放。
 function mountMotion(main) {
   const LIVE = 700 // 一条记多久。比最长的动画长就行，只为了到点清掉
@@ -2540,7 +2541,7 @@ function mountMain(el, view) {
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) mainBox = null; box.remove() }
+  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; hush() } box.remove() }
 }
 
 // ── 左栏 ──
@@ -2619,4 +2620,4 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
 let day = today()
 const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
 const setReady = loadSet()
-return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); clearTimeout(talkTimer); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); try { synth?.cancel() } catch { /* 没在念 */ } offs.forEach((f) => f?.()); listeners.clear() }
+return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); hush(); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); offs.forEach((f) => f?.()); listeners.clear() }

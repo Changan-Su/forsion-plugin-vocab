@@ -181,7 +181,7 @@ test('随包带的词典：六份考试词表的词数对得上，每个词都�
 /** 假的系统语音：记下读了什么，'×' 是停。 */
 const voiced = async (set) => {
   const h = makeHost(), said = []; globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
-  h.window = { speechSynthesis: { getVoices: () => [{ name: 'Samantha', lang: 'en-US' }], addEventListener() {}, cancel: () => said.push('×'), speak: (u) => said.push(u.text) } }
+  h.window = { speechSynthesis: { getVoices: () => [{ name: 'Samantha', lang: 'en-US' }], addEventListener() {}, cancel: () => said.push('×'), speak: (u) => { said.push(u.text); h.spoken = u } } }
   if (set) h.settings = set
   const app = await h.boot(); await app.createBook({ name: '日常', lang: 'en', words: words(4), extra: [] }); said.length = 0
   return { h, app, words: () => said.filter((x) => x !== '×'), said }
@@ -211,6 +211,18 @@ test('自动朗读：关掉马上停，只有听音题还读；再打开当场�
     if (app.study.q && app.study.q.kind !== 'audio') eq(v.words(), [])
   }
   assert.ok(typed)
+})
+test('自动朗读：切到不出声的下一题、换笔记库、卸载，都马上停', async (t) => {
+  const v = await voiced(), { h, app } = v, timers = () => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length; done(t)(app); await app.begin('new'); let quiet = 0
+  for (let n = 0; n < 60 && app.study.g; n++) {
+    const q = app.study.q, w = app.study.word().w; if (q.kind === 'type') { q.v = w; app.study.submit() } else app.study.pick(q.opts.findIndex((o) => o.id === q.id))
+    app.study.go(); if (app.study.q?.phase === 'card') app.study.advance()
+    if (app.study.q?.kind === 'type') { quiet++; assert.equal(v.said.at(-1), '×', '上一题的读音没停') }
+  }
+  assert.ok(quiet > 1); await app.settled();
+  await app.begin('try', 'mean'); v.said.length = 0; app.study.drop(); eq(v.said, ['×'], '换笔记库')
+  v.said.length = 0; app.study.drop(); eq(v.said, [], '自己没在读就不去停，免得打断别处的朗读')
+  await app.begin('try', 'mean'); v.said.length = 0; app.dispose(); eq(v.said, ['×'], '卸载'); const n = timers(); h.spoken.onstart(); assert.equal(timers(), n, '卸载后迟到的回调不再起定时器')
 })
 test('自动朗读：以前没有这一项的设置按打开算，关过的照旧关着', async (t) => {
   const a = await voiced({ daily: 50 }), b = await voiced({ daily: 50, auto: false }); done(t)(a.app, b.app); eq([a.app.S.set.auto, a.app.S.set.daily, b.app.S.set.auto], [true, 50, false])

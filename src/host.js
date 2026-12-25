@@ -355,13 +355,14 @@ function speak(text, tag) {
     setTalk(me); synth.speak(u)
   } catch { setTalk(null) /* 没有声音就不出声 */ }
 }
-const hush = () => { setTalk(null); try { synth?.cancel() } catch { /* 本来就没在读 */ } }
+/** 停下自己在读的。没在读就不碰：系统语音整个窗口共用，cancel 会把别处的朗读也停掉。 */
+const hush = () => { if (!talk) return; setTalk(null); try { synth.cancel() } catch { /* 已经停了 */ } }
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
   g: null, q: null, last: null, undo: null,
   busy: () => !!study.g && study.g.kind !== 'try',
-  drop() { study.g = null; study.q = null },
+  drop() { study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
   /** kind：new / review / try。force 只给「试一题」用。 */
   async start(kind, force) {
@@ -376,7 +377,7 @@ const study = {
   next() {
     const g = study.g, x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
-    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say()
+    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say(); else hush() // 上一题的读音不带进这一题
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
