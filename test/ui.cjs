@@ -121,7 +121,7 @@ async function pics(s, M, act, page, tmp) {
     if (PACKS) return await packs(s, M, act, page, tmp)
     if (RELOAD) return await reload(s, page)
     if (PICS) return await pics(s, M, act, page, tmp)
-    await s.ev(() => { const y = speechSynthesis, o = y.speak.bind(y); window.__said = []; Object.defineProperty(y, 'speak', { configurable: true, value: (u) => { u.volume = 0; window.__said.push(u.text); return o(u) } }) })
+    await s.ev(() => { const y = speechSynthesis, o = y.speak.bind(y); window.__said = []; window.__how = []; Object.defineProperty(y, 'speak', { configurable: true, value: (u) => { u.volume = 0; const i = window.__said.push(u.text) - 1; u.addEventListener('end', () => { window.__how[i] = 'end' }); u.addEventListener('error', (e) => { window.__how[i] = e.error }); return o(u) } }) })
     check('刚装好是空的', await until(async () => /词书/.test(await M.innerText()))); if (!MORE) await s.shot('01-empty')
     if (process.argv[2] === 'exam') {
       await win.getByText('考试词表', { exact: true }).last().click(); await until(() => win.locator('[data-ex]').count()); await s.sleep(300); await s.shot('50-exam'); const rows = await win.locator('.vwd .ln').allInnerTexts(); check('六份词表和词数', rows.length === 6 && /四级[\s\S]*3,849/.test(rows[0]) && /GRE[\s\S]*7,504/.test(rows[5]), rows.join(' ').replace(/\s+/g, ' '))
@@ -171,7 +171,7 @@ async function pics(s, M, act, page, tmp) {
       if (q.asked) {
         const audio = q.big; await once(audio ? '07-audio' : '05-mean')
         if (!audio && !got.auto) {
-          got.auto = 1; check('出题就读一遍', (await s.ev(() => window.__said.join())) === q.w, q.w); await flip(); check('顶上的开关能关', (await pressed()) === 'false'); await s.shot('05-auto-off')
+          got.auto = 1; check('出题就读一遍', (await s.ev(() => window.__said.join())) === q.w, q.w); await until(() => s.ev(() => window.__how[0]), 6000); check('左栏收起时没把它掐断，念完了', (await s.ev(() => window.__how[0])) === 'end', String(await s.ev(() => window.__how[0]))); await flip(); check('顶上的开关能关', (await pressed()) === 'false'); await s.shot('05-auto-off')
           const n = await said(); await flip(); check('再打开，当场读一遍', (await pressed()) === 'true' && (await said()) === n + 1); check('还停在这一题', (await now()).w === q.w)
         }
         const word = q.w || null, right = word ? q.opts.findIndex((o) => { const f = /^(\S+) (.*)$/.exec(WORDS[word]); return o.startsWith(f[1]) && f[2].startsWith(o.slice(f[1].length + 1).split('；')[0]) }) : await s.ev(() => 0)

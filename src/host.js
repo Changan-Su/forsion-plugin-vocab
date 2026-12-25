@@ -344,7 +344,7 @@ const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang) }
 // 正在念的那一句，喇叭按它亮。at 是真的出声的时刻，没出声是 0；q 是当时那道题，换了题就不再亮。有的声音念完不报，最多亮 5 秒
 let talk = null, talkTimer = 0
 const lamps = new Set()
-const setTalk = (x) => { clearTimeout(talkTimer); talk = x; if (x?.at) talkTimer = setTimeout(() => setTalk(null), 5000); for (const f of lamps) f() }
+const setTalk = (x) => { clearTimeout(talkTimer); talk = x; if (x?.at) talkTimer = setTimeout(() => { x.at = 0; for (const f of lamps) f() }, 5000); for (const f of lamps) f() } // 到点只熄灯，talk 留着，还在念的话 hush 照样停得掉
 function speak(text, tag) {
   const v = voiceFor(tag); if (!v || !text) return
   try {
