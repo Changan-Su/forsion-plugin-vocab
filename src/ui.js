@@ -169,7 +169,7 @@ const PAGE = {
     const loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', name = (d, o) => new Date(`${d}T00:00:00`).toLocaleDateString(loc, o), wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="progress"><div class="vw-wrap" style="max-width:828px"><h1 class="vw-h" style="margin-bottom:18px" data-seq>${t('progress')}</h1>${s}</div></div></div>`
     if (!S.days.size && ![...S.cards.values()].some((c) => c.s > 0)) return wrap(`<p data-seq>${t('pgEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
     const d = done(), a = learnedOf(b), n = b.words.length, box = (s, cls = '') => `<div class="vw-p vw-card ${cls}" data-seq>${s}</div>`
-    const rate = Object.entries(A.v?.kinds || {}).map(([k, x]) => ({ k, ...x, p: Math.round((100 * x.ok) / x.n) })).sort((x, y) => KIND_AT[x.k] - KIND_AT[y.k]), low = rate.filter((x) => x.p < 100 && kindWords(x.k).length).sort((x, y) => x.ok / x.n - y.ok / y.n)[0]
+    const rate = Object.entries(A.v?.kinds || {}).map(([k, x]) => ({ k, ...x, p: Math.round((100 * x.ok) / x.n) })).sort((x, y) => KIND_AT[x.k] - KIND_AT[y.k]), low = rate.filter((x) => x.p < 100).sort((x, y) => x.ok / x.n - y.ok / y.n).find((x) => kindWords(x.k).length)
     const miss = scopeWords('miss').slice(0, 5), cal = core.monthOf(day), week = weekAhead(), most = Math.max(...week, 1), run = core.streak(S.days, day)
     return wrap(`<div class="vw-grid vw-num">
       ${box(`<h3>${t('current')}</h3><div class="vw-now"><div class="vw-cover ${shade(b)}"><b>${esc(b.name)}</b></div><div><strong>${esc(b.name)}</strong>${bar(n ? a / n : 0)}<span class="vw-meta vw-mut">${t('learnedN', { a: fmt(a), b: fmt(n) })}</span></div></div>`)}
