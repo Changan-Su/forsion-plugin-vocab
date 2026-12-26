@@ -14,7 +14,7 @@ const ok = (name, v, info = '') => { if (v) good++; else bad.push(name); console
 const swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`main.js 里要改的那处变了：${a}`); return s.replace(a, () => b) }
 
 let src = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8').replace(/"dict":"[^"]*"/, '"dict":""')
-src = swap(src, '\nreturn () => { S.gone = true', '\nctx.hook({ core, S, P, study, redraw, saveSet, begin, goto, speak, hush, mic, MIC, speakGo, X })\nreturn () => { S.gone = true')
+src = swap(src, '\nreturn () => { S.gone = true', '\nctx.hook({ core, S, P, study, redraw, saveSet, begin, goto, speak, hush, mic, MIC, speakGo, X, A, readAnswers })\nreturn () => { S.gone = true')
 if (NEG) src = swap(src, 'const gone = at - r.t0', 'const gone = 0')
 
 // 换位置用的是宿主的 ctx.ui.slideFrom：放真的那份进来，不自己仿一个
@@ -38,12 +38,12 @@ function boot({ src, ICONS, WORDS, PIC }) {
   window.mumble = false // true：念完不报
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
   Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => vs, addEventListener() {}, removeEventListener() {}, speak(u) { said.push(u.text); cur = u; setTimeout(() => cur === u && u.onstart?.(), 5); if (!window.mumble) timer = setTimeout(() => { cur = null; u.onend?.() }, 300) }, cancel() { clearTimeout(timer); const u = cur; cur = null; if (u) setTimeout(() => u.onerror?.(), 0) } } })
-  const vault = new Map(), subs = new Set(), views = {}, parse = (t) => JSON.parse(t ?? 'null'), files = new Map()
-  const store = { readText: async (p) => files.get(p) ?? null, write: async (p, x) => void files.set(p, x), append: async (p, x) => void files.set(p, (files.get(p) || '') + x), readBytes: async () => null, remove: async () => {}, url: () => PIC, list: async () => [], move: async () => {}, hostPath: async (p) => p }
+  const vault = new Map(), subs = new Set(), views = {}, parse = (t) => JSON.parse(t ?? 'null'), files = new Map(); window.files = files
+  const store = { readText: async (p) => { if (p.startsWith('answers/')) { if (window.slow) await new Promise((r) => setTimeout(r, window.slow)); if (window.broken) throw new Error('EIO') } return files.get(p) ?? null }, write: async (p, x) => void files.set(p, x), append: async (p, x) => void files.set(p, (files.get(p) || '') + x), readBytes: async () => null, remove: async () => {}, url: () => PIC, list: async () => [], move: async () => {}, hostPath: async (p) => p }
   const emit = () => { for (const s of [...subs]) s() }
   let settings = null
   const ctx = {
-    hook: (x) => { window.H = x }, getLocale: () => 'zh', subscribeLocale: () => () => {}, viewLocations: ['left', 'main', 'right', 'bottom'], notify() {}, registerView: (v) => { views[v.id] = v }, registerCommand() {}, registerSettingsPage() {}, openView() {}, closeView() {},
+    hook: (x) => { window.H = x }, getLocale: () => window.loc || 'zh', subscribeLocale: () => () => {}, viewLocations: ['left', 'main', 'right', 'bottom'], notify() {}, registerView: (v) => { views[v.id] = v }, registerCommand() {}, registerSettingsPage() {}, openView() {}, closeView() {},
     addStyle: (c) => { const s = document.createElement('style'); s.textContent = c; document.head.append(s) }, loadData: async () => settings, saveData: async (d) => { settings = structuredClone(d) },
     net: { request: async () => { throw new Error('不联网') } }, secrets: { get: async () => null, set: async () => {}, delete: async () => {}, has: async () => false }, tangu: { complete: async () => { throw new Error('没有模型') } }, tts: { available: () => false },
     ui: { slideFrom: host.slideFrom, contextMenu() {}, openDialog() {}, mountEmptyState: () => ({ dispose() {}, update() {} }), mountControl: () => ({ update() {}, dispose() {} }), icon: (n, { size }) => { const d = document.createElement('div'); d.innerHTML = ICONS[n] || ICONS.other; const v = d.firstChild; v.setAttribute('width', size); v.setAttribute('height', size); return v } },
@@ -72,6 +72,8 @@ function boot({ src, ICONS, WORDS, PIC }) {
     letter: (c) => { const i = $('.vw-key'); i.value += c; i.dispatchEvent(new InputEvent('input', { bubbles: true })) },
     sum: () => { const rows = WORDS.slice(0, 5).map(({ w }, i) => ({ w, wrong: i % 2, easy: false, days: 1 })); study.drop(); study.last = { kind: 'new', rows }; S.page = 'summary'; H.redraw() },
     /** 当成都学过了，停在某一页。 */
+    /** 摆好本月的答题记录：每种题 [答对, 一共]；最近十几天都背过 */
+    logs(o) { const now = Date.now(), out = [], day = core.dayOf(now); for (const [k, [a, n]] of Object.entries(o)) for (let i = 0; i < n; i++) out.push(JSON.stringify({ t: now - i, id: kid(WORDS[i % WORDS.length].w), k, r: i < a ? 'ok' : 'no', g: 'review', ms: 9000 })); files.set(`answers/${day.slice(0, 7)}.jsonl`, out.join('\n')); S.days = new Map(Array.from({ length: 12 }, (_, i) => [core.addDays(day, i > 8 ? -i - 2 : -i), { new: new Set(['a', 'b']), review: new Set(['c', 'd', 'e']) }])) },
     async learned(page = 'home') { study.drop(); const day = core.dayOf(Date.now()); S.cards.clear(); WORDS.forEach(({ w }, i) => S.cards.set(kid(w), { id: kid(w), t: i + 1, k: 'review', s: 3, d: 5, due: core.addDays(day, i % 5), last: core.addDays(day, -2), reps: 2, miss: i % 4 })); Object.assign(H.X, { scope: 'book', kinds: { type: true }, n: 10 }); S.page = page; H.redraw(); R.remount(); await wait(40) },
     click: (s) => $(s).click(),
     live: () => document.getAnimations().filter((a) => !(a instanceof CSSTransition) && app.contains(a.effect.target)), text: () => app.innerHTML,
@@ -185,18 +187,41 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   x = await run(async () => { const n = () => document.querySelectorAll('[data-live]').length, out = []; await R.at('resilient'); H.study.say(); await R.wait(40); H.hush(); out.push(n()); H.study.say(); await R.wait(40); H.study.say('en-GB'); await R.wait(40); out.push(R.$('[data-live]').dataset.l); R.pick('ok'); H.study.go(); H.study.advance(); out.push(n()); await R.at('resilient'); window.mumble = true; H.study.say(); await R.wait(4000); out.push(n()); await R.wait(1200); out.push(n()); window.mumble = false; return out })
   ok('喇叭：关掉、换题就灭，再念一句换到那一个；念完不报时 5 秒灭', String(x) === '0,en-GB,0,1,0', String(x))
 
+  // 进度页
+  const LOG = `{ mean: [23, 25], audio: [13, 16], type: [16, 25] }`, bars = () => run(() => [...document.querySelectorAll('[data-rate]')].map((n) => `${n.dataset.rate} ${n.querySelector('.vw-bar i').style.width}${n.querySelector('button') ? ' 去练' : ''}`).join())
+  x = await act(`await R.learned('home'); R.logs(${LOG}); H.A.v = null`, `H.goto('progress'); await R.wait(20)`, { h: '.vw-h', p: '.vw-p:last-child' }); ok('进进度页：几张卡依次升上来，比例条从 0 长出来，275ms 内走完', by(x, 'vw-rise').length === 7 && by(x, 'vw-bar').length === 3 && by(x, 'vw-fade').length === 4 && last(x.out.p).o === 1 && ends(x) <= 275, `${ends(x)}ms ${x.names.length}`)
+  x = await bars(); ok('进度页：每种题的比例按记录算，最低的那种能「去练」', x === 'mean 92%,audio 81%,type 64% 去练', x)
+  x = await run(async () => { await R.wait(900); H.redraw(); return R.live().length }); ok('进度页同一状态重画不重放', x === 0, String(x))
+  x = await run(async () => { R.logs({ mean: [23, 25], audio: [13, 16], type: [20, 25] }); await H.readAnswers(); const w = (k) => { const i = R.$(`[data-rate=${k}] i`); return Math.round((100 * i.getBoundingClientRect().width) / i.parentNode.getBoundingClientRect().width) }, l = R.live(); l.forEach((a) => a.pause()); const at = (t) => { l.forEach((a) => (a.currentTime = t)); return [w('mean'), w('type')] }; const out = [at(0), at(1000)]; l.forEach((a) => a.finish()); return out }); ok('练完再看：比例条从原来的长度接着长，没变的不动', String(x) === '92,64,92,80', String(x))
+  x = await run(async () => { await R.learned('home'); R.logs({ mean: [9, 10], type: [6, 10] }); H.A.v = null; window.slow = 500; H.goto('progress'); await R.wait(400); const y = () => R.$('.vw-p:last-child').getBoundingClientRect().y, a = [y(), R.$('[data-mins]').textContent]; const l0 = R.live().length; await R.wait(120); const l = R.live(); l.forEach((v) => { v.pause(); v.currentTime = 0 }); const at0 = y(), shot = l.length; l.forEach((v) => (v.currentTime = 1000)); const out = [l0, a[1], Math.abs(at0 - a[0]) < 1.5 || [at0, a[0], shot], y() > a[0] + 20, R.$('[data-mins]').textContent]; l.forEach((v) => v.finish()); window.slow = 0; return out }); ok('记录读得慢：先空着不写 0，到了以后下面的卡片从原位滑下去', String(x) === '0,–,true,true,3分钟', String(x))
+  x = await run(async () => { await R.learned('home'); window.broken = true; H.goto('progress'); await R.wait(30); const out = [/读不出来/.test(R.text()), R.$('[data-mins]').textContent, !!R.$('[data-rate]')]; window.broken = false; return out }); ok('记录读不出来：写明，不显示 0', String(x) === 'true,–,false', String(x))
+  x = await run(async () => { await R.learned('home'); R.logs({ mean: [9, 10], type: [6, 10] }); H.goto('progress'); await R.wait(30); R.click('[data-drillk]'); await R.wait(30); const out = [H.study.g?.kind, H.study.g?.force, H.study.q?.kind]; H.goto('progress'); await R.wait(30); const five = [...document.querySelectorAll('.vw-fg b')].map((n) => n.textContent); R.click('[data-a=drill]'); await R.wait(30); out.push(H.study.g?.kind, H.study.g?.force, String(H.study.g.ids.map((i) => H.study.g.words.get(i).w)) === String(five), five.length); return out }); ok('「去练」只出那种题，「单独练这几个」只练那几个词', /^drill,type,type,drill,,true,[1-5]$/.test(String(x)), String(x))
+  x = await run(async () => { H.study.drop(); H.S.cards.clear(); H.S.days = new Map(); for (const k of [...files.keys()]) if (k.startsWith('answers/')) files.delete(k); H.S.page = 'home'; H.redraw(); H.goto('progress'); await R.wait(30); return [document.querySelectorAll('.vw-p').length, !!R.$('.vw-page [data-a=learn]')] }); ok('还没学过：只有一句说明和「新学」', String(x) === '0,true', String(x))
+
   const TOUR = async () => { let n = 0, late = 0; const see = () => { n += R.live().filter((a) => a.effect.getComputedTiming().endTime > 1).length; late += [...document.querySelectorAll('.vw-opt:not([data-r=dim]),.vw-w,.vw-means,.vw-c,.vw-fig,.vw-slots,.vw-sum>div,[data-seq]')].filter((e) => +getComputedStyle(e).opacity < 1).length }
-    await R.at('resilient', { phase: 'card' }); H.study.advance(); see(); R.pick('no'); see(); H.study.go(); see(); await R.at('hinder', { kind: 'type' }); for (const c of 'hindar') R.letter(c); see(); H.study.submit(); see(); await R.at('dwindle', { phase: 'card', pic: false }); R.pic(); see(); H.study.say(); await R.wait(40); see(); R.sum(); see(); await R.learned('home'); H.goto('exam'); see(); R.click('[data-sc=miss]'); R.click('[data-xk=word]'); see(); await H.begin('exam'); see(); H.study.submit(true); H.study.finish(true); see(); return [n, late] }
+    await R.at('resilient', { phase: 'card' }); H.study.advance(); see(); R.pick('no'); see(); H.study.go(); see(); await R.at('hinder', { kind: 'type' }); for (const c of 'hindar') R.letter(c); see(); H.study.submit(); see(); await R.at('dwindle', { phase: 'card', pic: false }); R.pic(); see(); H.study.say(); await R.wait(40); see(); R.sum(); see(); await R.learned('home'); H.goto('exam'); see(); R.click('[data-sc=miss]'); R.click('[data-xk=word]'); see(); await H.begin('exam'); see(); H.study.submit(true); H.study.finish(true); see(); R.logs({ mean: [3, 4], type: [1, 4] }); H.A.v = null; H.goto('progress'); see(); await R.wait(30); see(); return [n, late] }
   const S1 = await open(), S2 = await open({ reduce: true }); await S1.evaluate(() => { document.documentElement.dataset.motionFade = 'on' }); const s0 = await run(TOUR), s1 = await S1.evaluate(TOUR), s2 = await S2.evaluate(TOUR)
   ok('「只淡入淡出」：一条不挂，也没有晚一拍才冒出来的', String(s1) === '0,0', String(s1)); ok('系统「减少动态效果」：同上', String(s2) === '0,0', String(s2)); ok('对照：平时这几步都在动', s0[0] > 15, String(s0))
 
   fs.mkdirSync(SHOTS, { recursive: true })
   const N = await open({ size: { width: 390, height: 700 } })
+  // 中英文、宽窄窗口：整页的几处都不超出边界，字不叠在一起
+  const wide = []
+  for (const [name, p] of [['宽', P], ['窄', N]]) for (const loc of ['zh', 'en']) for (const page of ['home', 'modes', 'exam', 'examdone', 'progress']) {
+    const out = await p.evaluate(async ([loc, page, log]) => {
+      window.loc = loc; await R.learned('home'); R.logs((0, eval)(`(${log})`)); if (page === 'examdone') { H.X.kinds = { type: true, mean: true }; await H.begin('exam'); H.study.submit(true); H.study.finish(true) } else H.goto(page); await R.wait(300)
+      const box = app.getBoundingClientRect(), out = [...app.querySelectorAll('.vw-main *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && !n.closest('svg') && (b.right > box.right + 1 || b.left < box.left - 1) }).map((n) => n.className || n.tagName)
+      for (const n of app.querySelectorAll('.vw-main button,.vw-main h1,.vw-main h3,.vw-rate span,.vw-bars span,.vw-seg span')) if (n.scrollWidth > n.clientWidth + 1 && n.clientWidth) out.push(`${n.className || n.tagName}「${n.textContent.slice(0, 12)}」`)
+      const row = [...app.querySelectorAll('.vw-dock button')].map((n) => n.offsetTop), left = [...app.querySelectorAll('.vw-rate .vw-bar')].map((n) => n.offsetLeft); if (new Set(row).size > 1) out.push('底部那排折行'); if (new Set(left).size > 1) out.push('比例条没对齐')
+      return out }, [loc, page, LOG]); if (out.length) wide.push(`${name} ${loc} ${page}: ${[...new Set(out)].slice(0, 4).join('/')}`); if (loc === 'en') { await p.screenshot({ path: path.join(SHOTS, `en-${name === '宽' ? 'wide' : 'phone'}-${page}.png`) }) }
+  }
+  for (const p of [P, N]) await p.evaluate(() => { window.loc = 'zh' }); ok('中英文、宽窄窗口，整页都不超出边界', !wide.length, wide.join('；'))
   for (const [name, p, dark] of [['light', P, false], ['dark', P, true], ['phone', N, false]]) {
     await p.evaluate((d) => { document.documentElement.dataset.mode = d ? 'dark' : 'light' }, dark); const snap = async (s, f) => { await p.evaluate(f); await p.evaluate(() => R.live().forEach((a) => { a.pause(); a.currentTime = 110 })); await p.screenshot({ path: path.join(SHOTS, `${name}-${s}.png`) }) }
     await snap('no', async () => { await R.at('dwindle'); R.pick('no') }); await snap('card', async () => { await R.at('resilient', { phase: 'done' }); H.study.go() }); await snap('type', async () => { await R.at('hinder', { kind: 'type', v: 'hinder' }); H.study.submit() })
     await p.evaluate(() => { H.mic.ready = true })
     await snap('exam', async () => { await R.learned('exam'); H.X.kinds = { type: true, mean: true }; H.redraw(); await R.wait(300) }); await snap('examdone', async () => { await R.learned('exam'); H.X.kinds = { type: true, mean: true }; await H.begin('exam'); while (H.study.g) { const q = H.study.q; if (q.opts) R.pick(H.study.g.at % 3 ? 'ok' : 'no'); else { q.v = H.study.g.at % 2 ? 'zzz' : H.study.word().w; H.study.submit() } } await R.wait(300) })
+    await snap('progress', `(async () => { await R.learned('home'); R.logs(${LOG}); H.goto('progress'); await R.wait(350) })()`); await snap('progress2', async () => { R.$('.vw-page').scrollTop = 1e5 })
     for (const k of ['pic', 'word', 'cloze', 'dict', 'speak']) await snap(`k-${k}`, `(async () => { await R.at('resilient', { kind: '${k}', v: '${k === 'cloze' || k === 'dict' ? 'resi' : ''}' }); await R.wait(${k === 'pic' ? 200 : 50}) })()`)
   }
   await finish(); process.exit(bad.length ? 1 : 0)

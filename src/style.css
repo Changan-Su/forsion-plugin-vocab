@@ -40,7 +40,7 @@
 .vw-two i{display:flex;justify-content:space-between;gap:10px;font-style:normal;color:var(--text-muted)}.vw-two i small{font-size:var(--ui-font-meta);color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vw-two b{font-size:38px;line-height:1.25;font-weight:600;color:var(--accent-ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .vw-two em{font-style:normal;margin-left:7px;color:var(--text-muted);font-size:var(--ui-font-meta)}
-.vw-dock{display:flex;gap:4px;padding:5px;margin:0 0 17cqh}
+.vw-dock{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:5px;margin:0 0 17cqh}
 .vw-dock .vw-btn{height:34px;padding:0 15px!important;color:var(--text)!important}
 .vw-ask{display:flex;align-items:center;gap:4px;width:min(580px,100%);padding:8px 10px 8px 22px;margin-bottom:calc(27cqh - 66px)}.vw-ask span{flex:1;min-width:0;color:var(--text-muted)}
 .vw-two:has(+.vw-ask){margin-bottom:14px!important}.vw-home[data-dock] .vw-ask{margin-bottom:22px}
@@ -148,7 +148,17 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-sw[data-on]{background:var(--accent-ink)!important;box-shadow:none}.vw-sw[data-on]::after{left:17px;background:var(--bg-card)}.vw-sw:disabled{opacity:.4;cursor:default}
 /* 检验 */
 .vw-f{margin-bottom:24px}.vw-f>label{display:block;color:var(--text-muted);font-size:var(--ui-font-meta);margin-bottom:8px}
-.vw-seg{display:flex;padding:3px;border-radius:var(--radius-sm);background:var(--overlay-light)}:root[data-mode=dark] .vw-seg{background:rgba(0,0,0,.24)}.vw .vw-seg button{position:relative;flex:1;height:32px;padding:0 8px;text-align:center;border-radius:calc(var(--radius-sm) - 3px);color:var(--text-muted);white-space:nowrap}.vw-seg button:not([data-on]):not(:disabled):hover{color:var(--text)}
+.vw-seg{display:flex;padding:3px;border-radius:var(--radius-sm);background:var(--overlay-light)}/* ── 进度页 ── */
+.vw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.vw-p{padding:16px 22px 18px;min-width:0}.vw-p.wide{grid-column:1/3}.vw-p.col{display:flex;flex-direction:column}
+.vw-p h3{display:flex;justify-content:space-between;margin:0 0 12px;font-size:var(--ui-font-body);font-weight:500;color:var(--text-muted)}.vw-p h3 span+span{color:var(--text)}.vw-p p{margin:0 0 4px}
+.vw-now{display:flex;align-items:center;gap:18px}.vw .vw-now .vw-cover{flex:none;width:62px;padding:0!important;border-radius:var(--radius-xs)}.vw-now .vw-cover b{left:11px;right:6px;top:8px;font-size:11px;letter-spacing:0}.vw-now .vw-cover::before{width:4px}.vw-now>div+div{flex:1;min-width:0}.vw-now strong{display:block;overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:600}.vw-now .vw-bar{margin:12px 0 8px}
+.vw-3{display:grid;grid-template-columns:repeat(3,1fr);margin-top:10px}.vw-3 b{display:block;font-size:30px;line-height:1.3;font-weight:600;letter-spacing:-.01em}.vw-3 small{margin-left:3px;font-size:var(--ui-font-body);font-weight:400;letter-spacing:0;color:var(--text-muted)}.vw-3 span{color:var(--text-muted);font-size:var(--ui-font-meta)}
+.vw-rate{display:grid;grid-template-columns:minmax(76px,auto) minmax(40px,1fr) 42px minmax(58px,auto);gap:4px 14px;min-height:32px}.vw-rate>div{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;height:32px}.vw-rate em{font-style:normal;text-align:right}.vw-rate .vw-bar{height:5px}
+.vw-fg{display:flex;flex-wrap:wrap;align-items:center;gap:12px 34px}.vw-fg>div{min-width:0}.vw-fg b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.vw-fg span{color:var(--text-faint);font-size:var(--ui-font-caption)}.vw-fg>.vw-btn{margin-left:auto}
+.vw-cal{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;row-gap:3px;font-size:var(--ui-font-meta)}.vw-cal i{height:22px;font-style:normal;color:var(--text-faint)}.vw-cal span{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;color:var(--text-muted)}.vw-cal [data-d]{background:var(--vw-tint);color:var(--text)}.vw-cal [data-t]{background:var(--accent-ink);color:var(--bg);font-weight:600}
+.vw-bars{flex:1;display:flex;align-items:flex-end;gap:12px;min-height:148px}.vw-bars div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;color:var(--text-muted);font-size:var(--ui-font-meta)}.vw-bars i{width:100%;max-width:26px;height:calc((100% - 48px)*var(--h));min-height:2px;border-radius:var(--radius-xs);background:var(--accent-ink);opacity:.82}.vw-bars span{white-space:nowrap}
+.vw-gap{height:14px}
+:root[data-mode=dark] .vw-seg{background:rgba(0,0,0,.24)}.vw .vw-seg button{position:relative;flex:1;height:32px;padding:0 8px;text-align:center;border-radius:calc(var(--radius-sm) - 3px);color:var(--text-muted);white-space:nowrap}.vw-seg button:not([data-on]):not(:disabled):hover{color:var(--text)}
 .vw-seg span{position:relative}.vw-seg small{color:var(--text-faint);margin-left:5px;font-size:inherit;font-weight:400;font-variant-numeric:tabular-nums}.vw .vw-seg button[data-on]{color:var(--text);font-weight:500}.vw-seg u{position:absolute;inset:0;border-radius:inherit;background:var(--bg-card);box-shadow:var(--card-shadow-low)}.vw-seg button:disabled,.vw-chips button:disabled{opacity:.45;cursor:default}
 .vw-chips{display:flex;flex-wrap:wrap;gap:7px}.vw .vw-chips button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border-radius:var(--radius-sm);background:var(--overlay-light);color:var(--text-muted)}.vw .vw-chips button:not(:disabled):not([data-on]):hover{background:var(--overlay-medium)}.vw .vw-chips button[data-on]{background:var(--vw-tint);color:var(--text)}
 .vw-xgo{display:flex;align-items:center;gap:14px;margin-top:30px}
@@ -200,6 +210,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vwd .vw-sw{border:0;padding:0;cursor:pointer}.vw-news{max-height:320px;overflow:auto;scrollbar-width:thin}.vw-news .ln span{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vw-opt[data-cut]{opacity:.32;pointer-events:none}
 .vw-two u{display:block;text-decoration:none;margin-top:2px;font-size:var(--ui-font-meta);color:var(--text-faint)}
+@container vocab (max-width:430px){.vw .vw-dock .vw-btn{padding:0 9px!important}.vw-dock svg{display:none}}
 @container vocab (max-width:620px){
  .vw-top{padding:0 10px}.vw-top .vw-bar{width:70px}.vw-top .lb{display:none}.vw-hide{display:none!important}
  .vw-col{padding:0 18px}.vw-w{font-size:38px}.vw-head,.vw-head.low{padding-top:4cqh}.vw-keys,.vw-foot .vw-keys{display:none}.vw-opt{min-height:52px;padding:8px 14px!important;gap:10px}
@@ -209,6 +220,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-sum{grid-template-columns:1fr;padding:6px 16px}.vw-sum>div{height:42px;line-height:42px}.vw-sum>div+div{box-shadow:0 -1px 0 var(--border)}
  .vw-wrap{padding:10px 18px 30px}.vw-books{grid-template-columns:1fr;gap:18px}.vw-bk{display:grid;grid-template-columns:84px 1fr;column-gap:16px}.vw-bk .vw-cover{grid-row:1/4;padding:10px!important}.vw-bk .vw-cover b{font-size:13px;left:14px;top:10px;right:6px}.vw-bk .vw-cover i{display:none}.vw-bk .vw-cover u{right:8px;bottom:8px}.vw-bk h4{margin-top:6px}.vw-bk .r{max-width:none}
  .vw-row{padding:8px 14px;gap:11px}.vw-xr{grid-template-columns:1fr;padding:6px 16px}.vw-xw{flex-wrap:wrap;gap:2px 12px;padding:9px 16px}.vw-xw em{flex:1 0 100%;max-width:none}.vw-seg small{margin-left:3px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
+ .vw-grid{grid-template-columns:minmax(0,1fr)}.vw-p.wide{grid-column:auto}.vw-p{padding:14px 18px 16px}.vw-rate{column-gap:10px}.vw-fg{gap:12px 26px}
  .vw-tools,.vw-addrow,.vw-list{padding-left:18px;padding-right:18px}.vw-wr{grid-template-columns:minmax(90px,1fr) minmax(0,1.6fr) 30px;gap:10px;padding:0 4px}.vw-wr span{display:none}
 }
 /* 动画：关键帧在这里，什么时候挂由 motion.js 定。只写 from，终点就是元素本来的样子；每次变的量用自定义属性传 */

@@ -363,6 +363,34 @@ const core = (() => {
     return n
   }
 
+  // ── 答题记录：进度页现读现算，不另存结果 ──────────────────────────────────
+  const SPAN = 30
+  /** 近 30 天的记录在哪几份文件里（按月分，早的在前；二月前后会跨三份）。 */
+  const answerFiles = (day) => [...new Set(Array.from({ length: SPAN }, (_, i) => addDays(day, i + 1 - SPAN).slice(0, 7)))].map((m) => `answers/${m}.jsonl`)
+  /** raws：几份文件的内容，早的在前，没有的是 null。kinds 是近 30 天每种题答了几次、对了几次、错的是哪些词（刚错的在前），跟读不打分，不算；ms 是今天花的时间，一题最多算 1 分钟，免得把走开的时间算进去。
+   *  写到一半的行跳过；整份都认不出就抛错：不知道 ≠ 没答过。 */
+  function tally(raws, day) {
+    const from = addDays(day, 1 - SPAN), kinds = {}; let ms = 0
+    for (const raw of raws) {
+      const lines = String(raw ?? '').split('\n').filter((l) => l.trim()); let good = 0
+      for (const l of lines) {
+        let o; try { o = JSON.parse(l) } catch { continue }
+        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || !Number.isFinite(o.t)) continue
+        good++; const d = dayOf(o.t)
+        if (d === day) ms += Math.min(6e4, Math.max(0, num(o.ms, 0)))
+        if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud) continue
+        const k = (kinds[o.k] ||= { n: 0, ok: 0, bad: [] }); k.n++; if (o.r === 'ok') k.ok++; else k.bad.unshift(o.id)
+      }
+      if (lines.length && !good) throw fail('answers')
+    }
+    return { kinds, ms }
+  }
+  /** 一个月的日历：前面空几格（周一开头），每天的日期。 */
+  function monthOf(day) {
+    const [y, m] = day.split('-').map(Number)
+    return { lead: (new Date(y, m - 1, 1).getDay() + 6) % 7, days: Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${day.slice(0, 8)}${String(i + 1).padStart(2, '0')}`) }
+  }
+
   // ── 表和进度对齐 ────────────────────────────────────────────────────────
   /** 卡片在表里应有的样子：[状态, 下次复习, 记错]。没学过的三格都空。 */
   const cellsOf = (c) => { const k = statusOf(c); return [k === 'new' ? '' : k, k === 'new' || k === 'easy' ? '' : c.due, c?.miss ? String(c.miss) : ''] }
@@ -828,7 +856,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, examItems, missed, shuffle, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, answerFiles, tally, monthOf, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, examItems, missed, shuffle, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()

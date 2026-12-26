@@ -76,10 +76,11 @@ const pushCards = () => (pushing = pushing.then(async () => {
   const text = `${S.fresh ? `${core.HEADER}` : ''}\n${batch.map((x) => JSON.stringify(x)).join('\n')}\n`
   try { await ctx.storage.append(CARDS, text); S.fresh = false; S.unsaved.splice(0, batch.length); if (S.saveFail || S.unsaved.length) stash(); S.saveFail = false; bus?.postMessage('cards') } catch (e) { stash(); console.error('[vocab] 进度没存上', e); if (!S.saveFail) { S.saveFail = true; redraw() } }
 }))
-/** 每答一题一行，按月分文件。进度页用，这一步只记不读。 */
+/** 每答一题一行，按月分文件，进度页用。没存上不拦学习。 */
+let logged = Promise.resolve()
 function logAnswer(q, r, kind) {
   const now = Date.now(), line = { t: now, id: q.id, k: q.kind, r, g: kind, ...(q.hint ? { h: 1 } : {}), ms: Math.min(6e5, now - q.at) }
-  ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
+  logged = ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
 if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
@@ -324,6 +325,23 @@ function dueWords() {
   }
   return out.sort((a, b) => (S.cards.get(a.id).due < S.cards.get(b.id).due ? -1 : 1))
 }
+/** 明天起 7 天，每天有几个词到期。今天该背还没背的不算在里面。 */
+function weekAhead() {
+  const day = today(), seen = new Set(), out = Array(7).fill(0)
+  for (const b of S.books) for (const x of b.words) {
+    const c = S.cards.get(x.id); if (seen.has(x.id) || !(c?.s > 0) || c.easy || !core.usable(x)) continue
+    seen.add(x.id); const i = core.diffDays(day, c.due) - 1; if (i >= 0 && i < 7) out[i]++
+  }
+  return out
+}
+/** 进度页要的答题记录。v 是算出来的，bad 是读不出来；每次打开这一页重读一遍，day 对不上（过了零点）也重读。 */
+const A = { v: null, bad: false, day: '', n: 0 }
+async function readAnswers() {
+  const n = ++A.n, day = (A.day = today()); let v = null
+  try { await logged; v = core.tally(await Promise.all(core.answerFiles(day).map((f) => ctx.storage.readText(f))), day) } catch (e) { console.warn('[vocab] 作答记录读不出来', e) }
+  if (n !== A.n) return
+  A.v = v; A.bad = !v; if (S.page === 'progress') redraw()
+}
 let memo = {}
 function counts() {
   const key = [S.last, S.cur, today(), S.set.daily, S.set.cap].join('|')
@@ -368,6 +386,11 @@ function scopeWords(s) {
     seen.add(x.id); out.push(x)
   }
   return s === 'miss' ? out.sort((a, b) => S.cards.get(b.id).miss - S.cards.get(a.id).miss || S.cards.get(b.id).t - S.cards.get(a.id).t) : out
+}
+/** 单独练一种题时用哪些词：近来这种题答错的在前，再是记错过的，最后是这本里学过的。 */
+function kindWords(k) {
+  const all = new Map(['miss', 'book'].flatMap((s) => scopeWords(s)).map((x) => [x.id, x])), bad = new Set(A.v?.kinds[k]?.bad)
+  return [...[...bad].map((id) => all.get(id)).filter(Boolean), ...[...all.values()].filter((x) => !bad.has(x.id))].filter((x) => core.KINDS[k].can(x, env)).slice(0, S.set.group)
 }
 const examKinds = () => Object.keys(core.KINDS).filter((k) => X.kinds[k] && !core.KINDS[k].aloud)
 

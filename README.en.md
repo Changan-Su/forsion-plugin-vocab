@@ -95,6 +95,7 @@ Progress is kept in the plugin's own data folder on this computer, by language a
 
 - Progress is saved after each word, so closing the window halfway loses nothing.
 - On another computer, the plugin picks up from the three columns in the table.
+- Each answer adds a line under `answers/`, one file per month, used only by the Progress page. Losing it does not affect learning or reviews.
 - If the progress file cannot be read, the plugin stops and names the file. It does not treat your words as new.
 
 ## Question types
@@ -132,6 +133,18 @@ Click Test at the bottom of the home page or in the left panel. Pick the words (
 - A missed word comes back tomorrow and its miss count goes up by one. How well you remember it is unchanged, and a word that was due earlier stays that way. Correct answers change nothing.
 - Misses are saved as you go. If you stop early you still get a score for the questions you answered.
 - "Practice the missed ones" is practice only and does not change the review schedule.
+
+## Progress
+
+Click Progress at the bottom of the home page or at the end of the left panel:
+
+- How much of the current book you have learned, and today's new words, reviews and minutes (one question counts for a minute at most, so time away is left out).
+- Correct answers by question type over the last 30 days. Only fully correct answers count, and read aloud is left out. The lowest type has a Practice button that starts with words you recently missed in that type.
+- Your five most missed words. "Practice these" starts a group with just those.
+- The days you studied this month and your current streak.
+- How many words are due on each of the next 7 days, starting tomorrow. Words still due today are not included.
+
+Both practice buttons are practice only and do not change the review schedule. The numbers are worked out each time you open the page and are not stored. If the answer log can't be read, the page says so instead of showing 0.
 
 ## Pictures
 
