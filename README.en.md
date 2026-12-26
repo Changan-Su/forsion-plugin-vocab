@@ -10,7 +10,7 @@ Learn vocabulary in Forsion. A word book is a database in your vault. English, J
 2. Click New. A group is 10 words. Each word has to be answered correctly twice, with other words in between, and you type the whole group once at the end.
 3. Due words show up under Review, collected from all your word books.
 
-The left panel closes while you study and comes back when you leave. New questions, right and wrong answers and the word card have short animations that never hold up your keys. They are all off when Fade only is on in Forsion or Reduce motion is on in your system.
+The left panel closes while you study and comes back when you leave. New questions, right and wrong answers and the word card have short animations that never hold up your keys. They are all off when Fade only is on in Forsion or Reduce motion is on in your system. The word sliding from the question to its card, and the content making room when a picture arrives, need a Forsion newer than 2.15.16; older versions show them in place at once.
 
 | Key | What it does |
 |---|---|
@@ -146,7 +146,7 @@ If there is no voice for that language, the speaker buttons and listening questi
 ```bash
 node tools/build.mjs            # joins src/ into main.js; commit the result
 node --test test/*.test.mjs     # unit tests
-GENESIS_DESKTOP=<desktop folder with dependencies installed> node test/motion.cjs   # animation checks in a headless browser; add --zoom=1.1 for interface zoom
+GENESIS_DESKTOP=<desktop folder with dependencies installed> node test/motion.cjs   # animation checks in a headless browser; needs a desktop newer than 2.15.16; add --zoom=1.1 for interface zoom
 python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild the dictionary
 ./install.sh                    # installs into the Forsion on this computer
 ```

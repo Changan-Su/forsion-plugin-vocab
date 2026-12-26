@@ -1822,7 +1822,6 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 @keyframes vw-tick{from{opacity:0;translate:0 -4px}}
 @keyframes vw-fade{from{opacity:0}}
 @keyframes vw-on{from{opacity:var(--vw-o0,1);translate:0 var(--vw-y0,0)}}
-@keyframes vw-move{from{translate:var(--vw-dx,0) var(--vw-dy,0)}}
 @keyframes vw-mix{from{--vw-mix:0%;--vw-ov:var(--vw-ov0,transparent);color:var(--text)}}
 @keyframes vw-shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @keyframes vw-bar{from{width:var(--vw-from)}}
@@ -2003,13 +2002,9 @@ function mountMotion(main) {
     hung = []
   }
 
-  const rectOf = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width } }
-  /** 从 from 滑到现在的位置。量到的是屏幕像素，translate 用元素自己的像素，界面缩放不是 100% 时要折算。差多少写进 --vw-dx / --vw-dy，关键帧 vw-move 用。没挪就返回 false。 */
-  function shift(el, from) {
-    const r = rectOf(el); if (!r || !from) return false
-    const z = el.currentCSSZoom || 1, dx = (from.x - r.x) / z, dy = (from.y - r.y) / z; if (Math.abs(dx) + Math.abs(dy) < 0.5) return false
-    el.style.setProperty('--vw-dx', `${dx}px`); el.style.setProperty('--vw-dy', `${dy}px`); return true
-  }
+  const rectOf = (el) => el?.getBoundingClientRect() ?? null
+  /** 从重画前的位置滑到现在的位置：交给宿主，界面缩放和减少动态效果它会处理。叠加在关键帧上，互不影响。Forsion 2.15.16 和更早的版本没有这个函数，直接到位。 */
+  const slide = (el, was) => ctx.ui?.slideFrom?.(el, was)
   const veil = (n) => { const c = getComputedStyle(n); return { o: +c.opacity, y: parseFloat(c.translate.split(' ')[1]) || 0 } }
   /** 进场还没放完就换了状态：从当时的深浅和位置接着走。 */
   const from = (n, v) => { if (!n || !v) return; n.style.setProperty('--vw-o0', v.o); n.style.setProperty('--vw-y0', `${v.y}px`) }
@@ -2021,10 +2016,11 @@ function mountMotion(main) {
     if (reduced.matches || prev?.page !== 'learn') return {}
     for (const r of runs.values()) { const now = r.el?.getAnimations().find((x) => x.animationName)?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
     const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
-    return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).w / rectOf(i.parentNode).w) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
+    return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).width / rectOf(i.parentNode).width) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
   }
 
   const step = (n) => Math.min(25, 100 / Math.max(1, n - 1)) // 一个比一个晚多少：缺省 25ms，个数多就压短，最后一个最晚 100ms 起步
+  /** g = 已经放了多少毫秒，m = 这件事发生时记下的，w = 这次重画前刚量的。滑到一半又重画，就从 w 里的半路位置接着滑。 */
   const PAINT = {
     /** 换题：新题从下面升上来，选项依次跟上 */
     ask(g) {
@@ -2033,7 +2029,7 @@ function mountMotion(main) {
       $$('.vw-opt').forEach((n, i) => fx(n, g, ['vw-rise', 'fast', 'surface', 25 * (i + 1)]))
     },
     /** 选完：选错的晃一下，对的晚一点亮，眼睛从错的带到对的；其余淡下去 */
-    opts(g, m) {
+    opts(g, m, w) {
       const late = m.wrong ? 90 : 0
       carry($('.vw-head'), m.head, g)
       $$('.vw-opt').forEach((n, i) => {
@@ -2045,12 +2041,12 @@ function mountMotion(main) {
         if (r === 'no') { fx(n, g, ['vw-mix', 'fast', 'calm'], ['vw-shake', 'shake', 'shake']); fx(n.querySelector('em'), g, ['vw-fade', 'fast', 'calm']) }
       })
       if (!m.big) return
-      if (shift($('.vw-big'), m.big)) fx($('.vw-big'), g, ['vw-move', 'base', 'surface'])
+      slide($('.vw-big'), w.big)
       fx($('.vw-w'), g, ['vw-fade', 'fast', 'calm']); fx($('.vw-kana'), g, ['vw-fade', 'fast', 'calm'])
     },
     /** 题 → 词卡：单词从题里的位置滑过来，其余随后淡入。题里没有这个词（打单词）就从下面升上来 */
-    card(g, m) {
-      TITLE.forEach((s, i) => { const n = $(s); if (m.title[i]) { if (shift(n, m.title[i])) fx(n, g, ['vw-move', 'slow', 'surface']) } else if (s === '.vw-ph') fx(n, g, ['vw-fade', 'fast', 'calm', 30]); else fx(n, g, ['vw-rise', 'fast', 'surface']) })
+    card(g, m, w) {
+      TITLE.forEach((s, i) => { const n = $(s); if (m.title[i]) slide(n, w.title?.[i]); else if (s === '.vw-ph') fx(n, g, ['vw-fade', 'fast', 'calm', 30]); else fx(n, g, ['vw-rise', 'fast', 'surface']) })
       fx($('.vw-means'), g, ['vw-fade', 'fast', 'calm', 30]); $$(BLOCKS).forEach((n) => fx(n, g, ['vw-fade', 'fast', 'calm', 60])); if (m.fig) fx($('.vw-fig'), g, ['vw-fade', 'fast', 'calm', 90])
     },
     /** 打单词出对错：全对从左到右绿过去，打错只晃错的那几格 */
@@ -2061,7 +2057,7 @@ function mountMotion(main) {
     },
     bar(g, m) { const i = $(BAR); if (i) { i.style.setProperty('--vw-from', `${m.from}%`); fx(i, g, ['vw-bar', 'slow', 'calm']) } },
     /** 图比词卡晚到：图淡入，下面的几块从原位滑下去 */
-    pic(g, m) { fx($('.vw-fig'), g, ['vw-fade', 'base', 'calm']); $$(BLOCKS).forEach((n, i) => { if (shift(n, m.blocks[i])) fx(n, g, ['vw-move', 'slow', 'surface']) }) },
+    pic(g, m, w) { fx($('.vw-fig'), g, ['vw-fade', 'base', 'calm']); $$(BLOCKS).forEach((n, i) => slide(n, w.blocks?.[i])) },
     sum(g) { const rows = $$('.vw-sum>div'), gap = step(Math.min(rows.length, 10)); rows.forEach((n, i) => fx(n, g, ['vw-up', 'fast', 'surface', gap * Math.min(i, 9)])) },
     /** 首页的数字从上次看到的滚到现在的 */
     home(g, m) { $$('.vw-two b').forEach((b, i) => { if (m.from[i] === m.to[i]) return; b.dataset.roll = ''; b.style.setProperty('--vw-n0', m.from[i]); b.style.setProperty('--vw-n1', m.to[i]); fx(b, g, ['vw-roll', 'slow', 'calm']) }) },
@@ -2076,7 +2072,7 @@ function mountMotion(main) {
       if (answered && b.q.opts) start('opts', { wrong: b.q.pick >= 0 && b.q.r === 'no', hot: m.hot, opts: m.opts || [], head: m.head, big: b.kind === 'audio' && m.big })
       if (same && typed && (answered || (a.phase === 'retype' && (b.phase === 'done' || (b.shown && !a.shown))))) start('slots', { sweep: b.phase === 'done', shake: b.phase !== 'done' && b.v.length > 0 })
       if (same && a.phase === 'done' && b.phase === 'card') start('card', { title: m.title?.[1] && m.size === getComputedStyle($('.vw-w')).fontSize ? m.title : [], fig: b.fig })
-      if (same && a.phase === 'card' && b.phase === 'card' && !a.fig && b.fig) start('pic', { blocks: m.blocks || [] })
+      if (same && a.phase === 'card' && b.phase === 'card' && !a.fig && b.fig) start('pic')
       const i = $(BAR), to = i ? parseFloat(i.style.width) : null, run = runs.get('bar')
       if (to === null || m.bar == null || (run && run.m.to !== to)) runs.delete('bar')
       if (a.q && to !== null && m.bar != null && !runs.has('bar') && Math.abs(to - m.bar) > 0.6) start('bar', { from: m.bar, to }, '')
@@ -2120,7 +2116,7 @@ function mountMotion(main) {
         for (const [name, r] of runs) {
           const gone = at - r.t0
           if (gone > LIVE || (r.key && r.key !== b.key)) { runs.delete(name); continue }
-          const n = hung.length; PAINT[name](gone, r.m); r.el = hung[n]; r.gone = gone
+          const n = hung.length; PAINT[name](gone, r.m, m); r.el = hung[n]; r.gone = gone
         }
         letters(a, b); settle()
       }

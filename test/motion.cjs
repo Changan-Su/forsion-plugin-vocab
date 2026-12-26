@@ -1,5 +1,5 @@
 /**
- * 动画检查：无头浏览器里跑真的 main.js（去掉大词典），宿主是假的，不占屏幕，不用起服务。约 20 秒。
+ * 动画检查：无头浏览器里跑真的 main.js（去掉大词典），宿主是假的（换位置用的 ctx.ui.slideFrom 是真的，所以 desktop 要比 2.15.16 新），不占屏幕，不用起服务。约 20 秒。
  *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs          全部；截图写进 .raw/motion/（VOCAB_SHOTS 可改）
  *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs --zoom=1.1  界面缩放不是 100% 时再跑一遍：位置差要按缩放折算
  *   GENESIS_DESKTOP=<装过依赖的 desktop 检出> node test/motion.cjs --neg    负对照：去掉「放到哪了」的判断，「同一状态重画不重放」应当变红，变红时退出码是 0
@@ -17,11 +17,15 @@ let src = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8').replace(/"
 src = swap(src, '\nreturn () => { S.gone = true', '\nctx.hook({ core, S, P, study, redraw, saveSet, begin, goto, speak, hush })\nreturn () => { S.gone = true')
 if (NEG) src = swap(src, 'const gone = at - r.t0', 'const gone = 0')
 
+// 换位置用的是宿主的 ctx.ui.slideFrom：放真的那份进来，不自己仿一个
+const MOTION = path.join(DESK, 'frontend/src/amadeus/plugins/pluginMotion.ts'); if (!fs.existsSync(MOTION)) throw new Error(`这份 Forsion 没有 ctx.ui.slideFrom（要比 2.15.16 新）：${DESK}`)
+const SLIDE = require(path.join(DESK, 'node_modules/esbuild')).buildSync({ entryPoints: [MOTION], bundle: true, format: 'iife', globalName: 'host', write: false, alias: { '@lcl': path.join(DESK, '../lcl') } }).outputFiles[0].text
+
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d.map((x) => `<path d="${x}"/>`).join('')}</svg>`
 const ICONS = { volume: svg(['M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z', 'M16 9a5 5 0 0 1 0 6', 'M19.364 18.364a9 9 0 0 0 0-12.728']), check: svg(['M20 6 9 17l-5-5']), more: svg(['M5 12h.01', 'M12 12h.01', 'M19 12h.01']), other: svg(['M4 4h16v16H4z']) }
-// 宿主那一侧：颜色和圆角、动效 token、减少动态效果的守卫（Genesis base.css 的 forsion-guard）。--k 只在这里有，用来放慢
+// 宿主那一侧：颜色和圆角、动效 token、减少动态效果的守卫（Genesis base.css 的 forsion-guard）。R.k 按倍数放慢
 const HOST = `:root{color-scheme:light;--font-ui:system-ui,sans-serif;--ui-font-body:13px;--ui-font-meta:12px;--ui-font-caption:11px;--ui-font-heading:14px;--ui-font-display:20px;--text:#1c1c1c;--bg:#f8f7f6;--bg-card:#fdfdfc;--text-muted:#5f5f5d;--text-faint:#726c67;--action-fill:#383837;--on-action:#fbfbfa;--action-fill-hover:#1c1c1c;--overlay-light:rgba(28,28,28,.04);--overlay-medium:rgba(28,28,28,.07);--accent-ink:#1c1c1c;--green:#4f6f52;--danger:#a3503f;--border:#eae9e7;--card-shadow-low:0 1px 2px rgba(0,0,0,.025),0 4px 10px -6px rgba(0,0,0,.07);--card-shadow:0 8px 24px -6px rgba(0,0,0,.05);--radius-md:12px;--radius-sm:8px;--radius-xs:4px;--radius-pill:999px;
---duration-instant:calc(.1s*var(--k,1));--duration-fast:calc(.15s*var(--k,1));--duration-base:calc(.2s*var(--k,1));--duration-slow:calc(.25s*var(--k,1));--ease-surface:cubic-bezier(.22,1,.36,1);--ease-calm:cubic-bezier(.33,1,.68,1)}
+--duration-instant:100ms;--duration-fast:150ms;--duration-base:200ms;--duration-slow:250ms;--ease-surface:cubic-bezier(.22,1,.36,1);--ease-calm:cubic-bezier(.33,1,.68,1)}
 :root[data-mode=dark]{color-scheme:dark;--text:#ededed;--bg:#1a1a1a;--bg-card:#2b2b2b;--text-muted:#a3a3a3;--text-faint:#969696;--action-fill:#d4d2ce;--on-action:#161018;--overlay-light:rgba(255,255,255,.05);--overlay-medium:rgba(255,255,255,.08);--accent-ink:#f8f7f6;--green:#8fb295;--danger:#d99080;--border:rgba(255,255,255,.08)}
 @layer forsion-guard{@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important}}:root[data-motion-fade=on] *,:root[data-motion-fade=on] *::before,:root[data-motion-fade=on] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important}}
 html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}#app{position:absolute;inset:0}`
@@ -42,7 +46,7 @@ function boot({ src, ICONS, WORDS, PIC }) {
     hook: (x) => { window.H = x }, getLocale: () => 'zh', subscribeLocale: () => () => {}, viewLocations: ['left', 'main', 'right', 'bottom'], notify() {}, registerView: (v) => { views[v.id] = v }, registerCommand() {}, registerSettingsPage() {}, openView() {}, closeView() {},
     addStyle: (c) => { const s = document.createElement('style'); s.textContent = c; document.head.append(s) }, loadData: async () => settings, saveData: async (d) => { settings = structuredClone(d) },
     net: { request: async () => { throw new Error('不联网') } }, secrets: { get: async () => null, set: async () => {}, delete: async () => {}, has: async () => false }, tangu: { complete: async () => { throw new Error('没有模型') } }, tts: { available: () => false },
-    ui: { contextMenu() {}, openDialog() {}, mountEmptyState: () => ({ dispose() {}, update() {} }), mountControl: () => ({ update() {}, dispose() {} }), icon: (n, { size }) => { const d = document.createElement('div'); d.innerHTML = ICONS[n] || ICONS.other; const v = d.firstChild; v.setAttribute('width', size); v.setAttribute('height', size); return v } },
+    ui: { slideFrom: host.slideFrom, contextMenu() {}, openDialog() {}, mountEmptyState: () => ({ dispose() {}, update() {} }), mountControl: () => ({ update() {}, dispose() {} }), icon: (n, { size }) => { const d = document.createElement('div'); d.innerHTML = ICONS[n] || ICONS.other; const v = d.firstChild; v.setAttribute('width', size); v.setAttribute('height', size); return v } },
     storage: { ...store, vault: () => store }, app: { vaultRoot: () => '/v', workFolder: () => 'Plugins/vocab', openFile() {}, openSpace: async () => {}, onVaultEvent: () => () => {}, readFile: async (p) => vault.get(p) ?? null, listFiles: async () => [...vault.keys()], readBytes: async () => null, writeBytes: async () => {}, writeFileScoped: async (p, x) => { vault.set(p, x); emit(); return true } },
     databases: { subscribe: (cb, paths) => { const s = () => cb({ ready: true, databases: (paths || [...vault.keys()]).map((p) => [p, parse(vault.get(p))]).filter((x) => x[1]?.columns).map(([path, d]) => ({ path, name: d.name, kind: 'table', columns: d.columns.map((c) => ({ id: c.id, name: c.name, base: c.type })), rows: d.rows.map((r) => ({ id: r.id, name: '', cells: r.cells })) })) }); subs.add(s); s(); return () => subs.delete(s) }, setCell: () => true, addRow: async () => 'x', mutate: (p, fn) => { const n = fn(parse(vault.get(p))); if (n) { vault.set(p, JSON.stringify(n)); emit() } return !!n } },
   }
@@ -52,7 +56,7 @@ function boot({ src, ICONS, WORDS, PIC }) {
   const { S, P, study, core } = H, app = document.getElementById('app'), $ = (s) => document.querySelector(s), kid = (w) => core.kid('en', w), wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const pics = (list) => { P.map.clear(); for (const w of list) P.map.set(kid(w), { id: kid(w), k: 'net', f: 'x', u: 1, t: 1, by: 'a', lic: 'CC0' }) }, PICS = ['resilient', 'dwindle']
   const R = (window.R = {
-    wait, $, remount: () => { R.off?.(); R.off = views.main.mount(app, null) }, k: (k) => document.documentElement.style.setProperty('--k', k),
+    wait, $, remount: () => { R.off?.(); R.off = views.main.mount(app, null) }, k: (k) => { for (const [n, ms] of Object.entries({ instant: 100, fast: 150, base: 200, slow: 250 })) document.documentElement.style.setProperty(`--duration-${n}`, `${ms * k}ms`) }, ui: ctx.ui,
     /** 摆到某一步，等前面的都放完。 */
     async at(word, { kind = 'mean', phase = 'ask', pick = 'ok', hits = {}, pic = true, v = '' } = {}) {
       S.cards.clear(); S.days.clear(); S.nav = true; pics(pic ? PICS : [])
@@ -67,12 +71,12 @@ function boot({ src, ICONS, WORDS, PIC }) {
     pick: (how) => study.pick(study.q.opts.findIndex((o) => (o.id === study.q.id) === (how === 'ok'))), pic: () => { pics(PICS); H.redraw() },
     letter: (c) => { const i = $('.vw-key'); i.value += c; i.dispatchEvent(new InputEvent('input', { bubbles: true })) },
     sum: () => { const rows = WORDS.slice(0, 5).map(({ w }, i) => ({ w, wrong: i % 2, easy: false, days: 1 })); study.drop(); study.last = { kind: 'new', rows }; S.page = 'summary'; H.redraw() },
-    live: () => document.getAnimations().filter((a) => a.animationName && app.contains(a.effect.target)), text: () => app.innerHTML,
+    live: () => document.getAnimations().filter((a) => !(a instanceof CSSTransition) && app.contains(a.effect.target)), text: () => app.innerHTML,
     /** 把正在放的停住，一格一格读。 */
     film(sels = {}, ms = 420) {
       const as = R.live(); as.forEach((a) => a.pause()); const was = as.map((a) => a.currentTime), out = Object.fromEntries(Object.keys(sels).map((k) => [k, []]))
       for (let t = 0; t <= ms; t += 1000 / 60) { as.forEach((a) => { a.currentTime = t }); for (const [k, s] of Object.entries(sels)) { const n = $(s), r = R.box(s), c = getComputedStyle(n); out[k].push({ ...r, o: +c.opacity, mix: parseFloat(c.getPropertyValue('--vw-mix')) || 0, n: +c.getPropertyValue('--vw-n') || 0 }) } }
-      const names = as.map((a) => { const e = a.effect.getComputedTiming(); return { name: a.animationName, end: Math.round(e.endTime), delay: Math.round(e.delay), cls: a.effect.target.getAttribute('class') || a.effect.target.tagName } })
+      const names = as.map((a) => { const e = a.effect.getComputedTiming(); return { name: a.animationName || 'slide', end: Math.round(e.endTime), delay: Math.round(e.delay), cls: a.effect.target.getAttribute('class') || a.effect.target.tagName } })
       as.forEach((a, i) => { a.currentTime = was[i]; a.play() }); return { out, names }
     },
     box: (s) => { const n = $(s), r = n?.getBoundingClientRect(), z = n?.currentCSSZoom || 1; return r && { x: r.left / z, y: r.top / z, w: r.width / z } }, // 折回元素自己的像素，各种界面缩放下用同一套数
@@ -83,7 +87,7 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
 
 ;(async () => {
   const t0 = Date.now(), b = await chromium.launch({ executablePath: findChromium() }), errs = []
-  const open = async ({ reduce, size = { width: 760, height: 600 } } = {}) => { const c = await b.newContext({ viewport: { width: Math.round(size.width * (ZOOM || 1)), height: Math.round(size.height * (ZOOM || 1)) }, reducedMotion: reduce ? 'reduce' : 'no-preference' }), p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); await p.setContent(`<!doctype html><html lang="zh" data-mode="light"><style>${HOST}</style><body style="zoom:${ZOOM || 1}"><div id="app"></div></body></html>`); const s = await p.evaluate(boot, { src, ICONS, WORDS, PIC }); if (s !== 'ready') throw new Error(`插件没起来：${s}`); return p }
+  const open = async ({ reduce, size = { width: 760, height: 600 } } = {}) => { const c = await b.newContext({ viewport: { width: Math.round(size.width * (ZOOM || 1)), height: Math.round(size.height * (ZOOM || 1)) }, reducedMotion: reduce ? 'reduce' : 'no-preference' }), p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); await p.setContent(`<!doctype html><html lang="zh" data-mode="light"><style>${HOST}</style><body style="zoom:${ZOOM || 1}"><div id="app"></div></body></html>`); await p.addScriptTag({ content: SLIDE }); const s = await p.evaluate(boot, { src, ICONS, WORDS, PIC }); if (s !== 'ready') throw new Error(`插件没起来：${s}`); return p }
   const finish = async () => { ok('没有报错', !errs.length, errs.slice(0, 3).join(' | ')); console.log(`\n${good} 过 ${bad.length} 不过${bad.length ? `：${bad.join('；')}` : ''}，${((Date.now() - t0) / 1000).toFixed(0)} 秒`); await b.close() }
   const P = await open(), run = (f, a) => P.evaluate(f, a)
   /** 摆好 → 量 → 走一步 → 逐格读。prep / go 是写在页面里跑的代码。 */
@@ -105,6 +109,8 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   x = await act(`await R.at('resilient', { phase: 'done' })`, `H.study.go()`, { w: '.vw-w', ph: '.vw-ph' }); ys = x.out.w.map((v) => v.y)
   ok('进词卡：单词和音标从题里的位置滑过去', near(ys[0], x.was.w.y) && near(x.out.ph[0].y, x.was.ph.y) && ys[0] - last(ys) > 5 && mono(ys) && mono(x.out.ph.map((v) => v.y)), `${ys[0].toFixed(0)} → ${last(ys).toFixed(0)}`)
   ok('进词卡：释义、例句、图各晚 30ms 淡入', String([...new Set(by(x, 'vw-fade').map((n) => n.delay))].sort((p, q) => p - q)) === '30,60,90' && ends(x) <= 250)
+  x = await act(`await R.at('resilient', { phase: 'done' }); window.keep = R.ui.slideFrom; delete R.ui.slideFrom`, `H.study.go(); R.ui.slideFrom = window.keep`, { w: '.vw-w' })
+  ok('没有 slideFrom 的旧版：单词直接到位，其余照常淡入', x.out.w.every((v) => v.y === x.out.w[0].y) && x.was.w.y - x.out.w[0].y > 5 && !by(x, 'slide').length && by(x, 'vw-fade').length > 1)
   x = await act(`await R.at('resilient', { kind: 'audio', phase: 'done', pick: 'no' })`, `H.study.go()`, { w: '.vw-w' }); const wx = x.out.w.map((v) => v.x)
   ok('听音题进词卡：单词从中间滑到左边', near(wx[0], x.was.w.x) && wx[0] - last(wx) > 100 && mono(wx), `${wx[0].toFixed(0)} → ${last(wx).toFixed(0)}`)
   x = await act(`await R.at('resilient', { kind: 'audio' })`, `R.pick('ok')`, { big: '.vw-big' }); ys = x.out.big.map((v) => v.y)

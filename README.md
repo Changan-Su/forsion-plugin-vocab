@@ -10,7 +10,7 @@
 2. 点「新学」。一组 10 个词，每个词隔开答对两次才算会，最后把这组词都打一遍。
 3. 到期的词会出现在「复习」里，从所有词书里一起找。
 
-学习时左栏会自动收起，离开后还原。换题、出对错和进词卡有短动画，不挡按键；Forsion 里选了「只淡入淡出」，或者系统开了「减少动态效果」，就都不放。
+学习时左栏会自动收起，离开后还原。换题、出对错和进词卡有短动画，不挡按键；Forsion 里选了「只淡入淡出」，或者系统开了「减少动态效果」，就都不放。单词从题里滑进词卡、图到了以后下面的内容让位，这两种要用比 2.15.16 新的 Forsion，旧版里直接到位。
 
 | 键 | 做什么 |
 |---|---|
@@ -147,7 +147,7 @@ zip 是 Forsion 的「内容拓展」格式。从创意工坊订阅来的词书�
 ```bash
 node tools/build.mjs            # 把 src/ 拼成 main.js，拼好的文件要一起提交
 node --test test/*.test.mjs     # 单测
-GENESIS_DESKTOP=<装过依赖的 desktop 目录> node test/motion.cjs   # 动画检查，无头浏览器；加 --zoom=1.1 查界面缩放
+GENESIS_DESKTOP=<装过依赖的 desktop 目录> node test/motion.cjs   # 动画检查，无头浏览器；desktop 要比 2.15.16 新，加 --zoom=1.1 查界面缩放
 node test/content-addon.mjs <词书包.zip>   # 用宿主的检查函数核一个词书包
 python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # 重做词典
 ./install.sh                    # 装进本机的 Forsion
