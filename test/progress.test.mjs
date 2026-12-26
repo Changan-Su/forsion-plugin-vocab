@@ -29,8 +29,8 @@ test('写到一半的行、缺字段的行跳过；整份都认不出就报错�
   eq(core.tally([line(D, 'mean', 'ok', 'en:canal', { ms: 'x' }), line(D, 'mean', 'ok', 'en:canal', { ms: -5 })], D).ms, 0)
 })
 test('字段不对的行：没有结果的不算次数，时长不是数的不算时间，别的行照算', () => {
-  const raw = [{ t: at(D), id: 'en:a', k: 'mean' }, { t: at(D), id: 'en:a', k: 'mean', r: '???', ms: 10 }, { t: at(D), id: 'en:a', k: 'mean', r: 'ok', ms: { toString: 1 } }, { t: 1e300, id: 'en:a', k: 'mean', r: 'no' }].map((x) => JSON.stringify(x)).join('\n')
-  eq(core.tally([raw], D), { kinds: { mean: { n: 1, ok: 1, bad: [] } }, ms: 10 })
+  const raw = [{ t: at(D), id: 'en:a', k: 'mean' }, { t: at(D), id: 'en:a', k: 'mean', r: '???', ms: 10 }, { t: at(D), id: 'en:a', k: 'mean', r: 'ok', ms: { toString: 1 } }, { t: 1e300, id: 'en:a', k: 'mean', r: 'no' }, { t: at(D), id: '', k: 'mean', r: 'no' }].map((x) => JSON.stringify(x)).join('\n')
+  eq(core.tally([raw], D), { kinds: { mean: { n: 1, ok: 1, bad: [] } }, ms: 10 }); assert.throws(() => core.tally(['{"id":"en:a","k":"mean","r":"ok","t":1e300}'], D), /answers/)
 })
 test('日历：周一开头，前面空几格，天数对', () => {
   const f = (d) => { const m = core.monthOf(d); return [m.lead, m.days.length, m.days[0], m.days.at(-1)] }

@@ -88,8 +88,15 @@ test('练习组里不能标「太简单」，一行都不写', async (t) => {
 test('连点两次开始、等的时候去了别的页：只认最后那一下', async (t) => {
   const { app } = await host(t, { raw: RAW }); const two = [app.begin('exam'), app.begin('exam')]; eq(await Promise.all(two), [false, true]); app.study.drop(); const p = app.begin('exam'); app.goto('books'); eq([await p, app.S.page, app.study.g], [false, 'books', null])
 })
-test('在表里改「记错」：新的一行带新的时间和来由，不被旧的盖掉', async (t) => {
-  const { h, app } = await host(t, { raw: RAW }), c = app.S.cards.get('en:canal'); h.edit(P, (d) => { d.rows.find((r) => r.cells['vocab-word-en'] === 'canal').cells['vocab-miss'] = '5' })
-  await app.until(() => app.S.cards.get('en:canal').miss === 5); const now = app.S.cards.get('en:canal'); assert.ok(now.t > c.t); assert.equal(now.k, 'user')
+test('在表里改「记错」：沿用上次学它的时间，别的词书里清空的日期不会被填回去', async (t) => {
+  const { h, app } = await host(t, { raw: RAW }), Q = 'Plugins/vocab/第二本.db', set = (p, id, v) => h.edit(p, (d) => { d.rows.find((r) => r.cells['vocab-word-en'] === 'canal').cells[id] = v })
+  await app.createBook({ name: '第二本', lang: 'en', words: [{ w: 'canal', mean: 'n. 运河' }], extra: [] }); await app.settled(); await app.flush(); await sleep(30); assert.ok(cell(h, 'canal', 'vocab-due', Q))
+  set(Q, 'vocab-due', ''); await sleep(40); await app.settled(); set(P, 'vocab-miss', '5'); await app.until(() => app.S.cards.get('en:canal').miss === 5); assert.equal(app.S.cards.get('en:canal').t, OLD[0].t); await app.settled(); await app.flush(); await sleep(30); assert.equal(cell(h, 'canal', 'vocab-due', Q), '')
+})
+test('新学到一半，在表里改了「记错」：这一组还是只记一次', async (t) => {
+  const { h, app } = await host(t), b = await h.boot(); t.after(() => b.dispose()); app.S.set.group = 1; app.S.set.on.type = true; await app.begin('new'); const id = app.study.q.id, w = id.slice(3)
+  for (let n = 0; n < 9 && !app.study.g.tail; n++) { const q = app.study.q; if (q.opts) app.study.pick(q.opts.findIndex((o) => o.id === q.id)); else { q.v = w; app.study.submit() } app.study.go(); if (app.study.q.phase === 'card') app.study.advance() }
+  await sleep(20); assert.equal(card(h, w).reps, 1, `${app.study.q?.kind} ${JSON.stringify(app.study.g?.hits)}`); h.edit(P, (d) => { d.rows.find((r) => r.cells['vocab-word-en'] === w).cells['vocab-miss'] = '5' }); await app.until(() => app.S.cards.get(id).miss === 5)
+  app.study.q.v = w; app.study.submit(); await app.settled(); assert.equal(card(h, w).reps, 1)
 })
 test('还没学过词：检验不开始', async (t) => { const { app } = await host(t); assert.equal(await app.begin('exam'), false); eq([app.study.g, ['today', 'book', 'miss'].map((s) => app.scopeWords(s).length)], [null, [0, 0, 0]]) })

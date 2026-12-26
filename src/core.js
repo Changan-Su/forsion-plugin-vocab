@@ -376,8 +376,9 @@ const core = (() => {
       let good = 0
       for (const l of String(raw).split('\n')) {
         let o; try { o = JSON.parse(l) } catch { continue }
-        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || typeof o.r !== 'string' || !Number.isFinite(o.t)) continue
-        good++; const d = dayOf(o.t)
+        if (!o || typeof o.id !== 'string' || !o.id || typeof o.k !== 'string' || typeof o.r !== 'string' || !Number.isFinite(o.t)) continue
+        const d = dayOf(o.t); if (!isDay(d)) continue
+        good++
         if (d === day) ms += Number.isFinite(o.ms) ? Math.min(6e4, Math.max(0, o.ms)) : 0
         if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud || !['ok', 'near', 'no'].includes(o.r)) continue
         const k = (kinds[o.k] ||= { n: 0, ok: 0, bad: [] }); k.n++; if (o.r === 'ok') k.ok++; else k.bad.unshift(o.id)

@@ -55,9 +55,10 @@ function remember(l) {
   S.cards.set(l.id, l); S.last = Math.max(S.last, l.t)
   if (l.k === 'new' || l.k === 'review') { const d = core.dayOf(l.t), x = S.days.get(d) || { new: new Set(), review: new Set() }; x[l.k].add(l.id); S.days.set(d, x) }
 }
-/** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。 */
+/** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。
+ *  进度里带着原来的 t（在表里只改日期或记错）就沿用它：t 表示最近一次学到它的时候，换成新的，别处清空的日期会被填回去，学到一半的这个词也会再记一次。 */
 function saveCards(list) {
-  for (const [id, c, k] of list) { const l = { id, t: 0, k, ...c, ...{ id, t: Math.max(Date.now(), S.last + 1), k } }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
+  for (const [id, c, k] of list) { const l = { id, t: Math.max(Date.now(), S.last + 1), k, ...c }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
   return pushCards()
 }
 /** 没存上的几条在浏览器存储里也留一份：这时重载或停用插件，下次打开还能补上。 */

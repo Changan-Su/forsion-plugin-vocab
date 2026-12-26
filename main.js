@@ -376,8 +376,9 @@ const core = (() => {
       let good = 0
       for (const l of String(raw).split('\n')) {
         let o; try { o = JSON.parse(l) } catch { continue }
-        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || typeof o.r !== 'string' || !Number.isFinite(o.t)) continue
-        good++; const d = dayOf(o.t)
+        if (!o || typeof o.id !== 'string' || !o.id || typeof o.k !== 'string' || typeof o.r !== 'string' || !Number.isFinite(o.t)) continue
+        const d = dayOf(o.t); if (!isDay(d)) continue
+        good++
         if (d === day) ms += Number.isFinite(o.ms) ? Math.min(6e4, Math.max(0, o.ms)) : 0
         if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud || !['ok', 'near', 'no'].includes(o.r)) continue
         const k = (kinds[o.k] ||= { n: 0, ok: 0, bad: [] }); k.n++; if (o.r === 'ok') k.ok++; else k.bad.unshift(o.id)
@@ -1017,9 +1018,10 @@ function remember(l) {
   S.cards.set(l.id, l); S.last = Math.max(S.last, l.t)
   if (l.k === 'new' || l.k === 'review') { const d = core.dayOf(l.t), x = S.days.get(d) || { new: new Set(), review: new Set() }; x[l.k].add(l.id); S.days.set(d, x) }
 }
-/** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。 */
+/** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。
+ *  进度里带着原来的 t（在表里只改日期或记错）就沿用它：t 表示最近一次学到它的时候，换成新的，别处清空的日期会被填回去，学到一半的这个词也会再记一次。 */
 function saveCards(list) {
-  for (const [id, c, k] of list) { const l = { id, t: 0, k, ...c, ...{ id, t: Math.max(Date.now(), S.last + 1), k } }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
+  for (const [id, c, k] of list) { const l = { id, t: Math.max(Date.now(), S.last + 1), k, ...c }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
   return pushCards()
 }
 /** 没存上的几条在浏览器存储里也留一份：这时重载或停用插件，下次打开还能补上。 */
