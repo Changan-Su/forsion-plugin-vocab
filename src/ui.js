@@ -8,6 +8,7 @@ const LUCIDE = {
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
   headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   'text-cursor-input': '<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>',
 }
 function icons(at) {
@@ -59,7 +60,7 @@ function toggleInfo() {
   redraw()
 }
 async function begin(kind, force, list) { if (!(await study.start(kind, force, list))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
-function goto(page) { if (study.g) study.finish(true); S.page = page; redraw() }
+function goto(page) { if (study.g) study.finish(true); S.page = page; if (page === 'modes') void micCheck(); redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
@@ -97,11 +98,13 @@ const BODY = {
   type: (q, x) => `<div class="vw-head low"><h1 class="vw-sp-m"><small>${esc(x.m[0].pos)}</small>${esc(x.m[0].m)}</h1>${typer(q, x)}<div class="vw-sp-r">${typeRes(q, x)}</div></div><div style="flex:1"></div>`,
   cloze: (q, x) => { const g = core.gapOf(x); return `<div class="vw-head low"><p class="vw-sent" lang="${x.lang}">${esc(g.a)}${typer(q, x)}${esc(g.b)}</p><div class="vw-sp-s">${esc(sense(x.m[0]))}</div><div class="vw-sp-r">${typeRes(q, x)}</div></div><div style="flex:1"></div>` },
   dict: (q, x) => `<div class="vw-head low vw-ctr"><p class="vw-qt">${t('q_dict')}</p><button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button>${typer(q, x)}<div class="vw-sp-r">${typeRes(q, x)}${q.phase === 'done' ? `<span class="vw-mut">${esc(sense(x.m[0]))}</span>` : ''}</div></div><div style="flex:1"></div>`,
+  speak: (q, x) => { const p = core.phraseOf(x), said = q.sp === 'ok' ? `<span class="g">${ic('check', 18)}${t('sp_ok')}</span>` : q.sp === 'miss' ? `<span>${t('sp_miss', { w: esc(x.w) })}</span>` : q.sp === 'wait' ? `<span class="vw-mut">${t('sp_wait')}</span>` : /^no/.test(q.sp || '') ? `<span>${t(`sp_${q.sp}`)}</span>` : ''; return `<div class="vw-head vw-ctr aloud"><p class="vw-qt">${t('q_speak')}</p><h1 class="vw-phr" lang="${x.lang}">${esc(p.a)}<b>${esc(p.w)}</b>${esc(p.b)}</h1><div class="vw-wave" ${q.sp === 'rec' ? 'data-on' : ''}>${'<i></i>'.repeat(13)}</div><div class="vw-sp-r">${said}</div><div class="vw-said">${env.voice(x.lang) ? `<button class="vw-btn fill" data-a="say" ${q.sp === 'rec' ? 'disabled' : ''}>${ic('volume', 15)}${t('sp_demo')}</button>` : ''}${mic.mine ? `<button class="vw-btn fill" data-a="mine">${t('sp_mine')}</button>` : ''}</div></div><div style="flex:1"></div>` },
 }
 function footOf(q) {
   if (q.phase === 'done') return foot(`<button class="vw-btn lg vw-hide" data-a="info" ${info?.isOpen ? 'data-on' : ''}>${ic('book-open')}${t('info')}</button><button class="vw-pri" data-a="go">${t('go')}</button>`, t(canSay() ? 'kDone' : 'kDoneM'))
   if (q.phase === 'retype') return foot(`<button class="vw-txt" data-a="skip">${t('skip')}</button><button class="vw-pri" data-a="submit">${t(q.shown ? 'retype' : 'check')}</button>`, t('kRe'))
   const typed = core.KINDS[q.kind].typed
+  if (core.KINDS[q.kind].aloud) return foot(`<button class="vw-txt" data-a="pass">${t('sp_pass')}</button><button class="vw-pri" data-a="speak" ${q.sp === 'wait' ? 'disabled' : ''}>${ic('mic')}${t(q.sp === 'rec' ? 'sp_end' : q.sp && q.sp !== 'wait' ? 'sp_more' : 'sp_go')}</button>`, t(q.sp === 'rec' ? 'kRec' : canSay() ? 'kSpeak' : 'kSpeakM'))
   return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
 }
 const extraHtml = (x) => (x.extra.length ? pairs(x.extra) : '')
@@ -109,6 +112,7 @@ const extraHtml = (x) => (x.extra.length ? pairs(x.extra) : '')
 function kindOff(k) {
   const b = book(), d = core.KINDS[k]; if (!b) return ''
   if (d.sound && !env.voice(b.lang)) return 'd_audioNo'
+  if (d.aloud) return !SPEAK_LANGS.includes(b.lang) ? 'd_speakLang' : mic.ready === false ? 'd_speakNo' : b.words.some((x) => core.phraseOf(x)) ? '' : 'd_clozeNo'
   return ['pic', 'cloze'].includes(k) && !b.words.some((x) => d.can(x, env)) ? `d_${k}No` : ''
 }
 const PAGE = {
@@ -372,7 +376,7 @@ function mountMain(el, view) {
 
   const ACT = {
     home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
-    say: (d) => study.say(d.l), auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
+    say: (d) => study.say(d.l), speak: () => void speakGo(), pass: study.pass, mine: speakMine, auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
   }
@@ -421,6 +425,7 @@ function mountMain(el, view) {
     if (q.kind === 'dict' && q.phase === 'ask' && k === ' ' && !onBtn && !wide(study.word())) { e.preventDefault(); if (!e.repeat) study.say(); return } // 空格在格子里打不出东西，拿来再听一遍
     if (typed && (q.phase === 'ask' || q.phase === 'retype')) { if (k === 'enter' && !onBtn) { e.preventDefault(); study.submit() } return }
     if (e.repeat) return
+    if (core.KINDS[q.kind].aloud && q.phase === 'ask') { if (k === 'p') study.say(); else if ((k === ' ' || k === 'enter') && !onBtn) { e.preventDefault(); void speakGo() } return }
     if (k === 'p') study.say()
     else if (k === 'i' && (q.phase === 'done' || q.phase === 'card')) toggleInfo()
     else if (k === 'h' && q.phase === 'ask') study.hint()
@@ -430,7 +435,7 @@ function mountMain(el, view) {
   let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; hush() } box.remove() }
+  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; micStop(); hush() } box.remove() }
 }
 
 // ── 左栏 ──
@@ -509,4 +514,4 @@ offs.push(ctx.app.onVaultEvent?.((events) => {
 let day = today()
 const timer = setInterval(() => { if (!awake) return; if (S.saveFail) void pushCards().then(redraw); if (root() !== S.home) void load(); else if (day !== today()) { day = today(); redraw() } }, 2500)
 const setReady = loadSet()
-return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); hush(); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); offs.forEach((f) => f?.()); listeners.clear() }
+return () => { S.gone = true; clearInterval(timer); clearTimeout(rescan); clearTimeout(refind); clearTimeout(syncTimer); micStop(); hush(); unwatch(); bus?.close(); synth?.removeEventListener?.('voiceschanged', readVoices); offs.forEach((f) => f?.()); listeners.clear() }

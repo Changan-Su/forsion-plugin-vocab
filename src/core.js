@@ -671,8 +671,30 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     return letters(a + b) ? { a, b } : null
   }
 
+  // ── 跟读 ────────────────────────────────────────────────────────────────
+  /** 跟读要念的那句：带这个词的例句，去掉混在同一格里的中文翻译。{ a, w, b }；太长、没有例句的返回 null。 */
+  function phraseOf(x) {
+    const g = gapOf(x); if (!g) return null
+    const cut = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/, ja = x.lang === 'ja', a = ja ? g.a : g.a.split(cut).pop(), b = ja ? g.b : g.b.split(cut)[0], s = a + x.w + b
+    return letters(a + b) && s.length <= 120 ? { a: a.trimStart(), w: x.ex.slice(g.a.length, g.a.length + x.w.length), b: b.trimEnd() } : null
+  }
+  /** 转写出来的话里有没有这个词。识别会写成别的词形、差一个字母，都算听出来了。 */
+  function heard(x, said) {
+    if (x.lang === 'ja' || x.lang === 'ko') { const s = hira(said).replace(/[^\p{L}\p{N}]/gu, ''); return [x.w, x.ph].some((k) => k && s.includes(hira(k).replace(/[^\p{L}\p{N}]/gu, ''))) }
+    const w = fold(x.w); if (/[\s-]/.test(x.w)) return fold(said).includes(w)
+    return String(said ?? '').split(/[^\p{L}\p{M}\p{N}'’]+/u).map(fold).some((k) => k === w || (k.startsWith(w) && INFLECT.test(k.slice(w.length))) || (w.length > 5 && dist(k, w) === 1))
+  }
+  /** 16 位单声道 WAV，base64。本机识别只认这一种。 */
+  function wav64(pcm, rate) {
+    const n = pcm.length, d = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)))
+    str(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, 'data'); d.setUint32(40, n * 2, true)
+    for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, pcm[i])); d.setInt16(44 + i * 2, s * (s < 0 ? 0x8000 : 0x7fff), true) }
+    const b = new Uint8Array(d.buffer); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
+    return btoa(s)
+  }
+
   // ── 题型表。加一种题 = 加一行，流程不用动 ──────────────────────────────
-  /** typed 要打字；pick 从选项里挑（选释义还是选单词）；shows 题目里写着这个词；sound 题目就是声音；rare 只有一部分词能出；can 这个词能不能出；env = { voice(lang), pic(x) }。 */
+  /** typed 要打字；pick 从选项里挑（选释义还是选单词）；shows 题目里写着这个词；sound 题目就是声音；rare 只有一部分词能出；aloud 要用户开口念，不判对错；can 这个词能不能出；env = { voice(lang), pic(x), mic(lang) }。 */
   const KINDS = {
     mean: { pick: 'mean', always: true, shows: true, icon: 'languages', can: (x) => x.m.length > 0 },
     audio: { pick: 'mean', sound: true, icon: 'ear', can: (x, env) => x.m.length > 0 && env.voice(x.lang) },
@@ -681,6 +703,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     type: { typed: true, tail: true, icon: 'keyboard', can: (x) => x.m.length > 0 && letters(x.w).length > 0 },
     cloze: { typed: true, rare: true, icon: 'text-cursor-input', can: (x) => x.m.length > 0 && !!gapOf(x) },
     dict: { typed: true, sound: true, icon: 'headphones', can: (x, env) => x.m.length > 0 && letters(x.w).length > 0 && env.voice(x.lang) },
+    speak: { aloud: true, shows: true, rare: true, icon: 'mic', can: (x, env) => !!env.mic?.(x.lang) && !!phraseOf(x) },
   }
   /** 现在念出来会不会漏答案：题目里写着这个词、或者题目就是声音，随时能念；其余要等答完。 */
   const canSay = (kind, phase) => !!(KINDS[kind].shows || KINDS[kind].sound || phase !== 'ask')
@@ -711,11 +734,11 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   /** kind：new 新学、review 复习、drill 单独练几个词、try 试一题。后两种只练，不记进度（dry）。words = 这一组的词；prev = 各词开始前的进度。 */
   const newGroup = ({ kind, words, on = {}, force = '', prev = new Map() }) => ({
     kind, dry: kind === 'try' || kind === 'drill', ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
-    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, used: {}, tail: false, force, on: { ...on, mean: true }, last: true,
+    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, used: {}, said: {}, tail: false, force, on: { ...on, mean: true }, last: true,
   })
   function nextKind(g, x, env) {
     // 这一组里出得最少的先出；一样多时，只有一部分词能出的那几种先出，不然老轮不到
-    const can = (k) => g.on[k] && KINDS[k].can(x, env), rank = (k) => (g.used[k] || 0) - (KINDS[k].rare ? 0.5 : 0), least = (list) => list.reduce((a, k) => (a && rank(a) <= rank(k) ? a : k), '') || 'mean'
+    const can = (k) => g.on[k] && !(KINDS[k].aloud && g.said[x.id]) && KINDS[k].can(x, env), rank = (k) => (g.used[k] || 0) - (KINDS[k].rare ? 0.5 : 0), least = (list) => list.reduce((a, k) => (a && rank(a) <= rank(k) ? a : k), '') || 'mean'
     if (g.tail) return 'type'
     if (g.force) return KINDS[g.force].can(x, env) ? g.force : 'mean'
     if (g.kind === 'new') { // 第一遍都是看词选义，隔开的第二遍换一种；有图的先看图
@@ -734,9 +757,10 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     g.used[q.kind] = (g.used[q.kind] || 0) + 1
     return q
   }
-  /** 答完一题。r：ok / near / no。返回这个词是不是可以记进度了。 */
+  /** 答完一题。r：ok / near / no。返回这个词是不是可以记进度了。跟读不算答过：这个词照样要再答一题，进度只看那一题。 */
   function settle(g, q, r) {
     const id = q.id
+    if (KINDS[q.kind].aloud) { q.r = r; q.phase = 'done'; g.said[id] = 1; g.last = true; return false }
     q.r = r; g.last = r !== 'no'
     if (q.hint) g.hint[id] = 1
     if (r === 'no') g.wrong[id] = (g.wrong[id] || 0) + 1
@@ -747,7 +771,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   /** 答错过 = 重来；用过提示或差一个字母 = 困难；其余 = 记得。 */
   const gradeOf = (g, id) => (g.wrong[id] ? 1 : g.hint[id] || g.near[id] ? 2 : 3)
   /** 先看一遍词卡：答错了，或者新词第一次答对。 */
-  const showCard = (g, q) => g.kind !== 'try' && !g.tail && q.phase === 'done' && (!g.last || (g.kind === 'new' && g.hits[q.id] === 1))
+  const showCard = (g, q) => g.kind !== 'try' && !KINDS[q.kind].aloud && !g.tail && q.phase === 'done' && (!g.last || (g.kind === 'new' && g.hits[q.id] === 1))
   /** 往下走一题。返回 false = 这一组完了。 */
   function advance(g) {
     if (g.kind === 'try') return false
@@ -790,7 +814,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, newGroup, nextKind, ask, settle, gradeOf, showCard, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()

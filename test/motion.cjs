@@ -14,7 +14,7 @@ const ok = (name, v, info = '') => { if (v) good++; else bad.push(name); console
 const swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`main.js 里要改的那处变了：${a}`); return s.replace(a, () => b) }
 
 let src = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8').replace(/"dict":"[^"]*"/, '"dict":""')
-src = swap(src, '\nreturn () => { S.gone = true', '\nctx.hook({ core, S, P, study, redraw, saveSet, begin, goto, speak, hush })\nreturn () => { S.gone = true')
+src = swap(src, '\nreturn () => { S.gone = true', '\nctx.hook({ core, S, P, study, redraw, saveSet, begin, goto, speak, hush, mic, MIC, speakGo })\nreturn () => { S.gone = true')
 if (NEG) src = swap(src, 'const gone = at - r.t0', 'const gone = 0')
 
 // 换位置用的是宿主的 ctx.ui.slideFrom：放真的那份进来，不自己仿一个
@@ -161,6 +161,12 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   x = await run(async () => { await R.at('hinder', { kind: 'dict' }); const i = R.$('.vw-key'); i.focus(); R.letter('h'); const n0 = said.length; R.$('.vw-big').click(); const a = [said.length - n0, document.activeElement === R.$('.vw-key')]; R.$('.vw-key').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })); return [...a, said.length - n0, H.study.q.v] })
   ok('听写：点喇叭、按空格都再念一遍，光标还在输入框里', String(x) === '1,true,2,h', String(x))
 
+  x = await run(async () => { // 假麦克风：响度由这里推
+    H.mic.ready = true; window.tangu = { transcribeAudio: async () => window.say, asrLocalStatus: async () => ({ ready: true }) }; let level; H.MIC.open = async (f) => { level = f; return { cancel() {}, stop: async () => ({ audioBase64: '', url: 'blob:x', peak: 1 }) } }
+    const bars = () => [...document.querySelectorAll('.vw-wave i')].map((n) => +(/scaleY\(([\d.]+)/.exec(n.style.transform) || [0, 1])[1]), out = []; await R.at('resilient', { kind: 'speak' }); out.push(H.study.q.kind, Math.max(...bars())); await H.speakGo(); level(0.1); level(0.02); out.push(bars()[11] > 4, bars()[12] < 2); H.redraw(); out.push(bars()[11] > 4)
+    window.say = 'nothing'; H.speakGo(); await R.wait(20); out.push(H.study.q.sp, R.live().map((a) => a.animationName).join('+')); await R.wait(250); H.redraw(); out.push(R.live().length); H.speakGo(); await R.wait(20); window.say = 'resilient'; H.speakGo(); await R.wait(20); out.push(H.study.q.phase, R.live().some((a) => a.animationName === 'vw-up')); return out })
+  ok('跟读：波形跟着响度走，重画不断；出结果时淡入一次', String(x) === 'speak,1,true,true,true,miss,vw-up,0,done,true', String(x))
+
   // 看词选义那页有「美」「英」两个喇叭，只亮正在念的
   x = await run(async () => { await R.at('resilient'); const n = () => document.querySelectorAll('[data-live]').length, arcs = () => R.live().filter((a) => /^vw-arc/.test(a.animationName)), out = [n()]; H.study.say(); out.push(n()); await R.wait(60); out.push(n(), arcs().length); H.redraw(); out.push(n(), arcs().every((a) => a.currentTime >= 0 && a.effect.getTiming().delay < 0)); await R.wait(400); out.push(n(), document.querySelectorAll('[data-rest]').length); return out })
   ok('喇叭：真的出声才亮，两道弧依次，重画不断，念完停', String(x) === '0,0,1,2,1,true,0,1', String(x))
@@ -177,7 +183,8 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   for (const [name, p, dark] of [['light', P, false], ['dark', P, true], ['phone', N, false]]) {
     await p.evaluate((d) => { document.documentElement.dataset.mode = d ? 'dark' : 'light' }, dark); const snap = async (s, f) => { await p.evaluate(f); await p.evaluate(() => R.live().forEach((a) => { a.pause(); a.currentTime = 110 })); await p.screenshot({ path: path.join(SHOTS, `${name}-${s}.png`) }) }
     await snap('no', async () => { await R.at('dwindle'); R.pick('no') }); await snap('card', async () => { await R.at('resilient', { phase: 'done' }); H.study.go() }); await snap('type', async () => { await R.at('hinder', { kind: 'type', v: 'hinder' }); H.study.submit() })
-    for (const k of ['pic', 'word', 'cloze', 'dict']) await snap(`k-${k}`, `(async () => { await R.at('resilient', { kind: '${k}', v: '${k === 'cloze' || k === 'dict' ? 'resi' : ''}' }); await R.wait(${k === 'pic' ? 200 : 50}) })()`)
+    await p.evaluate(() => { H.mic.ready = true })
+    for (const k of ['pic', 'word', 'cloze', 'dict', 'speak']) await snap(`k-${k}`, `(async () => { await R.at('resilient', { kind: '${k}', v: '${k === 'cloze' || k === 'dict' ? 'resi' : ''}' }); await R.wait(${k === 'pic' ? 200 : 50}) })()`)
   }
   await finish(); process.exit(bad.length ? 1 : 0)
 })().catch((e) => { console.error(e); process.exit(2) })

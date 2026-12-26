@@ -30,8 +30,8 @@ test('例句挖空：整个词才算，词尾留在空格后面，别处还有�
 
 test('什么时候能念：题目没写出这个词、又不是声音题的，答完才行', () => {
   const at = (k, auto) => core.sayAt(k, auto), kinds = Object.keys(core.KINDS)
-  eq(kinds.filter((k) => core.canSay(k, 'ask')), ['mean', 'audio', 'dict']); assert.ok(kinds.every((k) => core.canSay(k, 'done') && core.canSay(k, 'card')))
-  eq(kinds.map((k) => at(k, true)), ['ask', 'ask', 'done', 'done', 'done', 'done', 'ask']); eq(kinds.filter((k) => at(k, false)), ['audio', 'dict'], '关了自动朗读，声音题照样出声')
+  eq(kinds.filter((k) => core.canSay(k, 'ask')), ['mean', 'audio', 'dict', 'speak']); assert.ok(kinds.every((k) => core.canSay(k, 'done') && core.canSay(k, 'card')))
+  eq(kinds.map((k) => at(k, true)), ['ask', 'ask', 'done', 'done', 'done', 'done', 'ask', 'ask']); eq(kinds.filter((k) => at(k, false)), ['audio', 'dict'], '关了自动朗读，声音题照样出声')
 })
 
 function run(g, env) { const log = []; for (let n = 0; n < 500; n++) { const q = core.ask(g, { env, pool: [...g.words.values()] }); core.settle(g, q, 'ok'); log.push([q.id.slice(3), q.kind]); if (!core.advance(g)) return log } throw new Error('停不下来') }
@@ -46,7 +46,7 @@ test('新词第二遍：有图的先看图，其余轮着来；没有图、没�
 
 test('每种题都能单独试一题，答对答错都不记进度', async (t) => {
   const { h, app } = await host(t, { voice: true })
-  for (const k of Object.keys(core.KINDS)) for (const how of ['ok', 'no']) {
+  for (const k of Object.keys(core.KINDS).filter((k) => !core.KINDS[k].aloud)) for (const how of ['ok', 'no']) {
     assert.equal(await app.play('try', () => how, Infinity, k), true, k); assert.equal(app.S.page, 'modes')
   }
   eq([h.cards().size, h.writes.filter((p) => !p.startsWith('v:'))], [0, []])

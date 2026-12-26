@@ -1,6 +1,6 @@
 # Words
 
-Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Seven question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default, and nothing else goes online.
+Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Eight question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default, and nothing else goes online.
 
 [中文](README.md)
 
@@ -110,8 +110,11 @@ Turn them on or off in Practice types. Changes apply from the next group. You ca
 | Type the word | See the meaning, type it letter by letter. For new words it comes at the end of a group | On | Words with a meaning |
 | Fill the blank | Type the word inside its example sentence | Off | Words that appear exactly once in their example |
 | Dictation | Hear it, type it. Space plays it again | Off | Languages this computer has a voice for |
+| Read aloud | Read an example sentence and see whether the word was heard | Off | English, Japanese and Korean words with an example, once on-device speech recognition is downloaded |
 
-On a new word's second round, words with a picture get picture to word, and the rest take turns through the types that are on. The bundled exam lists have no example sentences, so they cannot be used for fill the blank.
+On a new word's second round, words with a picture get picture to word, and the rest take turns through the types that are on. The bundled exam lists have no example sentences, so they cannot be used for fill the blank or read aloud.
+
+Read aloud does not count as an answer. If the word was not heard you are only asked to read it again, and you can skip it. The word still gets a real question later, and only that one affects your progress. Download on-device speech recognition first under Settings → Models → Voice. The microphone opens only when you click Start reading and closes by itself when you finish. Recordings are recognized on this computer, use no quota, and are dropped when you move on. Recognition can mishear, especially with an accent or a very short word.
 
 ## Marking and scheduling
 

@@ -6,7 +6,7 @@ const real = globalThis.setTimeout, SPEED = 60
 export const sleep = (ms) => new Promise((r) => real(r, ms))
 const END = '\nreturn () => { S.gone = true'
 if (SRC.split(END).length !== 2) throw new Error('main.js 的结尾变了，测试钩子插不进去')
-const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, picSwitched, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics })${END}`)
+const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, picSwitched, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics, mic, MIC, speakGo, micStop })${END}`)
 
 function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
@@ -79,7 +79,7 @@ export function makeHost() {
       },
     }
     const intervals = [], st = (fn, ms) => real(fn, ms / SPEED), si = (fn, ms) => { const i = setInterval(fn, ms / SPEED); i.unref(); intervals.push(i); return i }
-    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace(/"dict":"[^"]*"/, `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks }, h.window || {}, Bus, local, { ...console, error: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')), warn: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')) })
+    const dispose = new Function('ctx', 'setTimeout', 'setInterval', 'navigator', 'window', 'BroadcastChannel', 'localStorage', 'console', h.dict ? HOOKED.replace(/"dict":"[^"]*"/, `"dict":"${h.dict}"`) : HOOKED)(ctx, st, si, { locks: h.locks, ...h.navigator }, h.window || {}, Bus, local, { ...console, error: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')), warn: (...a) => h.logs.push(a.map((x) => x?.stack || String(x)).join(' ')) })
     await sleep(1); t.wake()
     const until = async (f, what) => { for (let i = 0; i < 1500; i++) { if (f()) return; await sleep(2) } throw new Error(`等不到：${what}；现在是 ${t.S.phase}`) }
     const settled = async () => { await until(() => t.S.phase !== 'loading', '读完'); await until(() => !t.isFlushing(), '写完'); await sleep(30) }

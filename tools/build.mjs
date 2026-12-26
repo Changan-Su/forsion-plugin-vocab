@@ -7,7 +7,7 @@ export function build() {
   const img = (n) => `data:image/webp;base64,${b64(`src/assets/${n}.webp`)}`
   const data = { bg: { paper: img('paper-light'), ink: img('ink-tide') }, dict: existsSync(at('src/assets/dict.tsv.gz')) ? b64('src/assets/dict.tsv.gz') : '' }
   const css = read('src/style.css').replace(/[\\`]|\$\{/g, '\\$&')
-  return `${[read('src/core.js'), '/* @@HOST */', read('src/text.js'), read('src/host.js'), read('src/pics.js'), read('src/packs.js'), `const DATA = ${JSON.stringify(data)}`, `const CSS = \`${css}\``, read('src/pic-ui.js'), read('src/pack-ui.js'), read('src/motion.js'), read('src/ui.js')].join('\n\n')}\n`
+  return `${[read('src/core.js'), '/* @@HOST */', read('src/text.js'), read('src/host.js'), read('src/pics.js'), read('src/packs.js'), read('src/voice.js'), `const DATA = ${JSON.stringify(data)}`, `const CSS = \`${css}\``, read('src/pic-ui.js'), read('src/pack-ui.js'), read('src/motion.js'), read('src/ui.js')].join('\n\n')}\n`
 }
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const out = build()

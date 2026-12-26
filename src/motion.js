@@ -7,7 +7,7 @@ function mountMotion(main) {
   const $ = (s) => main.querySelector(s), $$ = (s) => [...main.querySelectorAll(s)], cells = () => $$('.vw-slots s:not(.fix)')
   const runs = new Map(), births = new Map(), ids = new WeakMap(); let idn = 0, at = 0, hung = [], homeWas = null
   const idOf = (q) => { if (!q) return 0; if (!ids.has(q)) ids.set(q, ++idn); return ids.get(q) }
-  const now = () => { const q = S.page === 'learn' ? study.q : null, id = idOf(q); return { page: S.page, id, q, kind: q?.kind, phase: q?.phase, shown: !!q?.shown, v: q ? [...core.letters(q.v)] : [], fig: !!$('.vw-fig'), key: [S.page, id, q?.phase, !!q?.shown].join('|') } }
+  const now = () => { const q = S.page === 'learn' ? study.q : null, id = idOf(q); return { page: S.page, id, q, kind: q?.kind, phase: q?.phase, shown: !!q?.shown, sp: q?.sp || '', v: q ? [...core.letters(q.v)] : [], fig: !!$('.vw-fig'), key: [S.page, id, q?.phase, !!q?.shown, q?.sp || ''].join('|') } }
   let prev = null
   const clock = () => document.timeline.currentTime ?? performance.now() // 用动画自己的钟，和画面上的那一帧对得上
 
@@ -81,6 +81,8 @@ function mountMotion(main) {
       all.forEach((n, i) => { if (n.dataset.r === 'ok') fx(n, g, ['vw-mix', 'fast', 'calm', m.sweep ? gap * i : 0]); if (n.dataset.r === 'no') fx(n, g, ...bad) })
       fx($('.vw-inp'), g, ...bad); $$('.vw-sp-r>*').forEach((n) => fx(n, g, ['vw-fade', 'fast', 'calm', 30]))
     },
+    /** 跟读出了结果 */
+    said(g) { $$('.vw-sp-r>*').forEach((n) => fx(n, g, ['vw-up', 'fast', 'calm'])) },
     bar(g, m) { const i = $(BAR); if (i) { i.style.setProperty('--vw-from', `${m.from}%`); fx(i, g, ['vw-bar', 'slow', 'calm']) } },
     /** 图比词卡晚到：图淡入，下面的几块从原位滑下去 */
     pic(g, m, w) { fx($('.vw-fig'), g, ['vw-fade', 'base', 'calm']); $$(BLOCKS).forEach((n, i) => slide(n, w.blocks?.[i])) },
@@ -97,6 +99,7 @@ function mountMotion(main) {
       if (!same && b.phase === 'ask') start('ask')
       if (answered && b.q.opts) start('opts', { wrong: b.q.pick >= 0 && b.q.r === 'no', hot: m.hot, opts: m.opts || [], head: m.head, big: b.kind === 'audio' && m.big })
       if (same && typed && (answered || (a.phase === 'retype' && (b.phase === 'done' || (b.shown && !a.shown))))) start('slots', { sweep: b.phase === 'done', shake: b.phase !== 'done' && b.v.length > 0 })
+      if (same && a.sp !== b.sp) start('said')
       if (same && a.phase === 'done' && b.phase === 'card') start('card', { title: m.title?.[1] && m.size === getComputedStyle($('.vw-w')).fontSize ? m.title : [], fig: b.fig })
       if (same && a.phase === 'card' && b.phase === 'card' && !a.fig && b.fig) start('pic')
       const i = $(BAR), to = i ? parseFloat(i.style.width) : null, run = runs.get('bar')
@@ -132,6 +135,10 @@ function mountMotion(main) {
   }
   lamps.add(lamp)
 
+  /** 跟读时的波形：最近十几次的响度，从右边进来。 */
+  const wave = () => { if (reduced.matches || ctx.app.motion?.().reduce) return; $$('.vw-wave[data-on] i').forEach((n, i) => { n.style.transform = `scaleY(${(1 + mic.level[i] * 4.6).toFixed(2)})` }) }
+  waves.add(wave)
+
   return {
     look,
     /** 重画之后。m 是 look() 量到的。 */
@@ -147,10 +154,10 @@ function mountMotion(main) {
         letters(a, b); settle()
       }
       if (b.page === 'home') homeWas = nums()
-      lamp()
+      lamp(); wave()
     },
     /** 打了一个字，没有整页重画。 */
     typed() { if (!prev?.q) return; const a = prev; prev = { ...a, v: [...core.letters(study.q.v)] }; letters(a, prev); settle() },
-    stop() { lamps.delete(lamp) },
+    stop() { lamps.delete(lamp); waves.delete(wave) },
   }
 }
