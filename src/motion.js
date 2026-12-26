@@ -35,10 +35,14 @@ function mountMotion(main) {
   const from = (n, v) => { if (!n || !v) return; n.style.setProperty('--vw-o0', v.o); n.style.setProperty('--vw-y0', `${v.y}px`) }
   const carry = (n, v, g) => { if (v && (v.o < 1 || v.y)) { from(n, v); fx(n, g, ['vw-on', 'fast', 'calm']) } }
 
+  /** 检验页上选了什么：几排各选中第几个，亮着哪几种题。 */
+  const picks = () => ({ segs: $$('.vw-seg').map((s) => [...s.children].findIndex((b) => 'on' in b.dataset)), chips: $$('.vw-chips button').map((b) => 'on' in b.dataset), n: $('[data-n]')?.dataset.n })
   const BLOCKS = '.vw-scroll>.vw-c,.vw-scroll>.vw-sec', TITLE = ['.vw-kana', '.vw-w', '.vw-ph'], BAR = '.vw-top .vw-bar i'
   /** 重画之前量一遍。动到一半的，量到的就是半路上的位置。 */
   function look() {
-    if (reduced.matches || prev?.page !== 'learn') return {}
+    if (reduced.matches) return {}
+    if (prev?.page === 'exam') return { ...picks(), thumbs: $$('.vw-seg u').map(rectOf) }
+    if (prev?.page !== 'learn') return {}
     for (const r of runs.values()) { const now = r.el?.getAnimations().find((x) => x.animationName)?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
     const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
     return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).width / rectOf(i.parentNode).width) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
@@ -86,11 +90,20 @@ function mountMotion(main) {
     bar(g, m) { const i = $(BAR); if (i) { i.style.setProperty('--vw-from', `${m.from}%`); fx(i, g, ['vw-bar', 'slow', 'calm']) } },
     /** 图比词卡晚到：图淡入，下面的几块从原位滑下去 */
     pic(g, m, w) { fx($('.vw-fig'), g, ['vw-fade', 'base', 'calm']); $$(BLOCKS).forEach((n, i) => slide(n, w.blocks?.[i])) },
+    /** 换到检验、成绩这样的整页：标记了 data-seq 的几块依次升上来 */
+    page(g) { const list = $$('[data-seq]'), gap = step(Math.min(list.length, 8)); list.forEach((n, i) => fx(n, g, ['vw-rise', 'fast', 'surface', gap * Math.min(i, 7)])) },
+    /** 检验页换了选项：选中的底色从旧位置滑过去，题型的颜色褪变，题数淡入 */
+    picks(g, m, w) {
+      $$('.vw-seg u').forEach((n, i) => { if (m.segs.includes(i)) slide(n, w.thumbs?.[i]) })
+      $$('.vw-chips button').forEach((n, i) => { if (m.chips.includes(i)) fx(n, g, ['on' in n.dataset ? 'vw-chip1' : 'vw-chip0', 'fast', 'calm']) })
+      if (m.n) fx($('[data-n]'), g, ['vw-fade', 'fast', 'calm'])
+    },
     sum(g) { const rows = $$('.vw-sum>div'), gap = step(Math.min(rows.length, 10)); rows.forEach((n, i) => fx(n, g, ['vw-up', 'fast', 'surface', gap * Math.min(i, 9)])) },
     /** 首页的数字从上次看到的滚到现在的 */
     home(g, m) { $$('.vw-two b').forEach((b, i) => { if (m.from[i] === m.to[i]) return; b.dataset.roll = ''; b.style.setProperty('--vw-n0', m.from[i]); b.style.setProperty('--vw-n1', m.to[i]); fx(b, g, ['vw-roll', 'slow', 'calm']) }) },
   }
 
+  const PAGES = ['exam', 'examdone']
   /** 刚才（a）→ 现在（b），发生了哪几件事。 */
   function decide(a, b, m) {
     const start = (name, x = {}, key = b.key) => runs.set(name, { t0: at, key, m: x }), same = a.id === b.id
@@ -106,6 +119,8 @@ function mountMotion(main) {
       if (to === null || m.bar == null || (run && run.m.to !== to)) runs.delete('bar')
       if (a.q && to !== null && m.bar != null && !runs.has('bar') && Math.abs(to - m.bar) > 0.6) start('bar', { from: m.bar, to }, '')
     } else runs.delete('bar')
+    if (PAGES.includes(b.page) && a.page !== b.page) start('page')
+    if (b.page === 'exam' && a.page === 'exam' && m.segs) { const was = m, now = picks(), diff = (p, q) => q.flatMap((v, i) => (v !== p[i] ? [i] : [])), segs = diff(was.segs, now.segs), chips = diff(was.chips, now.chips); if (segs.length || chips.length) start('picks', { segs, chips, n: was.n !== now.n }) }
     if (b.page === 'summary' && a.page !== 'summary') start('sum')
     if (b.page === 'home' && a.page !== 'home' && homeWas && String(homeWas) !== String(nums())) start('home', { from: homeWas, to: nums() })
   }

@@ -731,9 +731,9 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
 
   // ── 一组 ────────────────────────────────────────────────────────────────
-  /** kind：new 新学、review 复习、drill 单独练几个词、try 试一题。后两种只练，不记进度（dry）。words = 这一组的词；prev = 各词开始前的进度。 */
-  const newGroup = ({ kind, words, on = {}, force = '', prev = new Map() }) => ({
-    kind, dry: kind === 'try' || kind === 'drill', ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
+  /** kind：new 新学、review 复习、drill 单独练几个词、exam 检验、try 试一题。drill 和 try 只练，不记进度（dry）。exam 照出题单 items 一题接一题，不走排队和重来。words = 这一组的词；prev = 各词开始前的进度。 */
+  const newGroup = ({ kind, words, on = {}, force = '', prev = new Map(), items = null }) => ({
+    kind, items, at: 0, ans: [], dry: kind === 'try' || kind === 'drill', ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
     queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, used: {}, said: {}, tail: false, force, on: { ...on, mean: true }, last: true,
   })
   function nextKind(g, x, env) {
@@ -784,6 +784,20 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   /** 走到第几步，一共几步。新词每个要答对两次，所以按「答对的次数」数，不然头一遍一直停在第一个。 */
   const steps = (g) => { const n = g.ids.length; return g.tail ? [n - g.queue.length, n] : [g.ids.reduce((a, i) => a + Math.min(g.need, g.easy[i] ? g.need : g.hits[i] || 0), 0), n * g.need] }
 
+  // ── 单词检验 ────────────────────────────────────────────────────────────
+  /** 出题单 [[词 id, 题型]]：先每个词各考一次，题型轮着来；选了几种题、题数还没够，再换一种考第二次。n = 0 是全部。 */
+  function examItems(words, kinds, n, env) {
+    const own = words.map((x, i) => { const l = kinds.filter((k) => KINDS[k].can(x, env)), at = l.length ? i % l.length : 0; return [...l.slice(at), ...l.slice(0, at)] }), out = []
+    for (let r = 0; r < kinds.length; r++) own.forEach((l, i) => { if (l[r]) out.push([words[i].id, l[r]]) })
+    return n ? out.slice(0, n) : out
+  }
+  /** 检验里答错：只把下次复习提前到明天（本来更早的不动），记错加一。记得多牢、上次复习是哪天都不改，明天那次复习才算数。没学过的、标成太简单的不动。 */
+  function missed(c, today) {
+    if (!(c?.s > 0) || c.easy) return null
+    const next = addDays(today, 1); return { s: c.s, d: c.d, due: c.due < next ? c.due : next, last: c.last, reps: c.reps, miss: Math.max(0, num(c.miss, 0)) + 1, easy: false }
+  }
+  const shuffle = (list, rnd = Math.random) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
+
   // ── 声音 ────────────────────────────────────────────────────────────────
   // 系统列表里排第一的常是趣味音色（Albert、Bad News……），所以点名挑。
   const VOICES = {
@@ -814,7 +828,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, examItems, missed, shuffle, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()

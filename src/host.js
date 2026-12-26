@@ -127,7 +127,7 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); study.exam = null; pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
@@ -358,28 +358,43 @@ function speak(text, tag) {
 /** 停下自己在读的。没在读就不碰：系统语音整个窗口共用，cancel 会把别处的朗读也停掉。 */
 const hush = () => { if (!talk) return; setTalk(null); try { synth.cancel() } catch { /* 已经停了 */ } }
 
+// ── 检验：范围、题型、题数 ────────────────────────────────────────────────
+const X = { scope: 'book', kinds: { type: true }, n: 10 } // 选过的留到关窗口为止
+/** 学过、能考的词。today 今天新学的、miss 记错过的（错得多的在前），两样都从所有词书里找；book 正在背的这本。 */
+function scopeWords(s) {
+  const cur = book(), seen = new Set(), day = done().new, out = []
+  for (const b of s === 'book' ? [cur] : [cur, ...S.books.filter((x) => x !== cur)]) for (const x of b?.words || []) {
+    const c = S.cards.get(x.id); if (seen.has(x.id) || !(c?.s > 0) || c.easy || !core.usable(x) || (s === 'today' && !day.has(x.id)) || (s === 'miss' && !(c.miss > 0))) continue
+    seen.add(x.id); out.push(x)
+  }
+  return s === 'miss' ? out.sort((a, b) => S.cards.get(b.id).miss - S.cards.get(a.id).miss || S.cards.get(b.id).t - S.cards.get(a.id).t) : out
+}
+const examKinds = () => Object.keys(core.KINDS).filter((k) => X.kinds[k] && !core.KINDS[k].aloud)
+
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
-  g: null, q: null, last: null, undo: null,
+  g: null, q: null, last: null, exam: null, undo: null,
   busy: () => !!study.g && study.g.kind !== 'try',
   drop() { micStop(); study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
-  /** kind：new / review / drill / try。force 只出这一种题；list 是 drill 要练的词。 */
+  /** kind：new / review / drill / exam / try。force 只出这一种题；list 是 drill 要练的词。 */
   async start(kind, force, list = []) {
     const b = book(); if (!b) return false
     if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
     if (S.set.on.speak || force === 'speak') await micCheck()
     const c = counts(), n = S.set.group
-    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : kind === 'exam' ? core.shuffle(X.scope === 'miss' && X.n ? scopeWords('miss').slice(0, X.n) : scopeWords(X.scope)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const items = kind === 'exam' ? core.examItems(words, examKinds(), X.n, env) : null; if (items && !items.length) { say(t('exNone'), { key: 'vocab' }); return false }
     if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
-    study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards }); study.last = null
+    study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards, items }); study.last = study.exam = null
     study.next(); return true
   },
   next() {
     micStop()
-    const g = study.g, x = g.words.get(g.queue[0])
+    const g = study.g; if (g.items) { const [id, kind] = g.items[g.at]; g.queue = [id]; g.force = kind }
+    const x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
-    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say(); else hush() // 上一题的读音不带进这一题
+    if (g.items ? core.KINDS[study.q.kind].sound : core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say(); else hush() // 上一题的读音不带进这一题
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
@@ -397,11 +412,21 @@ const study = {
     if (!on) hush(); else if (q && q.phase !== 'retype') study.say()
   },
   settle(r) {
+    if (study.g.items) return study.mark(r)
     const { g, q } = study, ready = core.settle(g, q, r)
     if (g.kind !== 'try') logAnswer(q, r, g.kind)
     if (ready) study.record(q.id)
     if (core.sayAt(q.kind, S.set.auto) === 'done') study.say()
     redraw()
+  },
+  /** 检验答完一题：记下来，直接下一题。答错的当场写进进度，一个词一场只写一次，中途关掉窗口也不丢；答对的什么都不写。 */
+  mark(r) {
+    const { g, q } = study, ok = r === 'ok', o = q.opts?.[q.pick], c = S.cards.get(q.id)
+    g.ans.push({ id: q.id, kind: q.kind, ok, got: q.opts ? (o ? (core.KINDS[q.kind].pick === 'word' ? o.w : o.m) : '') : q.v })
+    logAnswer(q, r, g.kind)
+    if (!ok && !g.wrong[q.id]) { g.wrong[q.id] = 1; const to = core.missed(c, today()); if (to) void saveCards([[q.id, to, 'exam']]) }
+    if (++g.at >= g.items.length) return study.finish()
+    study.next(); redraw()
   },
   /** 从这个词开始前的进度算起，所以同一组里记几次都不会叠加；结果没变就不再记。 */
   record(id) {
@@ -425,7 +450,7 @@ const study = {
     study.settle(r)
   },
   hint() {
-    const q = study.q, x = study.word(); if (q?.phase !== 'ask') return
+    const q = study.q, x = study.word(); if (q?.phase !== 'ask' || study.g.items) return
     q.hint = true
     if (core.KINDS[q.kind].typed) { // 多露一个字母
       const ja = x.lang === 'ja', a = [...(ja ? x.ph || x.w : core.letters(x.w))], v = [...(ja ? q.v : core.letters(q.v))]; let k = 0
@@ -441,11 +466,12 @@ const study = {
     const { g } = study; if (!g) return
     micStop(); study.g = null; study.q = null; hush()
     if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
-    if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
+    // 检验做到一半退出，也出成绩：做过的几题照算
+    if (g.items) { study.exam = { ans: g.ans, all: g.items.length, words: g.words }; S.page = g.ans.length ? 'examdone' : 'exam' } else if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
     align(); onStudyEnd(); redraw(); void flush()
   },
   easy() {
-    const { g, q } = study; if (!g || g.kind === 'try') return
+    const { g, q } = study; if (!g || g.kind === 'try' || g.items) return
     micStop(); const id = q.id, x = study.word(), was = S.cards.get(id), snap = structuredClone({ ...g, words: null, prev: null }), qs = structuredClone(q), keep = { words: g.words, prev: g.prev }
     g.easy[id] = 1; g.last = true
     void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']]); const mine = S.cards.get(id).t

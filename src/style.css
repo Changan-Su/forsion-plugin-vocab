@@ -146,6 +146,14 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-sw{position:relative;width:34px;height:20px;border-radius:var(--radius-pill);background:var(--overlay-medium)!important;box-shadow:inset 0 0 0 1px var(--border);flex:none}
 .vw-sw::after{content:'';position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--text-faint);transition:left .15s}
 .vw-sw[data-on]{background:var(--accent-ink)!important;box-shadow:none}.vw-sw[data-on]::after{left:17px;background:var(--bg-card)}.vw-sw:disabled{opacity:.4;cursor:default}
+/* 检验 */
+.vw-f{margin-bottom:24px}.vw-f>label{display:block;color:var(--text-muted);font-size:var(--ui-font-meta);margin-bottom:8px}
+.vw-seg{display:flex;padding:3px;border-radius:var(--radius-sm);background:var(--overlay-light)}:root[data-mode=dark] .vw-seg{background:rgba(0,0,0,.24)}.vw .vw-seg button{position:relative;flex:1;height:32px;padding:0 8px;text-align:center;border-radius:calc(var(--radius-sm) - 3px);color:var(--text-muted);white-space:nowrap}.vw-seg button:not([data-on]):not(:disabled):hover{color:var(--text)}
+.vw-seg span{position:relative}.vw-seg small{color:var(--text-faint);margin-left:5px;font-size:inherit;font-weight:400;font-variant-numeric:tabular-nums}.vw .vw-seg button[data-on]{color:var(--text);font-weight:500}.vw-seg u{position:absolute;inset:0;border-radius:inherit;background:var(--bg-card);box-shadow:var(--card-shadow-low)}.vw-seg button:disabled,.vw-chips button:disabled{opacity:.45;cursor:default}
+.vw-chips{display:flex;flex-wrap:wrap;gap:7px}.vw .vw-chips button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border-radius:var(--radius-sm);background:var(--overlay-light);color:var(--text-muted)}.vw .vw-chips button:not(:disabled):not([data-on]):hover{background:var(--overlay-medium)}.vw .vw-chips button[data-on]{background:var(--vw-tint);color:var(--text)}
+.vw-xgo{display:flex;align-items:center;gap:14px;margin-top:30px}
+.vw-xr{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;padding:8px 20px}.vw-xr>div{display:flex;align-items:center;justify-content:space-between;height:38px}
+.vw-xw{display:flex;align-items:baseline;gap:14px;min-height:42px;padding:9px 20px}.vw-xw+.vw-xw{box-shadow:inset 0 1px 0 var(--border)}.vw-xw b{min-width:120px;font-size:15px;font-weight:600}.vw-xw span{flex:1;min-width:0}.vw-xw em{font-style:normal;color:var(--text-faint);font-size:var(--ui-font-meta);max-width:45%;overflow-wrap:anywhere}
 /* 导入 */
 .vw-imp{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;align-items:stretch}
 .vw-drop{position:relative;border-radius:var(--radius-lg);background:var(--overlay-light);min-height:236px;display:flex;flex-direction:column;transition:background .15s}.vw-drop[data-over]{background:var(--vw-tint)}
@@ -200,7 +208,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-slots{gap:4px;margin-top:22px}.vw-slots s{height:46px;font-size:20px;border-radius:var(--radius-xs)}.vw-inp{margin-top:22px}.vw-sent{font-size:20px}.vw-sent .vw-slots{margin-top:-4px}.vw-sent .vw-slots s{width:18px;height:30px;font-size:17px}.vw-sp-m.big{font-size:26px}.vw-phr{font-size:23px}.vw-opts.two .vw-opt em{display:none}
  .vw-sum{grid-template-columns:1fr;padding:6px 16px}.vw-sum>div{height:42px;line-height:42px}.vw-sum>div+div{box-shadow:0 -1px 0 var(--border)}
  .vw-wrap{padding:10px 18px 30px}.vw-books{grid-template-columns:1fr;gap:18px}.vw-bk{display:grid;grid-template-columns:84px 1fr;column-gap:16px}.vw-bk .vw-cover{grid-row:1/4;padding:10px!important}.vw-bk .vw-cover b{font-size:13px;left:14px;top:10px;right:6px}.vw-bk .vw-cover i{display:none}.vw-bk .vw-cover u{right:8px;bottom:8px}.vw-bk h4{margin-top:6px}.vw-bk .r{max-width:none}
- .vw-row{padding:8px 14px;gap:11px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
+ .vw-row{padding:8px 14px;gap:11px}.vw-xr{grid-template-columns:1fr;padding:6px 16px}.vw-xw{flex-wrap:wrap;gap:2px 12px;padding:9px 16px}.vw-xw em{flex:1 0 100%;max-width:none}.vw-seg small{margin-left:3px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
  .vw-tools,.vw-addrow,.vw-list{padding-left:18px;padding-right:18px}.vw-wr{grid-template-columns:minmax(90px,1fr) minmax(0,1.6fr) 30px;gap:10px;padding:0 4px}.vw-wr span{display:none}
 }
 /* 动画：关键帧在这里，什么时候挂由 motion.js 定。只写 from，终点就是元素本来的样子；每次变的量用自定义属性传 */
@@ -211,6 +219,8 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 @keyframes vw-up{from{opacity:0;translate:0 4px}}
 @keyframes vw-tick{from{opacity:0;translate:0 -4px}}
 @keyframes vw-fade{from{opacity:0}}
+@keyframes vw-chip1{from{background:var(--overlay-light);color:var(--text-muted)}}
+@keyframes vw-chip0{from{background:var(--vw-tint);color:var(--text)}}
 @keyframes vw-on{from{opacity:var(--vw-o0,1);translate:0 var(--vw-y0,0)}}
 @keyframes vw-mix{from{--vw-mix:0%;--vw-ov:var(--vw-ov0,transparent);color:var(--text)}}
 @keyframes vw-shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}

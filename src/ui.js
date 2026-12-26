@@ -8,6 +8,7 @@ const LUCIDE = {
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
   headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  'search-check': '<path d="m8 11 2 2 4-4"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   'text-cursor-input': '<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>',
 }
@@ -104,6 +105,7 @@ function footOf(q) {
   if (q.phase === 'done') return foot(`<button class="vw-btn lg vw-hide" data-a="info" ${info?.isOpen ? 'data-on' : ''}>${ic('book-open')}${t('info')}</button><button class="vw-pri" data-a="go">${t('go')}</button>`, t(canSay() ? 'kDone' : 'kDoneM'))
   if (q.phase === 'retype') return foot(`<button class="vw-txt" data-a="skip">${t('skip')}</button><button class="vw-pri" data-a="submit">${t(q.shown ? 'retype' : 'check')}</button>`, t('kRe'))
   const typed = core.KINDS[q.kind].typed
+  if (study.g.items) return foot(`<button class="vw-txt" data-a="reveal">${t('skip')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : 'kExam'))
   if (core.KINDS[q.kind].aloud) return foot(`<button class="vw-txt" data-a="pass">${t('sp_pass')}</button><button class="vw-pri" data-a="speak" ${q.sp === 'wait' ? 'disabled' : ''}>${ic('mic')}${t(q.sp === 'rec' ? 'sp_end' : q.sp && q.sp !== 'wait' ? 'sp_more' : 'sp_go')}</button>`, t(q.sp === 'rec' ? 'kRec' : canSay() ? 'kSpeak' : 'kSpeakM'))
   return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
 }
@@ -115,16 +117,19 @@ function kindOff(k) {
   if (d.aloud) return !SPEAK_LANGS.includes(b.lang) ? 'd_speakLang' : mic.ready === false ? 'd_speakNo' : b.words.some((x) => core.phraseOf(x)) ? '' : 'd_clozeNo'
   return ['pic', 'cloze'].includes(k) && !b.words.some((x) => d.can(x, env)) ? `d_${k}No` : ''
 }
+/** 一排里选一个。list：[值, 文字, 数量, 不能选]。选中的底色单独一层，换选项时从旧位置滑过去。 */
+const seg = (name, list, val) => `<div class="vw-seg" role="group">${list.map(([v, s, n, off]) => `<button data-${name}="${v}" data-k="${name}${v}" aria-pressed="${v === val}" ${v === val ? 'data-on' : ''} ${off ? 'disabled' : ''}>${v === val ? '<u></u>' : ''}<span>${s}${n === undefined ? '' : `<small>${fmt(n)}</small>`}</span></button>`).join('')}</div>`
 const PAGE = {
   home() {
     const b = book(), c = counts(), d = new Date(), loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', gone = !S.nav || !desktop(), lack = b ? b.words.filter((x) => !core.usable(x)).length : 0
     return `<div class="vw-in vw-home" ${gone ? 'data-dock' : ''}><div style="position:absolute;left:0;right:0;top:0">${top('', `<button class="vw-btn sq" data-a="look" aria-label="${t('more')}">${ic('more')}</button>`, '')}</div><div class="vw-date vw-card"><b>${d.toLocaleDateString(loc, { month: 'long', day: 'numeric' })}</b><span>${d.toLocaleDateString(loc, { weekday: 'long' })} · ${c.streak ? t('streak', { n: c.streak }) : t('firstDay')}</span></div>
       <div class="vw-two"><button class="vw-card" data-a="learn"><i>${t('learn')}<small>${esc(b?.name || '')}</small></i><b>${c.new}</b><em>${t('todo')}</em>${!c.new && c.fresh ? `<u>${t('allDone')} · ${t('moreGroup')}</u>` : lack ? `<u>${t('needMean', { n: lack })}</u>` : ''}</button><button class="vw-card" data-a="review"><i>${t('review')}</i><b>${c.review}</b><em>${t('todo')}</em>${c.later ? `<u>${t('later', { n: c.later })}</u>` : ''}</button></div>
-      ${askPics() ? `<div class="vw-ask vw-card"><span>${t('askPics')}</span><button class="vw-btn" data-a="nopics">${t('askNo')}</button><button class="vw-btn fill" data-a="yespics">${t('askYes')}</button></div>` : ''}${gone ? `<div class="vw-dock vw-card">${[['books', 'book-open'], ['modes', 'list-checks']].map((a) => `<button class="vw-btn" data-a="${a[0]}">${ic(a[1])}${t(a[0])}</button>`).join('')}</div>` : ''}${warn()}</div>`
+      ${askPics() ? `<div class="vw-ask vw-card"><span>${t('askPics')}</span><button class="vw-btn" data-a="nopics">${t('askNo')}</button><button class="vw-btn fill" data-a="yespics">${t('askYes')}</button></div>` : ''}${gone ? `<div class="vw-dock vw-card">${[['books', 'book-open'], ['modes', 'list-checks'], ['exam', 'search-check']].map((a) => `<button class="vw-btn" data-a="${a[0]}">${ic(a[1])}${t(a[0])}</button>`).join('')}</div>` : ''}${warn()}</div>`
   },
   learn() {
     const { g, q } = study; if (!q) return ''
     const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
+    if (g.items) return `<div class="vw-in">${top(`<span class="vw-num vw-mut">${t('exRest', { n: g.items.length - g.at })}</span>${bar(g.at / g.items.length)}`, '', 'quit')}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
     const head = top(mid, autoBtn(x) + (tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
@@ -138,6 +143,24 @@ const PAGE = {
     return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : l.kind === 'drill' ? 'sumDr' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
       <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
       <div class="vw-foot" style="margin-top:auto"><div class="vw-meta vw-mut vw-num" style="min-height:0">${warnText() || t('leftN', { a: c.new, b: c.review })}</div><div><button class="${again ? 'vw-btn fill lg' : 'vw-pri'}" data-a="home">${t('rest')}</button>${again ? `<button class="vw-pri" data-a="again">${t('again')}</button>` : ''}</div></div></div></div>`
+  },
+  exam() {
+    const list = Object.fromEntries(['today', 'book', 'miss'].map((s) => [s, scopeWords(s)])); if (!list[X.scope].length) X.scope = Object.keys(list).find((s) => list[s].length) || X.scope
+    const words = list[X.scope], can = Object.entries(core.KINDS).filter(([, d]) => !d.aloud).map(([k, d]) => [k, d, words.some((x) => d.can(x, env))]), ks = examKinds(), n = core.examItems(words, ks, X.n, env).length
+    const head = `<h1 class="vw-h" data-seq>${t('exT')}</h1><p class="vw-mut" style="margin:6px 0 28px" data-seq>${t('exD')}</p>`, wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="exam"><div class="vw-wrap" style="max-width:640px">${head}${s}</div></div></div>`
+    if (!words.length) return wrap(`<p data-seq>${t('exEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
+    return wrap(`<div class="vw-f" data-seq><label>${t('scope')}</label>${seg('sc', Object.keys(list).map((s) => [s, t(`sc_${s}`), list[s].length, !list[s].length]), X.scope)}</div>
+      <div class="vw-f" data-seq><label>${t('kinds')}</label><div class="vw-chips">${can.map(([k, d, ok]) => `<button data-xk="${k}" data-k="xk${k}" aria-pressed="${!!X.kinds[k]}" ${X.kinds[k] && ok ? 'data-on' : ''} ${ok ? '' : 'disabled'}>${ic(d.icon, 15)}${t(`t_${k}`)}</button>`).join('')}</div><div class="vw-faint vw-meta" style="margin-top:9px">${t('noScore')}</div></div>
+      <div class="vw-f" data-seq><label>${t('exN')}</label>${seg('xn', [[10, '10'], [20, '20'], [0, t('all')]], X.n)}</div>
+      <div class="vw-xgo" data-seq><button class="vw-pri" data-a="xstart" ${n ? '' : 'disabled'}>${t('start')}</button><span class="vw-mut vw-num" data-n="${n}">${n ? t('exWill', { n: fmt(n) }) : t(ks.length ? 'exNoKind' : 'exPick')}</span></div>`)
+  },
+  examdone() {
+    const e = study.exam; if (!e) return PAGE.exam()
+    const ok = e.ans.filter((a) => a.ok).length, bad = [...Map.groupBy(e.ans.filter((a) => !a.ok), (a) => a.id)], ks = Object.keys(core.KINDS).filter((k) => e.ans.some((a) => a.kind === k)), w = warnText()
+    return `<div class="vw-in">${top()}<div class="vw-page" data-keep="examdone"><div class="vw-wrap" style="max-width:728px;padding-top:4cqh"><h1 class="vw-h vw-num" data-seq>${t('exR', { a: ok, b: e.ans.length })}</h1><p class="vw-mut" style="margin:7px 0 24px" data-seq>${e.ans.length < e.all ? `${t('exPart', { n: fmt(e.all) })} ` : ''}${t('exRule')}</p>
+      <div class="vw-card vw-xr vw-num" data-seq>${ks.map((k) => { const l = e.ans.filter((a) => a.kind === k); return `<div data-xr="${k}"><span>${t(`t_${k}`)}</span><span class="vw-mut">${l.filter((a) => a.ok).length} / ${l.length}</span></div>` }).join('')}</div>
+      ${bad.length ? `<div class="vw-sec" style="margin-top:26px" data-seq>${t('exWrong')}</div><div class="vw-card" data-seq>${bad.map(([id, l]) => { const x = e.words.get(id); return `<div class="vw-xw"><b lang="${x.lang}">${esc(disp(x))}</b><span class="vw-mut">${esc(sense(x.m[0]))}</span><em>${t('yourAns', { w: esc([...new Set(l.map((a) => a.got || t('blank')))].join(uiLang() === 'zh' ? '、' : ', ')) })}</em></div>` }).join('')}</div>` : `<p class="vw-mut" style="margin-top:22px" data-seq>${t('exAll')}</p>`}</div></div>
+      <div class="vw-foot">${w ? `<div class="vw-meta vw-mut" style="min-height:0">${esc(w)}</div>` : ''}<div>${bad.length ? `<button class="vw-btn fill lg" data-a="home">${t('done')}</button><button class="vw-pri" data-a="redo">${t('redo')}</button>` : `<button class="vw-pri" data-a="home">${t('done')}</button>`}</div></div></div>`
   },
   modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = kindOff(k), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute || `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
@@ -317,7 +340,7 @@ function mountMain(el, view) {
     if (S.phase === 'ready' && S.set.left && !study.g) queueMicrotask(leftBack)
     ctl.forEach((c) => c.dispose()); ctl = []; empty?.dispose(); empty = null
     if (S.page === 'learn' && !study.q) S.page = 'home'
-    const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary'].includes(pg) ? DATA.bg[S.set.bg] : ''
+    const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary', 'exam', 'examdone'].includes(pg) ? DATA.bg[S.set.bg] : ''
     bg.hidden = !src; if (src && bg.getAttribute('src') !== src) bg.src = src; bg.dataset.bg = S.set.bg; box.toggleAttribute('data-dim', pg !== 'home'); box.dataset.page = pg
     if (pg === 'state') {
       if (S.phase === 'loading') return mid({ icon: 'languages', title: t('loading') })
@@ -375,7 +398,7 @@ function mountMain(el, view) {
   }
 
   const ACT = {
-    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
+    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), exam: () => goto('exam'), xstart: () => begin('exam'), redo: () => { const e = study.exam; if (e) void begin('drill', '', [...new Set(e.ans.filter((a) => !a.ok).map((a) => a.id))].map((id) => e.words.get(id))) }, quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
     say: (d) => study.say(d.l), speak: () => void speakGo(), pass: study.pass, mine: speakMine, auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
@@ -392,6 +415,9 @@ function mountMain(el, view) {
     if (d.go) return void window.open(core.webUrl(d.go), '_blank')
     if (d.pack) return void onPack(+d.pack)
     if (d.kd) return saveSet({ on: { ...S.set.on, [d.kd]: !S.set.on[d.kd] } })
+    if (d.sc) { X.scope = d.sc; return redraw() }
+    if (d.xk) { X.kinds = { ...X.kinds, [d.xk]: !X.kinds[d.xk] }; return redraw() }
+    if (d.xn) { X.n = +d.xn; return redraw() }
     if (d.try) return begin('try', d.try)
     if (d.a) ACT[d.a]?.(d, n)
   })
@@ -444,7 +470,7 @@ function mountNav(el, view) {
   const draw = () => {
     if (S.phase !== 'ready') { box.replaceChildren(); return }
     const c = counts(), g = study.g, li = (a, i, s, n, on) => `<button class="vw-li" data-a="${a}" ${on ? 'data-on' : ''}>${ic(i)}<span>${s}</span>${n != null ? `<small>${n}</small>` : ''}</button>`, some = S.books.length > 0
-    box.innerHTML = `${some ? `<div class="vw-lg">${t('today')}</div>${li('learn', 'sparkles', t('learn'), c.new, g?.kind === 'new')}${li('review', 'refresh', t('review'), c.review, g?.kind === 'review')}<div class="vw-lg">${t('prac')}</div>${li('modes', 'list-checks', t('modes'), null, S.page === 'modes')}` : ''}
+    box.innerHTML = `${some ? `<div class="vw-lg">${t('today')}</div>${li('learn', 'sparkles', t('learn'), c.new, g?.kind === 'new')}${li('review', 'refresh', t('review'), c.review, g?.kind === 'review')}<div class="vw-lg">${t('prac')}</div>${li('exam', 'search-check', t('exam'), null, g?.kind === 'exam' || ['exam', 'examdone'].includes(S.page))}${li('modes', 'list-checks', t('modes'), null, S.page === 'modes')}` : ''}
       <button class="vw-lg" data-a="books">${t('books')}<span>${some ? t('all') : ''}</span></button>${S.books.map((b) => `<button class="vw-li" data-open="${esc(b.path)}" ${b === book() && ['home', 'books', 'words'].includes(S.page) ? 'data-on' : ''}><i class="cv ${shade(b)}"></i><span ${b === book() ? 'style="font-weight:600"' : ''}>${esc(b.name)}</span><small>${langMark(b.lang)}　${fmt(learnedOf(b))}/${fmt(b.words.length)}</small></button>`).join('')}${li('add', 'plus', t('addBook'))}`
     icons(box)
   }

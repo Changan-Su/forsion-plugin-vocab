@@ -123,6 +123,16 @@ Read aloud does not count as an answer. If the word was not heard you are only a
 - A word counts as Known when its interval reaches 21 days.
 - 20 new words and up to 100 reviews a day by default. Change this in settings.
 
+## Word test
+
+Click Test at the bottom of the home page or in the left panel. Pick the words (learned today, learned from the current book, or most missed), one or more question types (all but read aloud) and the number of questions (10, 20 or all). At the end you see how many you got right, the score for each type, and the words you missed.
+
+- Only words you have learned are tested, and not the ones marked "too easy". There are no hints, and each answer goes straight to the next question. One wrong letter counts as wrong.
+- With several types, every word is asked once before any word is asked again, and each time with a different type.
+- A missed word comes back tomorrow and its miss count goes up by one. How well you remember it is unchanged, and a word that was due earlier stays that way. Correct answers change nothing.
+- Misses are saved as you go. If you stop early you still get a score for the questions you answered.
+- "Practice the missed ones" is practice only and does not change the review schedule.
+
 ## Pictures
 
 The word card and the details panel can show a picture. For each word, the first of these that exists is used:

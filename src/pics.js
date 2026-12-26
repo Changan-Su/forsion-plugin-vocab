@@ -124,7 +124,7 @@ async function picOne(x, from) {
 }
 /** 当前这个词和后面两个。答题不等它：到了就显示，没到就没有。 */
 function picAhead() {
-  const g = study.g; if (P.job || !g || g.kind === 'try' || !picsOn()) return
+  const g = study.g; if (P.job || !g || g.kind === 'try' || g.items || !picsOn()) return
   P.job = picRun(g).catch(picFail).then(() => { P.job = null; if (study.g && study.g !== g) picAhead() })
 }
 async function picRun(g) {

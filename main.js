@@ -731,9 +731,9 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
 
   // ── 一组 ────────────────────────────────────────────────────────────────
-  /** kind：new 新学、review 复习、drill 单独练几个词、try 试一题。后两种只练，不记进度（dry）。words = 这一组的词；prev = 各词开始前的进度。 */
-  const newGroup = ({ kind, words, on = {}, force = '', prev = new Map() }) => ({
-    kind, dry: kind === 'try' || kind === 'drill', ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
+  /** kind：new 新学、review 复习、drill 单独练几个词、exam 检验、try 试一题。drill 和 try 只练，不记进度（dry）。exam 照出题单 items 一题接一题，不走排队和重来。words = 这一组的词；prev = 各词开始前的进度。 */
+  const newGroup = ({ kind, words, on = {}, force = '', prev = new Map(), items = null }) => ({
+    kind, items, at: 0, ans: [], dry: kind === 'try' || kind === 'drill', ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
     queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, used: {}, said: {}, tail: false, force, on: { ...on, mean: true }, last: true,
   })
   function nextKind(g, x, env) {
@@ -784,6 +784,20 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   /** 走到第几步，一共几步。新词每个要答对两次，所以按「答对的次数」数，不然头一遍一直停在第一个。 */
   const steps = (g) => { const n = g.ids.length; return g.tail ? [n - g.queue.length, n] : [g.ids.reduce((a, i) => a + Math.min(g.need, g.easy[i] ? g.need : g.hits[i] || 0), 0), n * g.need] }
 
+  // ── 单词检验 ────────────────────────────────────────────────────────────
+  /** 出题单 [[词 id, 题型]]：先每个词各考一次，题型轮着来；选了几种题、题数还没够，再换一种考第二次。n = 0 是全部。 */
+  function examItems(words, kinds, n, env) {
+    const own = words.map((x, i) => { const l = kinds.filter((k) => KINDS[k].can(x, env)), at = l.length ? i % l.length : 0; return [...l.slice(at), ...l.slice(0, at)] }), out = []
+    for (let r = 0; r < kinds.length; r++) own.forEach((l, i) => { if (l[r]) out.push([words[i].id, l[r]]) })
+    return n ? out.slice(0, n) : out
+  }
+  /** 检验里答错：只把下次复习提前到明天（本来更早的不动），记错加一。记得多牢、上次复习是哪天都不改，明天那次复习才算数。没学过的、标成太简单的不动。 */
+  function missed(c, today) {
+    if (!(c?.s > 0) || c.easy) return null
+    const next = addDays(today, 1); return { s: c.s, d: c.d, due: c.due < next ? c.due : next, last: c.last, reps: c.reps, miss: Math.max(0, num(c.miss, 0)) + 1, easy: false }
+  }
+  const shuffle = (list, rnd = Math.random) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
+
   // ── 声音 ────────────────────────────────────────────────────────────────
   // 系统列表里排第一的常是趣味音色（Albert、Bad News……），所以点名挑。
   const VOICES = {
@@ -814,7 +828,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, phraseOf, heard, wav64, newGroup, nextKind, ask, settle, gradeOf, showCard, examItems, missed, shuffle, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()
@@ -835,6 +849,7 @@ const TEXT = {
     t_speak: '跟读', d_speak: '照着念一句例句。只听听没听出来，不打分，也不影响复习安排。录音只在这台电脑上识别', d_speakNo: '要先下载本机的语音识别：设置 → 模型 → 语音。录音只在这台电脑上识别', d_speakLang: '本机的语音识别只认英语、日语和韩语，这本词书用不了', q_speak: '跟着念这一句', sp_go: '开始念', sp_end: '念完了', sp_more: '再念一次', sp_wait: '在听…', sp_miss: '没听清 “{w}”，再念一次', sp_ok: '听出来了', sp_demo: '听示范', sp_mine: '听我的', sp_pass: '先跳过', kSpeak: '空格 开始念　P 听示范', kSpeakM: '空格 开始念', kRec: '念完会自己停，也可以按空格',
     sp_noPerm: '麦克风没有权限。在系统设置的「隐私与安全性 → 麦克风」里允许 Forsion', sp_noMic: '没有找到麦克风', sp_noSound: '没有录到声音，看看麦克风是不是静音了', sp_noAsr: '本机的语音识别没有成功，可以先跳过', sp_noRec: '录音没有成功，再试一次',
     jaP: '写汉字或假名都可以', right1: '对了', near1: '差一个字母', correct: '正确写法', easyToast: '{w} 标成了太简单，不再出现',
+    exam: '检验', exT: '单词检验', exD: '不给提示，答完直接下一题', scope: '范围', sc_today: '今天学的', sc_book: '这本已学的', sc_miss: '最容易忘的', exN: '题数', start: '开始', exWill: '会出 {n} 题', exNone: '这个范围里还没有能考的词', exNoKind: '选中的题型在这个范围里出不了题', exPick: '先选一种题型', exEmpty: '学过的词才能检验。先去学一组。', exRest: '还剩 {n} 题', exR: '答对 {a} / {b}', exPart: '一共 {n} 题，没有做完。', exRule: '答错的明天会再复习；答对的不改原来的安排。', exWrong: '错的词', exAll: '全对，没有要补的词。', redo: '把错的再练一遍', noScore: '跟读不打分，不放进检验。', yourAns: '你答的：{w}', blank: '没答', kExam: '1–4 选　空格 跳过　答完直接下一题',
     sumT: '这一组学完了', sumRev: '这一组复习完了', sumDr: '这几个练完了', sumS: '{n} 个词，记错过 {m} 个', due1: '明天', dueN: '{n} 天后', dueE: '不再出现', miss: '记错 {n} 次', hinted: '用了提示', neared: '差一个字母', rest: '休息一下', again: '再来一组', leftN: '今天还剩 新学 {a} · 复习 {b}',
     words: '{n} 词', current: '正在背', use: '背这本', using: '换成《{b}》了', expT: '导出 TXT', expC: '导出 CSV', openDb: '在数据库里打开', exported: '已导出 {f}', booksNote: '一本词书就是笔记库里的一个数据库文件，点封面翻词。',
     sExam: '考试词表', sFile: '导入', sLink: '用已有的数据库', sBlank: '空白词书', blankName: '新词书', name: '书名', lang: '语言', create: '新建', 
@@ -877,6 +892,7 @@ const TEXT = {
     t_speak: 'Read aloud', d_speak: 'Read an example sentence aloud. It only tells you whether the word was heard: no score, no effect on reviews. Recognized on this computer', d_speakNo: 'Download on-device speech recognition first: Settings → Models → Voice. Recordings are recognized on this computer only', d_speakLang: 'On-device speech recognition covers English, Japanese and Korean only, so this book cannot use it', q_speak: 'Read this aloud', sp_go: 'Start reading', sp_end: 'Done reading', sp_more: 'Read it again', sp_wait: 'Listening…', sp_miss: 'Didn’t catch “{w}”. Read it again', sp_ok: 'Got it', sp_demo: 'Hear it', sp_mine: 'Hear mine', sp_pass: 'Skip', kSpeak: 'Space start reading   P hear it', kSpeakM: 'Space start reading', kRec: 'Stops by itself when you finish, or press Space',
     sp_noPerm: 'No microphone access. Allow Forsion under Privacy & Security → Microphone in system settings', sp_noMic: 'No microphone found', sp_noSound: 'No sound was recorded. Check that the microphone is not muted', sp_noAsr: 'On-device speech recognition did not work. You can skip this one', sp_noRec: 'The recording did not work. Try again',
     jaP: 'Kanji or kana, both are fine', right1: 'Correct', near1: 'One letter off', correct: 'Correct spelling', easyToast: '{w} is marked too easy and won’t come back',
+    exam: 'Test', exT: 'Word test', exD: 'No hints. Goes straight to the next question', scope: 'Words', sc_today: 'Learned today', sc_book: 'This book', sc_miss: 'Most missed', exN: 'Questions', start: 'Start', exWill: '{n} questions', exNone: 'No words to test here yet', exNoKind: 'The types you picked do not fit these words', exPick: 'Pick a question type first', exEmpty: 'Only words you have learned can be tested. Learn a group first.', exRest: '{n} left', exR: '{a} of {b} correct', exPart: 'Stopped early, out of {n}.', exRule: 'Missed words come back tomorrow. Correct ones keep their schedule.', exWrong: 'Missed words', exAll: 'All correct.', redo: 'Practice the missed ones', noScore: 'Read aloud has no score, so it is not in tests.', yourAns: 'You answered: {w}', blank: 'nothing', kExam: '1–4 choose   Space skip   Goes straight to the next one',
     sumT: 'Group finished', sumRev: 'Review finished', sumDr: 'Practice finished', sumS: '{n} words, {m} missed', due1: 'Tomorrow', dueN: 'In {n} days', dueE: 'Won’t come back', miss: 'Missed {n}×', hinted: 'Used a hint', neared: 'One letter off', rest: 'Take a break', again: 'Another group', leftN: 'Left today: {a} new · {b} to review',
     words: '{n} words', current: 'Studying', use: 'Study this', using: 'Now studying {b}', expT: 'Export TXT', expC: 'Export CSV', openDb: 'Open as database', exported: 'Exported {f}', booksNote: 'Each word book is a database file in your vault. Click a cover to browse its words.',
     sExam: 'Exam lists', sFile: 'Import', sLink: 'Use an existing database', sBlank: 'Blank word book', blankName: 'New word book', name: 'Name', lang: 'Language', create: 'Create', 
@@ -1038,7 +1054,7 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); study.exam = null; pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
@@ -1269,28 +1285,43 @@ function speak(text, tag) {
 /** 停下自己在读的。没在读就不碰：系统语音整个窗口共用，cancel 会把别处的朗读也停掉。 */
 const hush = () => { if (!talk) return; setTalk(null); try { synth.cancel() } catch { /* 已经停了 */ } }
 
+// ── 检验：范围、题型、题数 ────────────────────────────────────────────────
+const X = { scope: 'book', kinds: { type: true }, n: 10 } // 选过的留到关窗口为止
+/** 学过、能考的词。today 今天新学的、miss 记错过的（错得多的在前），两样都从所有词书里找；book 正在背的这本。 */
+function scopeWords(s) {
+  const cur = book(), seen = new Set(), day = done().new, out = []
+  for (const b of s === 'book' ? [cur] : [cur, ...S.books.filter((x) => x !== cur)]) for (const x of b?.words || []) {
+    const c = S.cards.get(x.id); if (seen.has(x.id) || !(c?.s > 0) || c.easy || !core.usable(x) || (s === 'today' && !day.has(x.id)) || (s === 'miss' && !(c.miss > 0))) continue
+    seen.add(x.id); out.push(x)
+  }
+  return s === 'miss' ? out.sort((a, b) => S.cards.get(b.id).miss - S.cards.get(a.id).miss || S.cards.get(b.id).t - S.cards.get(a.id).t) : out
+}
+const examKinds = () => Object.keys(core.KINDS).filter((k) => X.kinds[k] && !core.KINDS[k].aloud)
+
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
-  g: null, q: null, last: null, undo: null,
+  g: null, q: null, last: null, exam: null, undo: null,
   busy: () => !!study.g && study.g.kind !== 'try',
   drop() { micStop(); study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
-  /** kind：new / review / drill / try。force 只出这一种题；list 是 drill 要练的词。 */
+  /** kind：new / review / drill / exam / try。force 只出这一种题；list 是 drill 要练的词。 */
   async start(kind, force, list = []) {
     const b = book(); if (!b) return false
     if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
     if (S.set.on.speak || force === 'speak') await micCheck()
     const c = counts(), n = S.set.group
-    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : kind === 'exam' ? core.shuffle(X.scope === 'miss' && X.n ? scopeWords('miss').slice(0, X.n) : scopeWords(X.scope)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const items = kind === 'exam' ? core.examItems(words, examKinds(), X.n, env) : null; if (items && !items.length) { say(t('exNone'), { key: 'vocab' }); return false }
     if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
-    study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards }); study.last = null
+    study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards, items }); study.last = study.exam = null
     study.next(); return true
   },
   next() {
     micStop()
-    const g = study.g, x = g.words.get(g.queue[0])
+    const g = study.g; if (g.items) { const [id, kind] = g.items[g.at]; g.queue = [id]; g.force = kind }
+    const x = g.words.get(g.queue[0])
     study.q = { ...core.ask(g, { env, pool: study.pool(x.lang), more: spareWords(x.lang) }), at: Date.now() }
-    if (core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say(); else hush() // 上一题的读音不带进这一题
+    if (g.items ? core.KINDS[study.q.kind].sound : core.sayAt(study.q.kind, S.set.auto) === 'ask') study.say(); else hush() // 上一题的读音不带进这一题
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
@@ -1308,11 +1339,21 @@ const study = {
     if (!on) hush(); else if (q && q.phase !== 'retype') study.say()
   },
   settle(r) {
+    if (study.g.items) return study.mark(r)
     const { g, q } = study, ready = core.settle(g, q, r)
     if (g.kind !== 'try') logAnswer(q, r, g.kind)
     if (ready) study.record(q.id)
     if (core.sayAt(q.kind, S.set.auto) === 'done') study.say()
     redraw()
+  },
+  /** 检验答完一题：记下来，直接下一题。答错的当场写进进度，一个词一场只写一次，中途关掉窗口也不丢；答对的什么都不写。 */
+  mark(r) {
+    const { g, q } = study, ok = r === 'ok', o = q.opts?.[q.pick], c = S.cards.get(q.id)
+    g.ans.push({ id: q.id, kind: q.kind, ok, got: q.opts ? (o ? (core.KINDS[q.kind].pick === 'word' ? o.w : o.m) : '') : q.v })
+    logAnswer(q, r, g.kind)
+    if (!ok && !g.wrong[q.id]) { g.wrong[q.id] = 1; const to = core.missed(c, today()); if (to) void saveCards([[q.id, to, 'exam']]) }
+    if (++g.at >= g.items.length) return study.finish()
+    study.next(); redraw()
   },
   /** 从这个词开始前的进度算起，所以同一组里记几次都不会叠加；结果没变就不再记。 */
   record(id) {
@@ -1336,7 +1377,7 @@ const study = {
     study.settle(r)
   },
   hint() {
-    const q = study.q, x = study.word(); if (q?.phase !== 'ask') return
+    const q = study.q, x = study.word(); if (q?.phase !== 'ask' || study.g.items) return
     q.hint = true
     if (core.KINDS[q.kind].typed) { // 多露一个字母
       const ja = x.lang === 'ja', a = [...(ja ? x.ph || x.w : core.letters(x.w))], v = [...(ja ? q.v : core.letters(q.v))]; let k = 0
@@ -1352,11 +1393,12 @@ const study = {
     const { g } = study; if (!g) return
     micStop(); study.g = null; study.q = null; hush()
     if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
-    if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
+    // 检验做到一半退出，也出成绩：做过的几题照算
+    if (g.items) { study.exam = { ans: g.ans, all: g.items.length, words: g.words }; S.page = g.ans.length ? 'examdone' : 'exam' } else if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
     align(); onStudyEnd(); redraw(); void flush()
   },
   easy() {
-    const { g, q } = study; if (!g || g.kind === 'try') return
+    const { g, q } = study; if (!g || g.kind === 'try' || g.items) return
     micStop(); const id = q.id, x = study.word(), was = S.cards.get(id), snap = structuredClone({ ...g, words: null, prev: null }), qs = structuredClone(q), keep = { words: g.words, prev: g.prev }
     g.easy[id] = 1; g.last = true
     void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']]); const mine = S.cards.get(id).t
@@ -1496,7 +1538,7 @@ async function picOne(x, from) {
 }
 /** 当前这个词和后面两个。答题不等它：到了就显示，没到就没有。 */
 function picAhead() {
-  const g = study.g; if (P.job || !g || g.kind === 'try' || !picsOn()) return
+  const g = study.g; if (P.job || !g || g.kind === 'try' || g.items || !picsOn()) return
   P.job = picRun(g).catch(picFail).then(() => { P.job = null; if (study.g && study.g !== g) picAhead() })
 }
 async function picRun(g) {
@@ -1903,6 +1945,14 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-sw{position:relative;width:34px;height:20px;border-radius:var(--radius-pill);background:var(--overlay-medium)!important;box-shadow:inset 0 0 0 1px var(--border);flex:none}
 .vw-sw::after{content:'';position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--text-faint);transition:left .15s}
 .vw-sw[data-on]{background:var(--accent-ink)!important;box-shadow:none}.vw-sw[data-on]::after{left:17px;background:var(--bg-card)}.vw-sw:disabled{opacity:.4;cursor:default}
+/* 检验 */
+.vw-f{margin-bottom:24px}.vw-f>label{display:block;color:var(--text-muted);font-size:var(--ui-font-meta);margin-bottom:8px}
+.vw-seg{display:flex;padding:3px;border-radius:var(--radius-sm);background:var(--overlay-light)}:root[data-mode=dark] .vw-seg{background:rgba(0,0,0,.24)}.vw .vw-seg button{position:relative;flex:1;height:32px;padding:0 8px;text-align:center;border-radius:calc(var(--radius-sm) - 3px);color:var(--text-muted);white-space:nowrap}.vw-seg button:not([data-on]):not(:disabled):hover{color:var(--text)}
+.vw-seg span{position:relative}.vw-seg small{color:var(--text-faint);margin-left:5px;font-size:inherit;font-weight:400;font-variant-numeric:tabular-nums}.vw .vw-seg button[data-on]{color:var(--text);font-weight:500}.vw-seg u{position:absolute;inset:0;border-radius:inherit;background:var(--bg-card);box-shadow:var(--card-shadow-low)}.vw-seg button:disabled,.vw-chips button:disabled{opacity:.45;cursor:default}
+.vw-chips{display:flex;flex-wrap:wrap;gap:7px}.vw .vw-chips button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border-radius:var(--radius-sm);background:var(--overlay-light);color:var(--text-muted)}.vw .vw-chips button:not(:disabled):not([data-on]):hover{background:var(--overlay-medium)}.vw .vw-chips button[data-on]{background:var(--vw-tint);color:var(--text)}
+.vw-xgo{display:flex;align-items:center;gap:14px;margin-top:30px}
+.vw-xr{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;padding:8px 20px}.vw-xr>div{display:flex;align-items:center;justify-content:space-between;height:38px}
+.vw-xw{display:flex;align-items:baseline;gap:14px;min-height:42px;padding:9px 20px}.vw-xw+.vw-xw{box-shadow:inset 0 1px 0 var(--border)}.vw-xw b{min-width:120px;font-size:15px;font-weight:600}.vw-xw span{flex:1;min-width:0}.vw-xw em{font-style:normal;color:var(--text-faint);font-size:var(--ui-font-meta);max-width:45%;overflow-wrap:anywhere}
 /* 导入 */
 .vw-imp{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;align-items:stretch}
 .vw-drop{position:relative;border-radius:var(--radius-lg);background:var(--overlay-light);min-height:236px;display:flex;flex-direction:column;transition:background .15s}.vw-drop[data-over]{background:var(--vw-tint)}
@@ -1957,7 +2007,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-slots{gap:4px;margin-top:22px}.vw-slots s{height:46px;font-size:20px;border-radius:var(--radius-xs)}.vw-inp{margin-top:22px}.vw-sent{font-size:20px}.vw-sent .vw-slots{margin-top:-4px}.vw-sent .vw-slots s{width:18px;height:30px;font-size:17px}.vw-sp-m.big{font-size:26px}.vw-phr{font-size:23px}.vw-opts.two .vw-opt em{display:none}
  .vw-sum{grid-template-columns:1fr;padding:6px 16px}.vw-sum>div{height:42px;line-height:42px}.vw-sum>div+div{box-shadow:0 -1px 0 var(--border)}
  .vw-wrap{padding:10px 18px 30px}.vw-books{grid-template-columns:1fr;gap:18px}.vw-bk{display:grid;grid-template-columns:84px 1fr;column-gap:16px}.vw-bk .vw-cover{grid-row:1/4;padding:10px!important}.vw-bk .vw-cover b{font-size:13px;left:14px;top:10px;right:6px}.vw-bk .vw-cover i{display:none}.vw-bk .vw-cover u{right:8px;bottom:8px}.vw-bk h4{margin-top:6px}.vw-bk .r{max-width:none}
- .vw-row{padding:8px 14px;gap:11px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
+ .vw-row{padding:8px 14px;gap:11px}.vw-xr{grid-template-columns:1fr;padding:6px 16px}.vw-xw{flex-wrap:wrap;gap:2px 12px;padding:9px 16px}.vw-xw em{flex:1 0 100%;max-width:none}.vw-seg small{margin-left:3px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
  .vw-tools,.vw-addrow,.vw-list{padding-left:18px;padding-right:18px}.vw-wr{grid-template-columns:minmax(90px,1fr) minmax(0,1.6fr) 30px;gap:10px;padding:0 4px}.vw-wr span{display:none}
 }
 /* 动画：关键帧在这里，什么时候挂由 motion.js 定。只写 from，终点就是元素本来的样子；每次变的量用自定义属性传 */
@@ -1968,6 +2018,8 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 @keyframes vw-up{from{opacity:0;translate:0 4px}}
 @keyframes vw-tick{from{opacity:0;translate:0 -4px}}
 @keyframes vw-fade{from{opacity:0}}
+@keyframes vw-chip1{from{background:var(--overlay-light);color:var(--text-muted)}}
+@keyframes vw-chip0{from{background:var(--vw-tint);color:var(--text)}}
 @keyframes vw-on{from{opacity:var(--vw-o0,1);translate:0 var(--vw-y0,0)}}
 @keyframes vw-mix{from{--vw-mix:0%;--vw-ov:var(--vw-ov0,transparent);color:var(--text)}}
 @keyframes vw-shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
@@ -2157,10 +2209,14 @@ function mountMotion(main) {
   const from = (n, v) => { if (!n || !v) return; n.style.setProperty('--vw-o0', v.o); n.style.setProperty('--vw-y0', `${v.y}px`) }
   const carry = (n, v, g) => { if (v && (v.o < 1 || v.y)) { from(n, v); fx(n, g, ['vw-on', 'fast', 'calm']) } }
 
+  /** 检验页上选了什么：几排各选中第几个，亮着哪几种题。 */
+  const picks = () => ({ segs: $$('.vw-seg').map((s) => [...s.children].findIndex((b) => 'on' in b.dataset)), chips: $$('.vw-chips button').map((b) => 'on' in b.dataset), n: $('[data-n]')?.dataset.n })
   const BLOCKS = '.vw-scroll>.vw-c,.vw-scroll>.vw-sec', TITLE = ['.vw-kana', '.vw-w', '.vw-ph'], BAR = '.vw-top .vw-bar i'
   /** 重画之前量一遍。动到一半的，量到的就是半路上的位置。 */
   function look() {
-    if (reduced.matches || prev?.page !== 'learn') return {}
+    if (reduced.matches) return {}
+    if (prev?.page === 'exam') return { ...picks(), thumbs: $$('.vw-seg u').map(rectOf) }
+    if (prev?.page !== 'learn') return {}
     for (const r of runs.values()) { const now = r.el?.getAnimations().find((x) => x.animationName)?.currentTime; if (now != null) r.t0 = clock() - now - r.gone } // 挂上到真的开始会晚一帧，以动画自己走到的地方为准，接着放时才不往前蹦
     const w = $('.vw-w'), i = $(BAR), opts = $$('.vw-opt'), head = $('.vw-head')
     return { title: TITLE.map((s) => rectOf($(s))), size: w && getComputedStyle(w).fontSize, big: rectOf($('.vw-big')), blocks: $$(BLOCKS).map(rectOf), bar: i ? (rectOf(i).width / rectOf(i.parentNode).width) * 100 : null, head: head && veil(head), opts: opts.map(veil), hot: opts.findIndex((n) => n.matches('button:hover')) }
@@ -2208,11 +2264,20 @@ function mountMotion(main) {
     bar(g, m) { const i = $(BAR); if (i) { i.style.setProperty('--vw-from', `${m.from}%`); fx(i, g, ['vw-bar', 'slow', 'calm']) } },
     /** 图比词卡晚到：图淡入，下面的几块从原位滑下去 */
     pic(g, m, w) { fx($('.vw-fig'), g, ['vw-fade', 'base', 'calm']); $$(BLOCKS).forEach((n, i) => slide(n, w.blocks?.[i])) },
+    /** 换到检验、成绩这样的整页：标记了 data-seq 的几块依次升上来 */
+    page(g) { const list = $$('[data-seq]'), gap = step(Math.min(list.length, 8)); list.forEach((n, i) => fx(n, g, ['vw-rise', 'fast', 'surface', gap * Math.min(i, 7)])) },
+    /** 检验页换了选项：选中的底色从旧位置滑过去，题型的颜色褪变，题数淡入 */
+    picks(g, m, w) {
+      $$('.vw-seg u').forEach((n, i) => { if (m.segs.includes(i)) slide(n, w.thumbs?.[i]) })
+      $$('.vw-chips button').forEach((n, i) => { if (m.chips.includes(i)) fx(n, g, ['on' in n.dataset ? 'vw-chip1' : 'vw-chip0', 'fast', 'calm']) })
+      if (m.n) fx($('[data-n]'), g, ['vw-fade', 'fast', 'calm'])
+    },
     sum(g) { const rows = $$('.vw-sum>div'), gap = step(Math.min(rows.length, 10)); rows.forEach((n, i) => fx(n, g, ['vw-up', 'fast', 'surface', gap * Math.min(i, 9)])) },
     /** 首页的数字从上次看到的滚到现在的 */
     home(g, m) { $$('.vw-two b').forEach((b, i) => { if (m.from[i] === m.to[i]) return; b.dataset.roll = ''; b.style.setProperty('--vw-n0', m.from[i]); b.style.setProperty('--vw-n1', m.to[i]); fx(b, g, ['vw-roll', 'slow', 'calm']) }) },
   }
 
+  const PAGES = ['exam', 'examdone']
   /** 刚才（a）→ 现在（b），发生了哪几件事。 */
   function decide(a, b, m) {
     const start = (name, x = {}, key = b.key) => runs.set(name, { t0: at, key, m: x }), same = a.id === b.id
@@ -2228,6 +2293,8 @@ function mountMotion(main) {
       if (to === null || m.bar == null || (run && run.m.to !== to)) runs.delete('bar')
       if (a.q && to !== null && m.bar != null && !runs.has('bar') && Math.abs(to - m.bar) > 0.6) start('bar', { from: m.bar, to }, '')
     } else runs.delete('bar')
+    if (PAGES.includes(b.page) && a.page !== b.page) start('page')
+    if (b.page === 'exam' && a.page === 'exam' && m.segs) { const was = m, now = picks(), diff = (p, q) => q.flatMap((v, i) => (v !== p[i] ? [i] : [])), segs = diff(was.segs, now.segs), chips = diff(was.chips, now.chips); if (segs.length || chips.length) start('picks', { segs, chips, n: was.n !== now.n }) }
     if (b.page === 'summary' && a.page !== 'summary') start('sum')
     if (b.page === 'home' && a.page !== 'home' && homeWas && String(homeWas) !== String(nums())) start('home', { from: homeWas, to: nums() })
   }
@@ -2294,6 +2361,7 @@ const LUCIDE = {
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
   headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  'search-check': '<path d="m8 11 2 2 4-4"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   'text-cursor-input': '<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>',
 }
@@ -2390,6 +2458,7 @@ function footOf(q) {
   if (q.phase === 'done') return foot(`<button class="vw-btn lg vw-hide" data-a="info" ${info?.isOpen ? 'data-on' : ''}>${ic('book-open')}${t('info')}</button><button class="vw-pri" data-a="go">${t('go')}</button>`, t(canSay() ? 'kDone' : 'kDoneM'))
   if (q.phase === 'retype') return foot(`<button class="vw-txt" data-a="skip">${t('skip')}</button><button class="vw-pri" data-a="submit">${t(q.shown ? 'retype' : 'check')}</button>`, t('kRe'))
   const typed = core.KINDS[q.kind].typed
+  if (study.g.items) return foot(`<button class="vw-txt" data-a="reveal">${t('skip')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : 'kExam'))
   if (core.KINDS[q.kind].aloud) return foot(`<button class="vw-txt" data-a="pass">${t('sp_pass')}</button><button class="vw-pri" data-a="speak" ${q.sp === 'wait' ? 'disabled' : ''}>${ic('mic')}${t(q.sp === 'rec' ? 'sp_end' : q.sp && q.sp !== 'wait' ? 'sp_more' : 'sp_go')}</button>`, t(q.sp === 'rec' ? 'kRec' : canSay() ? 'kSpeak' : 'kSpeakM'))
   return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
 }
@@ -2401,16 +2470,19 @@ function kindOff(k) {
   if (d.aloud) return !SPEAK_LANGS.includes(b.lang) ? 'd_speakLang' : mic.ready === false ? 'd_speakNo' : b.words.some((x) => core.phraseOf(x)) ? '' : 'd_clozeNo'
   return ['pic', 'cloze'].includes(k) && !b.words.some((x) => d.can(x, env)) ? `d_${k}No` : ''
 }
+/** 一排里选一个。list：[值, 文字, 数量, 不能选]。选中的底色单独一层，换选项时从旧位置滑过去。 */
+const seg = (name, list, val) => `<div class="vw-seg" role="group">${list.map(([v, s, n, off]) => `<button data-${name}="${v}" data-k="${name}${v}" aria-pressed="${v === val}" ${v === val ? 'data-on' : ''} ${off ? 'disabled' : ''}>${v === val ? '<u></u>' : ''}<span>${s}${n === undefined ? '' : `<small>${fmt(n)}</small>`}</span></button>`).join('')}</div>`
 const PAGE = {
   home() {
     const b = book(), c = counts(), d = new Date(), loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', gone = !S.nav || !desktop(), lack = b ? b.words.filter((x) => !core.usable(x)).length : 0
     return `<div class="vw-in vw-home" ${gone ? 'data-dock' : ''}><div style="position:absolute;left:0;right:0;top:0">${top('', `<button class="vw-btn sq" data-a="look" aria-label="${t('more')}">${ic('more')}</button>`, '')}</div><div class="vw-date vw-card"><b>${d.toLocaleDateString(loc, { month: 'long', day: 'numeric' })}</b><span>${d.toLocaleDateString(loc, { weekday: 'long' })} · ${c.streak ? t('streak', { n: c.streak }) : t('firstDay')}</span></div>
       <div class="vw-two"><button class="vw-card" data-a="learn"><i>${t('learn')}<small>${esc(b?.name || '')}</small></i><b>${c.new}</b><em>${t('todo')}</em>${!c.new && c.fresh ? `<u>${t('allDone')} · ${t('moreGroup')}</u>` : lack ? `<u>${t('needMean', { n: lack })}</u>` : ''}</button><button class="vw-card" data-a="review"><i>${t('review')}</i><b>${c.review}</b><em>${t('todo')}</em>${c.later ? `<u>${t('later', { n: c.later })}</u>` : ''}</button></div>
-      ${askPics() ? `<div class="vw-ask vw-card"><span>${t('askPics')}</span><button class="vw-btn" data-a="nopics">${t('askNo')}</button><button class="vw-btn fill" data-a="yespics">${t('askYes')}</button></div>` : ''}${gone ? `<div class="vw-dock vw-card">${[['books', 'book-open'], ['modes', 'list-checks']].map((a) => `<button class="vw-btn" data-a="${a[0]}">${ic(a[1])}${t(a[0])}</button>`).join('')}</div>` : ''}${warn()}</div>`
+      ${askPics() ? `<div class="vw-ask vw-card"><span>${t('askPics')}</span><button class="vw-btn" data-a="nopics">${t('askNo')}</button><button class="vw-btn fill" data-a="yespics">${t('askYes')}</button></div>` : ''}${gone ? `<div class="vw-dock vw-card">${[['books', 'book-open'], ['modes', 'list-checks'], ['exam', 'search-check']].map((a) => `<button class="vw-btn" data-a="${a[0]}">${ic(a[1])}${t(a[0])}</button>`).join('')}</div>` : ''}${warn()}</div>`
   },
   learn() {
     const { g, q } = study; if (!q) return ''
     const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
+    if (g.items) return `<div class="vw-in">${top(`<span class="vw-num vw-mut">${t('exRest', { n: g.items.length - g.at })}</span>${bar(g.at / g.items.length)}`, '', 'quit')}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
     const head = top(mid, autoBtn(x) + (tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
@@ -2424,6 +2496,24 @@ const PAGE = {
     return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : l.kind === 'drill' ? 'sumDr' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
       <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
       <div class="vw-foot" style="margin-top:auto"><div class="vw-meta vw-mut vw-num" style="min-height:0">${warnText() || t('leftN', { a: c.new, b: c.review })}</div><div><button class="${again ? 'vw-btn fill lg' : 'vw-pri'}" data-a="home">${t('rest')}</button>${again ? `<button class="vw-pri" data-a="again">${t('again')}</button>` : ''}</div></div></div></div>`
+  },
+  exam() {
+    const list = Object.fromEntries(['today', 'book', 'miss'].map((s) => [s, scopeWords(s)])); if (!list[X.scope].length) X.scope = Object.keys(list).find((s) => list[s].length) || X.scope
+    const words = list[X.scope], can = Object.entries(core.KINDS).filter(([, d]) => !d.aloud).map(([k, d]) => [k, d, words.some((x) => d.can(x, env))]), ks = examKinds(), n = core.examItems(words, ks, X.n, env).length
+    const head = `<h1 class="vw-h" data-seq>${t('exT')}</h1><p class="vw-mut" style="margin:6px 0 28px" data-seq>${t('exD')}</p>`, wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="exam"><div class="vw-wrap" style="max-width:640px">${head}${s}</div></div></div>`
+    if (!words.length) return wrap(`<p data-seq>${t('exEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
+    return wrap(`<div class="vw-f" data-seq><label>${t('scope')}</label>${seg('sc', Object.keys(list).map((s) => [s, t(`sc_${s}`), list[s].length, !list[s].length]), X.scope)}</div>
+      <div class="vw-f" data-seq><label>${t('kinds')}</label><div class="vw-chips">${can.map(([k, d, ok]) => `<button data-xk="${k}" data-k="xk${k}" aria-pressed="${!!X.kinds[k]}" ${X.kinds[k] && ok ? 'data-on' : ''} ${ok ? '' : 'disabled'}>${ic(d.icon, 15)}${t(`t_${k}`)}</button>`).join('')}</div><div class="vw-faint vw-meta" style="margin-top:9px">${t('noScore')}</div></div>
+      <div class="vw-f" data-seq><label>${t('exN')}</label>${seg('xn', [[10, '10'], [20, '20'], [0, t('all')]], X.n)}</div>
+      <div class="vw-xgo" data-seq><button class="vw-pri" data-a="xstart" ${n ? '' : 'disabled'}>${t('start')}</button><span class="vw-mut vw-num" data-n="${n}">${n ? t('exWill', { n: fmt(n) }) : t(ks.length ? 'exNoKind' : 'exPick')}</span></div>`)
+  },
+  examdone() {
+    const e = study.exam; if (!e) return PAGE.exam()
+    const ok = e.ans.filter((a) => a.ok).length, bad = [...Map.groupBy(e.ans.filter((a) => !a.ok), (a) => a.id)], ks = Object.keys(core.KINDS).filter((k) => e.ans.some((a) => a.kind === k)), w = warnText()
+    return `<div class="vw-in">${top()}<div class="vw-page" data-keep="examdone"><div class="vw-wrap" style="max-width:728px;padding-top:4cqh"><h1 class="vw-h vw-num" data-seq>${t('exR', { a: ok, b: e.ans.length })}</h1><p class="vw-mut" style="margin:7px 0 24px" data-seq>${e.ans.length < e.all ? `${t('exPart', { n: fmt(e.all) })} ` : ''}${t('exRule')}</p>
+      <div class="vw-card vw-xr vw-num" data-seq>${ks.map((k) => { const l = e.ans.filter((a) => a.kind === k); return `<div data-xr="${k}"><span>${t(`t_${k}`)}</span><span class="vw-mut">${l.filter((a) => a.ok).length} / ${l.length}</span></div>` }).join('')}</div>
+      ${bad.length ? `<div class="vw-sec" style="margin-top:26px" data-seq>${t('exWrong')}</div><div class="vw-card" data-seq>${bad.map(([id, l]) => { const x = e.words.get(id); return `<div class="vw-xw"><b lang="${x.lang}">${esc(disp(x))}</b><span class="vw-mut">${esc(sense(x.m[0]))}</span><em>${t('yourAns', { w: esc([...new Set(l.map((a) => a.got || t('blank')))].join(uiLang() === 'zh' ? '、' : ', ')) })}</em></div>` }).join('')}</div>` : `<p class="vw-mut" style="margin-top:22px" data-seq>${t('exAll')}</p>`}</div></div>
+      <div class="vw-foot">${w ? `<div class="vw-meta vw-mut" style="min-height:0">${esc(w)}</div>` : ''}<div>${bad.length ? `<button class="vw-btn fill lg" data-a="home">${t('done')}</button><button class="vw-pri" data-a="redo">${t('redo')}</button>` : `<button class="vw-pri" data-a="home">${t('done')}</button>`}</div></div></div>`
   },
   modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = kindOff(k), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute || `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
@@ -2603,7 +2693,7 @@ function mountMain(el, view) {
     if (S.phase === 'ready' && S.set.left && !study.g) queueMicrotask(leftBack)
     ctl.forEach((c) => c.dispose()); ctl = []; empty?.dispose(); empty = null
     if (S.page === 'learn' && !study.q) S.page = 'home'
-    const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary'].includes(pg) ? DATA.bg[S.set.bg] : ''
+    const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary', 'exam', 'examdone'].includes(pg) ? DATA.bg[S.set.bg] : ''
     bg.hidden = !src; if (src && bg.getAttribute('src') !== src) bg.src = src; bg.dataset.bg = S.set.bg; box.toggleAttribute('data-dim', pg !== 'home'); box.dataset.page = pg
     if (pg === 'state') {
       if (S.phase === 'loading') return mid({ icon: 'languages', title: t('loading') })
@@ -2661,7 +2751,7 @@ function mountMain(el, view) {
   }
 
   const ACT = {
-    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
+    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), exam: () => goto('exam'), xstart: () => begin('exam'), redo: () => { const e = study.exam; if (e) void begin('drill', '', [...new Set(e.ans.filter((a) => !a.ok).map((a) => a.id))].map((id) => e.words.get(id))) }, quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
     say: (d) => study.say(d.l), speak: () => void speakGo(), pass: study.pass, mine: speakMine, auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
@@ -2678,6 +2768,9 @@ function mountMain(el, view) {
     if (d.go) return void window.open(core.webUrl(d.go), '_blank')
     if (d.pack) return void onPack(+d.pack)
     if (d.kd) return saveSet({ on: { ...S.set.on, [d.kd]: !S.set.on[d.kd] } })
+    if (d.sc) { X.scope = d.sc; return redraw() }
+    if (d.xk) { X.kinds = { ...X.kinds, [d.xk]: !X.kinds[d.xk] }; return redraw() }
+    if (d.xn) { X.n = +d.xn; return redraw() }
     if (d.try) return begin('try', d.try)
     if (d.a) ACT[d.a]?.(d, n)
   })
@@ -2730,7 +2823,7 @@ function mountNav(el, view) {
   const draw = () => {
     if (S.phase !== 'ready') { box.replaceChildren(); return }
     const c = counts(), g = study.g, li = (a, i, s, n, on) => `<button class="vw-li" data-a="${a}" ${on ? 'data-on' : ''}>${ic(i)}<span>${s}</span>${n != null ? `<small>${n}</small>` : ''}</button>`, some = S.books.length > 0
-    box.innerHTML = `${some ? `<div class="vw-lg">${t('today')}</div>${li('learn', 'sparkles', t('learn'), c.new, g?.kind === 'new')}${li('review', 'refresh', t('review'), c.review, g?.kind === 'review')}<div class="vw-lg">${t('prac')}</div>${li('modes', 'list-checks', t('modes'), null, S.page === 'modes')}` : ''}
+    box.innerHTML = `${some ? `<div class="vw-lg">${t('today')}</div>${li('learn', 'sparkles', t('learn'), c.new, g?.kind === 'new')}${li('review', 'refresh', t('review'), c.review, g?.kind === 'review')}<div class="vw-lg">${t('prac')}</div>${li('exam', 'search-check', t('exam'), null, g?.kind === 'exam' || ['exam', 'examdone'].includes(S.page))}${li('modes', 'list-checks', t('modes'), null, S.page === 'modes')}` : ''}
       <button class="vw-lg" data-a="books">${t('books')}<span>${some ? t('all') : ''}</span></button>${S.books.map((b) => `<button class="vw-li" data-open="${esc(b.path)}" ${b === book() && ['home', 'books', 'words'].includes(S.page) ? 'data-on' : ''}><i class="cv ${shade(b)}"></i><span ${b === book() ? 'style="font-weight:600"' : ''}>${esc(b.name)}</span><small>${langMark(b.lang)}　${fmt(learnedOf(b))}/${fmt(b.words.length)}</small></button>`).join('')}${li('add', 'plus', t('addBook'))}`
     icons(box)
   }
