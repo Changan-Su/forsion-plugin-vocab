@@ -24,9 +24,9 @@ test('念的是带这个词的例句，混在里面的中文翻译去掉；没�
 })
 test('听出来：词形变化、差一个字母、大小写都算；短词差一个字母不算', () => {
   const ok = (w, said, lang, ph) => core.heard(W(w, '', lang, ph), said)
-  eq([ok('canal', 'A boat on the Canal sounded its horn.'), ok('canal', 'boats on canals'), ok('harbour', 'to the harbor'), ok('look after', 'They look after it.')], [true, true, true, true])
+  eq([ok('canal', 'A boat on the Canal sounded its horn.'), ok('canal', 'boats on canals'), ok('harbour', 'to the harbor'), ok('look after', 'They look after it.')], [true, true, true, true]); eq([ok('ice cream', 'I like ice creams'), ok('ice cream', 'a nice cream'), ok('look after', 'look at after')], [true, false, false])
   eq([ok('ship', 'a big sheep'), ok('ship', 'a big shop'), ok('canal', 'can all'), ok('canal', ''), ok('canal', undefined)], [false, false, false, false, false])
-  eq([ok('橋', '橋を渡る。', 'ja', 'はし'), ok('橋', 'ハシを渡る', 'ja', 'はし'), ok('橋', '箸', 'ja', 'はし'), ok('운하', '운하를 건넜다', 'ko')], [true, true, false, true])
+  eq([ok('橋', '橋を渡る。', 'ja', 'はし'), ok('橋', 'ハシを渡る', 'ja', 'はし'), ok('橋', '箸', 'ja', 'はし'), ok('운하', '운하를 건넜다', 'ko'), ok('橋', '', 'ja', '—')], [true, true, false, true, false])
 })
 test('录音打成 16 位单声道 WAV', () => {
   const b = Buffer.from(core.wav64(new Float32Array([0, 1, -1, 2]), 16000), 'base64')
@@ -55,12 +55,21 @@ test('念完静下来自己停；一直没声音也会停', async (t) => {
   Date.now = real; a.app.study.drop(); await a.app.begin('try', 'speak'); a.h.peak = 0.001; await a.app.speakGo(); now = real(); Date.now = () => now; await feed(0.001, 7000); eq([a.q().sp, a.h.asks2.length, a.h.open], ['noSound', 1, 0], '没有声音就不送去识别')
 })
 test('换题、离开、标成太简单、卸载：麦克风马上关；还在等权限的，等到了也不录', async (t) => {
+  const toSpeak = async (a) => { await a.app.begin('new'); while (a.q().kind !== 'speak') { a.app.study.pick(a.q().opts.findIndex((k) => k.id === a.q().id)); a.app.study.go(); if (a.q().phase === 'card') a.app.study.advance() } }
   for (const leave of ['pass', 'drop', 'finish', 'easy', 'dispose']) {
-    const a = await host(t); await a.app.begin('drill', 'speak', [a.x('canal'), a.x('harbour')]); await a.app.speakGo(); assert.equal(a.h.open, 1)
+    const a = await host(t); await toSpeak(a); await a.app.speakGo(); assert.equal(a.h.open, 1)
     if (leave === 'dispose') a.app.dispose(); else a.app.study[leave](leave === 'finish'); assert.equal(a.h.open, 0, leave)
   }
   const a = await host(t); a.h.wait = 20; await a.app.begin('drill', 'speak', [a.x('canal'), a.x('harbour')]); const p = a.app.speakGo(); await sleep(3); eq(a.q().sp, 'rec'); a.app.study.pass(); await p; eq([a.h.open, a.app.mic.take, a.q().sp], [0, null, undefined])
   a.h.wait = 0; a.h.slow = 20; await a.app.speakGo(); void a.app.speakGo(); await sleep(5); eq(a.q().sp, 'wait'); a.app.study.pass(); await sleep(30); assert.equal(a.app.study.g?.wrong['en:harbour'], undefined, '迟到的识别结果不认')
+})
+test('录着的时候撤销「太简单」、切到别的页：麦克风也马上关', async (t) => {
+  const a = await host(t); await a.app.begin('new'); const id = a.q().id; a.app.study.easy(); while (a.q().kind !== 'speak') { a.app.study.pick(a.q().opts.findIndex((k) => k.id === a.q().id)); a.app.study.go(); if (a.q().phase === 'card') a.app.study.advance() }
+  await a.app.speakGo(); assert.equal(a.h.open, 1); a.h.notes.map((n) => n.at(-1)?.action || n.action).find(Boolean).run(); eq([a.h.open, a.app.mic.take, a.q().id], [0, null, id])
+  const b = await host(t); await b.app.begin('try', 'speak'); await b.app.speakGo(); b.app.S.page = 'books'; b.h.level(0.2); eq([b.h.open, b.app.mic.take], [0, null], '人已经不在答题页，下一次采样就停')
+})
+test('等权限等很久：从录上的那一刻开始算，不会当成一直没声音', async (t) => {
+  const a = await host(t), real = Date.now; let now = real(); t.after(() => { Date.now = real }); await a.app.begin('try', 'speak'); a.h.wait = 10; Date.now = () => now; const p = a.app.speakGo(); now += 20000; await p; a.h.level(0.004); now += 60; a.h.level(0.2); await sleep(5); eq([a.q().sp, a.h.open], ['rec', 1]); a.app.study.drop()
 })
 test('没有权限、没有麦克风、识别出错：说清楚原因，都不算错', async (t) => {
   const a = await host(t); await a.app.begin('try', 'speak')

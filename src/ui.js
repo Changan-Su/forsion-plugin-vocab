@@ -62,7 +62,7 @@ function toggleInfo() {
   redraw()
 }
 async function begin(kind, force, list) { if (!(await study.start(kind, force, list))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
-function goto(page) { if (study.g) study.finish(true); S.page = page; if (page === 'modes') void micCheck(); if (page === 'progress') A.day = ''; redraw() }
+function goto(page) { study.turn++; if (study.g) study.finish(true); S.page = page; if (page === 'modes') void micCheck(); if (page === 'progress') A.day = ''; redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
@@ -78,10 +78,10 @@ function slots(q, x) { // 一格一个字母，连字符和撇号不用打
   const isL = (c) => /[\p{L}\p{N}]/u.test(c), val = [...core.letters(q.v)], ans = [...x.w].filter(isL), show = q.phase === 'done' ? ans : val, bad = q.phase === 'retype' && q.shown
   let i = -1
   const cells = [...x.w].map((c) => { if (!isL(c)) return `<s class="fix">${esc(c)}</s>`; i++; const got = show[i] || '', r = q.phase === 'done' ? 'ok' : bad ? (got && core.fold(got) === core.fold(ans[i]) ? 'ok' : 'no') : ''; return `<s ${r ? `data-r="${r}"` : i === val.length ? 'data-cur' : ''}>${esc(got)}</s>` }).join('')
-  return `<label class="vw-slots">${cells}${q.phase === 'done' ? '' : `<input class="vw-key" data-k="key" value="${esc(q.v)}" maxlength="${ans.length + 8}" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="${t('t_type')}" ${bad ? 'readonly' : ''}>`}</label>`
+  return `<label class="vw-slots">${cells}${q.phase === 'done' ? '' : `<input class="vw-key" data-k="key" value="${esc(q.v)}" maxlength="${ans.length + 8}" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="${t(`t_${q.kind}`)}" ${bad ? 'readonly' : ''}>`}</label>`
 }
 const wide = (x) => x.lang === 'ja' || x.lang === 'ko' || core.letters(x.w).length > 18
-const typer = (q, x) => (wide(x) ? `<input class="vw-key vw-inp" data-k="key" lang="${x.lang}" value="${esc(q.phase === 'done' ? (q.r === 'ok' && !q.redo ? q.v || x.w : x.w) : q.v)}" ${q.phase === 'done' ? 'data-r="ok" readonly' : q.shown ? 'data-r="no" readonly' : ''} spellcheck="false" autocomplete="off" aria-label="${t('t_type')}" placeholder="${x.lang === 'ja' ? t('jaP') : ''}">` : slots(q, x))
+const typer = (q, x) => (wide(x) ? `<input class="vw-key vw-inp" data-k="key" lang="${x.lang}" value="${esc(q.phase === 'done' ? (q.r === 'ok' && !q.redo ? q.v || x.w : x.w) : q.v)}" ${q.phase === 'done' ? 'data-r="ok" readonly' : q.shown ? 'data-r="no" readonly' : ''} spellcheck="false" autocomplete="off" aria-label="${t(`t_${q.kind}`)}" placeholder="${x.lang === 'ja' ? t('jaP') : ''}">` : slots(q, x))
 function typeRes(q, x) {
   const full = `<b lang="${x.lang}">${esc(disp(x))}</b>${x.lang === 'ja' && x.ph ? `<span class="vw-mut">${esc(x.ph)}</span>` : ''}`
   if (q.phase === 'done') return `<span class="g">${ic('check', 18)}${t('right1')}</span>${full}`
@@ -133,7 +133,7 @@ const PAGE = {
     const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
     if (g.items) return `<div class="vw-in">${top(`<span class="vw-num vw-mut">${t('exRest', { n: g.items.length - g.at })}</span>${bar(g.at / g.items.length)}`, '', 'quit')}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
-    const head = top(mid, autoBtn(x) + (tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
+    const head = top(mid, autoBtn(x) + (study.g.dry ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button>`) + (tr ? '' : `<button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const more = extraHtml(x), side = !!info?.isOpen, open = !side && more && (S.set.rich || narrow())
     return `<div class="vw-in">${head}<div class="vw-col"><div class="vw-scroll" data-keep="card"><div class="vw-chead"><div>${title(x)}${phon(x)}${means(x)}</div>${fig(x)}</div>${x.ex ? `<div class="vw-c vw-card">${exHtml(x)}</div>` : ''}${open ? `<div class="vw-sec">${t('extra')}</div><div class="vw-c vw-card vw-stack">${more}</div>` : ''}</div>
@@ -143,16 +143,16 @@ const PAGE = {
     const l = study.last; if (!l) return PAGE.home()
     const c = counts(), again = l.kind === 'drill' ? 0 : l.kind === 'review' ? c.review : c.fresh
     return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : l.kind === 'drill' ? 'sumDr' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
-      <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
+      <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${l.kind === 'drill' ? '' : r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
       <div class="vw-foot" style="margin-top:auto"><div class="vw-meta vw-mut vw-num" style="min-height:0">${warnText() || t('leftN', { a: c.new, b: c.review })}</div><div><button class="${again ? 'vw-btn fill lg' : 'vw-pri'}" data-a="home">${t('rest')}</button>${again ? `<button class="vw-pri" data-a="again">${t('again')}</button>` : ''}</div></div></div></div>`
   },
   exam() {
     const list = Object.fromEntries(['today', 'book', 'miss'].map((s) => [s, scopeWords(s)])); if (!list[X.scope].length) X.scope = Object.keys(list).find((s) => list[s].length) || X.scope
-    const words = list[X.scope], can = Object.entries(core.KINDS).filter(([, d]) => !d.aloud).map(([k, d]) => [k, d, words.some((x) => d.can(x, env))]), ks = examKinds(), n = core.examItems(words, ks, X.n, env).length
+    const words = list[X.scope], can = Object.entries(core.KINDS).filter(([, d]) => !d.aloud).map(([k, d]) => [k, d, words.some((x) => d.can(x, env))]), ks = examKinds(), n = core.examItems(examWords(words), ks, X.n, env).length
     const head = `<h1 class="vw-h" data-seq>${t('exT')}</h1><p class="vw-mut" style="margin:6px 0 28px" data-seq>${t('exD')}</p>`, wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="exam"><div class="vw-wrap" style="max-width:640px">${head}${s}</div></div></div>`
     if (!words.length) return wrap(`<p data-seq>${t('exEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
     return wrap(`<div class="vw-f" data-seq><label>${t('scope')}</label>${seg('sc', Object.keys(list).map((s) => [s, t(`sc_${s}`), list[s].length, !list[s].length]), X.scope)}</div>
-      <div class="vw-f" data-seq><label>${t('kinds')}</label><div class="vw-chips">${can.map(([k, d, ok]) => `<button data-xk="${k}" data-k="xk${k}" aria-pressed="${!!X.kinds[k]}" ${X.kinds[k] && ok ? 'data-on' : ''} ${ok ? '' : 'disabled'}>${ic(d.icon, 15)}${t(`t_${k}`)}</button>`).join('')}</div><div class="vw-faint vw-meta" style="margin-top:9px">${t('noScore')}</div></div>
+      <div class="vw-f" data-seq><label>${t('kinds')}</label><div class="vw-chips">${can.map(([k, d, ok]) => `<button data-xk="${k}" data-k="xk${k}" aria-pressed="${!!(X.kinds[k] && ok)}" ${X.kinds[k] && ok ? 'data-on' : ''} ${ok ? '' : 'disabled'}>${ic(d.icon, 15)}${t(`t_${k}`)}</button>`).join('')}</div><div class="vw-faint vw-meta" style="margin-top:9px">${t('noScore')}</div></div>
       <div class="vw-f" data-seq><label>${t('exN')}</label>${seg('xn', [[10, '10'], [20, '20'], [0, t('all')]], X.n)}</div>
       <div class="vw-xgo" data-seq><button class="vw-pri" data-a="xstart" ${n ? '' : 'disabled'}>${t('start')}</button><span class="vw-mut vw-num" data-n="${n}">${n ? t('exWill', { n: fmt(n) }) : t(ks.length ? 'exNoKind' : 'exPick')}</span></div>`)
   },
@@ -169,7 +169,7 @@ const PAGE = {
     const loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', name = (d, o) => new Date(`${d}T00:00:00`).toLocaleDateString(loc, o), wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="progress"><div class="vw-wrap" style="max-width:828px"><h1 class="vw-h" style="margin-bottom:18px" data-seq>${t('progress')}</h1>${s}</div></div></div>`
     if (!S.days.size && ![...S.cards.values()].some((c) => c.s > 0)) return wrap(`<p data-seq>${t('pgEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
     const d = done(), a = learnedOf(b), n = b.words.length, box = (s, cls = '') => `<div class="vw-p vw-card ${cls}" data-seq>${s}</div>`
-    const rate = Object.entries(A.v?.kinds || {}).map(([k, x]) => ({ k, ...x, p: Math.round((100 * x.ok) / x.n) })).sort((x, y) => KIND_AT[x.k] - KIND_AT[y.k]), low = rate.filter((x) => x.p < 100).sort((x, y) => x.ok / x.n - y.ok / y.n).find((x) => kindWords(x.k).length)
+    const rate = Object.entries(A.v?.kinds || {}).map(([k, x]) => ({ k, ...x, p: x.ok < x.n ? Math.min(99, Math.round((100 * x.ok) / x.n)) : 100 })).sort((x, y) => KIND_AT[x.k] - KIND_AT[y.k]), low = rate.filter((x) => x.p < 100).sort((x, y) => x.ok / x.n - y.ok / y.n).find((x) => kindWords(x.k).length)
     const miss = scopeWords('miss').slice(0, 5), cal = core.monthOf(day), week = weekAhead(), most = Math.max(...week, 1), run = core.streak(S.days, day)
     return wrap(`<div class="vw-grid vw-num">
       ${box(`<h3>${t('current')}</h3><div class="vw-now"><div class="vw-cover ${shade(b)}"><b>${esc(b.name)}</b></div><div><strong>${esc(b.name)}</strong>${bar(n ? a / n : 0)}<span class="vw-meta vw-mut">${t('learnedN', { a: fmt(a), b: fmt(n) })}</span></div></div>`)}
@@ -459,11 +459,14 @@ function mountMain(el, view) {
   box.addEventListener('scroll', (e) => { if (e.target.matches?.('[data-list]')) requestAnimationFrame(drawList) }, true)
   file.addEventListener('change', () => { if (file.files[0]) void impFile(file.files[0]) })
   for (const k of ['dragover', 'dragleave', 'drop']) box.addEventListener(k, (e) => { const z = e.target.closest?.('.vw-drop'); if (!z || !e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); z.toggleAttribute('data-over', k === 'dragover'); if (k === 'drop' && e.dataTransfer.files[0]) void impFile(e.dataTransfer.files[0]) })
+  let tabbed = false; box.addEventListener('pointerdown', () => { tabbed = false }, true)
   box.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return
     const n = e.target, key = n.classList?.contains('vw-key'), k = e.key.toLowerCase(), q = study.q
     if (n.dataset?.mean) { if (k === 'enter') n.blur(); if (k === 'escape') { n.value = book(W.path)?.byId.get(n.dataset.mean)?.raw ?? ''; n.blur() } return }
     if (S.page !== 'learn' || !q || (!key && /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName))) return
+    if (k === 'tab') tabbed = true
+    if (tabbed && (k === ' ' || k === 'enter') && n.closest('button')) return // 用 Tab 走到按钮上的：按的是这个按钮。用鼠标点过的不算，空格照样往下走
     const onBtn = n.closest('button'), typed = core.KINDS[q.kind].typed
     if (q.phase === 'retype' && q.shown && k.length === 1 && k !== ' ') return study.submit() // 直接开始重打：先清空，这个字母落进新的输入框
     if (q.kind === 'dict' && q.phase === 'ask' && k === ' ' && !onBtn && !wide(study.word())) { e.preventDefault(); if (!e.repeat) study.say(); return } // 空格在格子里打不出东西，拿来再听一遍

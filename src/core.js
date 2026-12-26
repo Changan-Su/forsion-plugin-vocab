@@ -368,20 +368,21 @@ const core = (() => {
   /** 近 30 天的记录在哪几份文件里（按月分，早的在前；二月前后会跨三份）。 */
   const answerFiles = (day) => [...new Set(Array.from({ length: SPAN }, (_, i) => addDays(day, i + 1 - SPAN).slice(0, 7)))].map((m) => `answers/${m}.jsonl`)
   /** raws：几份文件的内容，早的在前，没有的是 null。kinds 是近 30 天每种题答了几次、对了几次、错的是哪些词（刚错的在前），跟读不打分，不算；ms 是今天花的时间，一题最多算 1 分钟，免得把走开的时间算进去。
-   *  写到一半的行跳过；整份都认不出就抛错：不知道 ≠ 没答过。 */
+   *  写到一半、缺字段的行跳过；文件在、却一行都认不出（包括断电后变成空的）就抛错：不知道 ≠ 没答过。 */
   function tally(raws, day) {
     const from = addDays(day, 1 - SPAN), kinds = {}; let ms = 0
     for (const raw of raws) {
-      const lines = String(raw ?? '').split('\n').filter((l) => l.trim()); let good = 0
-      for (const l of lines) {
+      if (raw == null) continue
+      let good = 0
+      for (const l of String(raw).split('\n')) {
         let o; try { o = JSON.parse(l) } catch { continue }
-        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || !Number.isFinite(o.t)) continue
+        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || typeof o.r !== 'string' || !Number.isFinite(o.t)) continue
         good++; const d = dayOf(o.t)
-        if (d === day) ms += Math.min(6e4, Math.max(0, num(o.ms, 0)))
-        if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud) continue
+        if (d === day) ms += Number.isFinite(o.ms) ? Math.min(6e4, Math.max(0, o.ms)) : 0
+        if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud || !['ok', 'near', 'no'].includes(o.r)) continue
         const k = (kinds[o.k] ||= { n: 0, ok: 0, bad: [] }); k.n++; if (o.r === 'ok') k.ok++; else k.bad.unshift(o.id)
       }
-      if (lines.length && !good) throw fail('answers')
+      if (!good) throw fail('answers')
     }
     return { kinds, ms }
   }
@@ -696,6 +697,8 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     if (hits.length !== 1) return null
     const a = s.slice(0, hits[0]), b = s.slice(hits[0] + w.length), tail = /^['’]?[\p{L}\p{N}\p{M}]*/u.exec(b)[0]
     if (x.lang !== 'ja' && x.lang !== 'ko' && /[\p{L}\p{N}\p{M}]/u.test(tail) && !(x.lang === 'en' && w.length > 3 && INFLECT.test(tail))) return null
+    // 换个写法又出现一次（don't 和 don’t、café 和 cafe、日语写成假名），一样会漏答案
+    if (x.lang === 'ja' ? x.ph && hira(x.ph).length > 1 && hira(a + b).includes(hira(x.ph)) : `${a} ${b}`.split(/[^\p{L}\p{M}\p{N}'’]+/u).some((k) => k && fold(k) === fold(x.w))) return null
     return letters(a + b) ? { a, b } : null
   }
 
@@ -708,11 +711,13 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
   /** 转写出来的话里有没有这个词。识别会写成别的词形、差一个字母，都算听出来了。 */
   function heard(x, said) {
-    if (x.lang === 'ja' || x.lang === 'ko') { const s = hira(said).replace(/[^\p{L}\p{N}]/gu, ''); return [x.w, x.ph].some((k) => k && s.includes(hira(k).replace(/[^\p{L}\p{N}]/gu, ''))) }
-    const w = fold(x.w); if (/[\s-]/.test(x.w)) return fold(said).includes(w)
-    return String(said ?? '').split(/[^\p{L}\p{M}\p{N}'’]+/u).map(fold).some((k) => k === w || (k.startsWith(w) && INFLECT.test(k.slice(w.length))) || (w.length > 5 && dist(k, w) === 1))
+    if (x.lang === 'ja' || x.lang === 'ko') { const s = hira(said).replace(/[^\p{L}\p{N}]/gu, ''); return [x.w, x.ph].map((k) => hira(k).replace(/[^\p{L}\p{N}]/gu, '')).some((k) => k && s.includes(k)) }
+    const w = fold(x.w), all = String(said ?? '').split(/[^\p{L}\p{M}\p{N}'’]+/u).map(fold).filter(Boolean); if (!w) return false
+    // 词组：从某个词开始连着几个拼起来正好是它，nice cream 不算 ice cream
+    if (/[\s-]/.test(x.w)) return all.some((_, i) => { let s = ''; for (let j = i; j < all.length && s.length < w.length; j++) s += all[j]; return s === w || (s.startsWith(w) && INFLECT.test(s.slice(w.length))) })
+    return all.some((k) => k === w || (k.startsWith(w) && INFLECT.test(k.slice(w.length))) || (w.length > 5 && dist(k, w) === 1))
   }
-  /** 16 位单声道 WAV，base64。本机识别只认这一种。 */
+  /** 16 位单声道 WAV，base64，交给本机识别。 */
   function wav64(pcm, rate) {
     const n = pcm.length, d = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)))
     str(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, 'data'); d.setUint32(40, n * 2, true)

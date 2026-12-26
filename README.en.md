@@ -95,7 +95,7 @@ Progress is kept in the plugin's own data folder on this computer, by language a
 
 - Progress is saved after each word, so closing the window halfway loses nothing.
 - On another computer, the plugin picks up from the three columns in the table.
-- Each answer adds a line under `answers/`, one file per month, used only by the Progress page. Losing it does not affect learning or reviews.
+- Each answer adds a line under `answers/` (except when you try one question), one file per month, used only by the Progress page. Losing it does not affect learning or reviews.
 - If the progress file cannot be read, the plugin stops and names the file. It does not treat your words as new.
 
 ## Question types
@@ -115,7 +115,7 @@ Turn them on or off in Practice types. Changes apply from the next group. You ca
 
 On a new word's second round, words with a picture get picture to word, and the rest take turns through the types that are on. The bundled exam lists have no example sentences, so they cannot be used for fill the blank or read aloud.
 
-Read aloud does not count as an answer. If the word was not heard you are only asked to read it again, and you can skip it. The word still gets a real question later, and only that one affects your progress. Download on-device speech recognition first under Settings → Models → Voice. The microphone opens only when you click Start reading and closes by itself when you finish. Recordings are recognized on this computer, use no quota, and are dropped when you move on. Recognition can mishear, especially with an accent or a very short word.
+Read aloud does not count as an answer. If the word was not heard you are only asked to read it again, and you can skip it. The word still gets a real question later, and only that one affects your progress. Download on-device speech recognition first under Settings → Models → Voice. The microphone opens only when you click Start reading or press Space, and closes by itself when you finish or after 15 seconds. Recordings are recognized on this computer, use no quota, and are dropped when you move on. Recognition can mishear, especially with an accent or a very short word.
 
 ## Marking and scheduling
 
@@ -126,20 +126,20 @@ Read aloud does not count as an answer. If the word was not heard you are only a
 
 ## Word test
 
-Click Test at the bottom of the home page or in the left panel. Pick the words (learned today, learned from the current book, or most missed), one or more question types (all but read aloud) and the number of questions (10, 20 or all). At the end you see how many you got right, the score for each type, and the words you missed.
+Click Test at the bottom of the home page or in the left panel. Pick the words (learned from the current book, or, from all your books, learned today or most missed), one or more question types (all but read aloud) and the number of questions (10, 20 or all). At the end you see how many you got right, the score for each type, and the words you missed.
 
 - Only words you have learned are tested, and not the ones marked "too easy". There are no hints, and each answer goes straight to the next question. One wrong letter counts as wrong.
 - With several types, every word is asked once before any word is asked again, and each time with a different type.
 - A missed word comes back tomorrow and its miss count goes up by one. How well you remember it is unchanged, and a word that was due earlier stays that way. Correct answers change nothing.
-- Misses are saved as you go. If you stop early you still get a score for the questions you answered.
+- Misses are saved as you go. Use the back arrow to stop early and get a score for the questions you answered. Skipping counts as wrong.
 - "Practice the missed ones" is practice only and does not change the review schedule.
 
 ## Progress
 
 Click Progress at the bottom of the home page or at the end of the left panel:
 
-- How much of the current book you have learned, and today's new words, reviews and minutes (one question counts for a minute at most, so time away is left out).
-- Correct answers by question type over the last 30 days. Only fully correct answers count, and read aloud is left out. The lowest type has a Practice button that starts with words you recently missed in that type.
+- How much of the current book you have learned, and today's new words, reviews and minutes (one question counts for a minute at most, so time away adds little).
+- Correct answers by question type over the last 30 days. Practice and tests are included, only fully correct answers count, and read aloud is left out. The lowest type that has words to practice gets a Practice button, which starts with words you recently missed in that type.
 - Your five most missed words. "Practice these" starts a group with just those.
 - The days you studied this month and your current streak.
 - How many words are due on each of the next 7 days, starting tomorrow. Words still due today are not included.

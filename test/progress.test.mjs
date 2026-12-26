@@ -21,12 +21,16 @@ test('算比例：只认近 30 天、全对才算对，跟读和不认识的题�
   const day0 = '2026-12-26', at0 = (d, k, r, id, ms = 3000) => JSON.stringify({ t: at(d), id, k, r, g: 'new', ms })
   const nov = [at0('2026-11-26', 'mean', 'no', 'en:old'), at0('2026-11-27', 'mean', 'no', 'en:a')].join('\n'), dec = [at0(day0, 'mean', 'ok', 'en:b'), at0(day0, 'type', 'near', 'en:c', 6e5), at0(day0, 'type', 'no', 'en:d'), at0(day0, 'type', 'ok', 'en:d'), at0(day0, 'speak', 'pass', 'en:d', 5000), at0(day0, 'future', 'ok', 'en:d'), at0(day0, 'constructor', 'ok', 'en:d')].join('\n\n')
   const v = core.tally([nov, dec], day0); eq(v.kinds, { mean: { n: 2, ok: 1, bad: ['en:a'] }, type: { n: 3, ok: 1, bad: ['en:d', 'en:c'] } }); assert.equal(v.ms, 3000 + 6e4 + 3000 + 3000 + 5000 + 3000 + 3000)
-  eq(core.tally([null, null], day0), { kinds: {}, ms: 0 }, '还没有文件 = 没答过'); eq(core.tally([''], day0), { kinds: {}, ms: 0 })
+  eq(core.tally([null, null], day0), { kinds: {}, ms: 0 }, '还没有文件 = 没答过'); assert.throws(() => core.tally([''], day0), /answers/, '文件在、里面是空的：断电截掉的，不是没答过')
 })
 test('写到一半的行、缺字段的行跳过；整份都认不出就报错，不当成没答过', () => {
   const ok = line(D, 'mean', 'ok'); eq(core.tally([`\n${ok}\n\n{"t":17981\n\n{"id":"en:x"}\nnull\n${ok}\n\n{"t":1,"id"`], D).kinds.mean, { n: 2, ok: 2, bad: [] })
   assert.throws(() => core.tally([ok, '\0\0\0\0'], D), /answers/); assert.throws(() => core.tally(['{"t":179'], D), /answers/)
   eq(core.tally([line(D, 'mean', 'ok', 'en:canal', { ms: 'x' }), line(D, 'mean', 'ok', 'en:canal', { ms: -5 })], D).ms, 0)
+})
+test('字段不对的行：没有结果的不算次数，时长不是数的不算时间，别的行照算', () => {
+  const raw = [{ t: at(D), id: 'en:a', k: 'mean' }, { t: at(D), id: 'en:a', k: 'mean', r: '???', ms: 10 }, { t: at(D), id: 'en:a', k: 'mean', r: 'ok', ms: { toString: 1 } }, { t: 1e300, id: 'en:a', k: 'mean', r: 'no' }].map((x) => JSON.stringify(x)).join('\n')
+  eq(core.tally([raw], D), { kinds: { mean: { n: 1, ok: 1, bad: [] } }, ms: 10 })
 })
 test('日历：周一开头，前面空几格，天数对', () => {
   const f = (d) => { const m = core.monthOf(d); return [m.lead, m.days.length, m.days[0], m.days.at(-1)] }
@@ -53,5 +57,9 @@ test('去练：近来这种题答错的在前，再是记错过的；出不了�
   const { h, app } = await host(t, { cards: [card('canal', day(3)), card('ferry', day(3), { miss: 4 }), card('harbour', day(3)), card('drift', day(3))], answers: { [m]: log } })
   await app.readAnswers(); const w = (k) => app.kindWords(k).map((x) => x.w); eq(w('type'), ['drift', 'harbour', 'ferry', 'canal']); eq(w('cloze'), [], '没有例句'); eq(w('pic'), [])
   const was = h.data.get('cards.jsonl'); let n = 0; await app.play('drill', () => (n++ < 3 ? 'no' : 'ok'), Infinity, 'type', app.kindWords('type')); assert.equal(h.data.get('cards.jsonl'), was); assert.ok(app.study.last.rows.length === 4)
+})
+test('去练：最近练习里答错、又没记错过的词，在别的词书里也找得到', async (t) => {
+  const m = D.slice(0, 7), { app } = await host(t, { cards: [card('canal', day(3)), card('weir', day(3))], more: [['weir', 'n. 堰']], answers: { [m]: line(D, 'type', 'no', 'en:weir', { g: 'drill' }) } })
+  await app.readAnswers(); app.useBook('Plugins/vocab/日常.db'); eq(app.kindWords('type').map((x) => x.w), ['weir', 'canal'])
 })
 test('还没学过：不报错，全是空的', async (t) => { const { app } = await host(t); app.goto('progress'); await app.readAnswers(); eq([app.A.v, app.A.bad, app.weekAhead()], [{ kinds: {}, ms: 0 }, false, Array(7).fill(0)]) })

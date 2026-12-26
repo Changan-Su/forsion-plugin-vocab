@@ -132,7 +132,7 @@ function mountMotion(main) {
     if (b.page === 'exam' && a.page === 'exam' && m.segs) { const was = m, now = picks(), diff = (p, q) => q.flatMap((v, i) => (v !== p[i] ? [i] : [])), segs = diff(was.segs, now.segs), chips = diff(was.chips, now.chips); if (segs.length || chips.length) start('picks', { segs, chips, n: was.n !== now.n }) }
     if (b.page === 'progress' && a.page === 'progress' && m.rates && !runs.has('rates')) {
       const now = Object.fromEntries($$('[data-rate]').map((n) => [n.dataset.rate, parseFloat(n.querySelector('.vw-bar i').style.width)])), mins = m.mins !== $('[data-mins]')?.dataset.mins
-      if (mins || Object.keys(now).some((k) => Math.abs(now[k] - (m.rates[k] ?? 0)) > 0.6)) start('rates', { from: m.rates, mins, move: at - (runs.get('page')?.t0 ?? -LIVE) > 250 }) // 还在进场的话，挪那一下看不出来
+      if (mins || Object.keys(now).some((k) => Math.abs(now[k] - (m.rates[k] ?? 0)) > 0.6)) start('rates', { from: m.rates, mins, move: at - (runs.get('page')?.t0 ?? -LIVE) > 250 }) // 进场的 250ms 里直接到位
     }
     if (b.page === 'summary' && a.page !== 'summary') start('sum')
     if (b.page === 'home' && a.page !== 'home' && homeWas && String(homeWas) !== String(nums())) start('home', { from: homeWas, to: nums() })

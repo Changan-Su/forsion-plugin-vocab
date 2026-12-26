@@ -368,20 +368,21 @@ const core = (() => {
   /** 近 30 天的记录在哪几份文件里（按月分，早的在前；二月前后会跨三份）。 */
   const answerFiles = (day) => [...new Set(Array.from({ length: SPAN }, (_, i) => addDays(day, i + 1 - SPAN).slice(0, 7)))].map((m) => `answers/${m}.jsonl`)
   /** raws：几份文件的内容，早的在前，没有的是 null。kinds 是近 30 天每种题答了几次、对了几次、错的是哪些词（刚错的在前），跟读不打分，不算；ms 是今天花的时间，一题最多算 1 分钟，免得把走开的时间算进去。
-   *  写到一半的行跳过；整份都认不出就抛错：不知道 ≠ 没答过。 */
+   *  写到一半、缺字段的行跳过；文件在、却一行都认不出（包括断电后变成空的）就抛错：不知道 ≠ 没答过。 */
   function tally(raws, day) {
     const from = addDays(day, 1 - SPAN), kinds = {}; let ms = 0
     for (const raw of raws) {
-      const lines = String(raw ?? '').split('\n').filter((l) => l.trim()); let good = 0
-      for (const l of lines) {
+      if (raw == null) continue
+      let good = 0
+      for (const l of String(raw).split('\n')) {
         let o; try { o = JSON.parse(l) } catch { continue }
-        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || !Number.isFinite(o.t)) continue
+        if (!o || typeof o.id !== 'string' || typeof o.k !== 'string' || typeof o.r !== 'string' || !Number.isFinite(o.t)) continue
         good++; const d = dayOf(o.t)
-        if (d === day) ms += Math.min(6e4, Math.max(0, num(o.ms, 0)))
-        if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud) continue
+        if (d === day) ms += Number.isFinite(o.ms) ? Math.min(6e4, Math.max(0, o.ms)) : 0
+        if (d < from || d > day || !Object.hasOwn(KINDS, o.k) || KINDS[o.k].aloud || !['ok', 'near', 'no'].includes(o.r)) continue
         const k = (kinds[o.k] ||= { n: 0, ok: 0, bad: [] }); k.n++; if (o.r === 'ok') k.ok++; else k.bad.unshift(o.id)
       }
-      if (lines.length && !good) throw fail('answers')
+      if (!good) throw fail('answers')
     }
     return { kinds, ms }
   }
@@ -696,6 +697,8 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     if (hits.length !== 1) return null
     const a = s.slice(0, hits[0]), b = s.slice(hits[0] + w.length), tail = /^['’]?[\p{L}\p{N}\p{M}]*/u.exec(b)[0]
     if (x.lang !== 'ja' && x.lang !== 'ko' && /[\p{L}\p{N}\p{M}]/u.test(tail) && !(x.lang === 'en' && w.length > 3 && INFLECT.test(tail))) return null
+    // 换个写法又出现一次（don't 和 don’t、café 和 cafe、日语写成假名），一样会漏答案
+    if (x.lang === 'ja' ? x.ph && hira(x.ph).length > 1 && hira(a + b).includes(hira(x.ph)) : `${a} ${b}`.split(/[^\p{L}\p{M}\p{N}'’]+/u).some((k) => k && fold(k) === fold(x.w))) return null
     return letters(a + b) ? { a, b } : null
   }
 
@@ -708,11 +711,13 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
   /** 转写出来的话里有没有这个词。识别会写成别的词形、差一个字母，都算听出来了。 */
   function heard(x, said) {
-    if (x.lang === 'ja' || x.lang === 'ko') { const s = hira(said).replace(/[^\p{L}\p{N}]/gu, ''); return [x.w, x.ph].some((k) => k && s.includes(hira(k).replace(/[^\p{L}\p{N}]/gu, ''))) }
-    const w = fold(x.w); if (/[\s-]/.test(x.w)) return fold(said).includes(w)
-    return String(said ?? '').split(/[^\p{L}\p{M}\p{N}'’]+/u).map(fold).some((k) => k === w || (k.startsWith(w) && INFLECT.test(k.slice(w.length))) || (w.length > 5 && dist(k, w) === 1))
+    if (x.lang === 'ja' || x.lang === 'ko') { const s = hira(said).replace(/[^\p{L}\p{N}]/gu, ''); return [x.w, x.ph].map((k) => hira(k).replace(/[^\p{L}\p{N}]/gu, '')).some((k) => k && s.includes(k)) }
+    const w = fold(x.w), all = String(said ?? '').split(/[^\p{L}\p{M}\p{N}'’]+/u).map(fold).filter(Boolean); if (!w) return false
+    // 词组：从某个词开始连着几个拼起来正好是它，nice cream 不算 ice cream
+    if (/[\s-]/.test(x.w)) return all.some((_, i) => { let s = ''; for (let j = i; j < all.length && s.length < w.length; j++) s += all[j]; return s === w || (s.startsWith(w) && INFLECT.test(s.slice(w.length))) })
+    return all.some((k) => k === w || (k.startsWith(w) && INFLECT.test(k.slice(w.length))) || (w.length > 5 && dist(k, w) === 1))
   }
-  /** 16 位单声道 WAV，base64。本机识别只认这一种。 */
+  /** 16 位单声道 WAV，base64，交给本机识别。 */
   function wav64(pcm, rate) {
     const n = pcm.length, d = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)))
     str(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, 'data'); d.setUint32(40, n * 2, true)
@@ -878,7 +883,7 @@ const TEXT = {
     sp_noPerm: '麦克风没有权限。在系统设置的「隐私与安全性 → 麦克风」里允许 Forsion', sp_noMic: '没有找到麦克风', sp_noSound: '没有录到声音，看看麦克风是不是静音了', sp_noAsr: '本机的语音识别没有成功，可以先跳过', sp_noRec: '录音没有成功，再试一次',
     jaP: '写汉字或假名都可以', right1: '对了', near1: '差一个字母', correct: '正确写法', easyToast: '{w} 标成了太简单，不再出现',
     progress: '进度', pgEmpty: '还没有学过的词。学完一组再来看：今天学了多少、各种题答得怎么样、接下来几天要复习多少。', learnedN: '已学 {a} / {b}', mins: '用时', minU: '分钟', rate: '近 30 天各种题答对的比例', rateNone: '近 30 天没有答过题。', rateBad: '答题记录读不出来，这里先空着。学习和复习不受影响。', toDrill: '去练', drill: '单独练这几个', missNone: '还没有记错过的词。', week: '未来 7 天要复习',
-    exam: '检验', exT: '单词检验', exD: '不给提示，答完直接下一题', scope: '范围', sc_today: '今天学的', sc_book: '这本已学的', sc_miss: '最容易忘的', exN: '题数', start: '开始', exWill: '会出 {n} 题', exNone: '这个范围里还没有能考的词', exNoKind: '选中的题型在这个范围里出不了题', exPick: '先选一种题型', exEmpty: '学过的词才能检验。先去学一组。', exRest: '还剩 {n} 题', exR: '答对 {a} / {b}', exPart: '一共 {n} 题，没有做完。', exRule: '答错的明天会再复习；答对的不改原来的安排。', exWrong: '错的词', exAll: '全对，没有要补的词。', redo: '把错的再练一遍', noScore: '跟读不打分，不放进检验。', yourAns: '你答的：{w}', blank: '没答', kExam: '1–4 选　空格 跳过　答完直接下一题',
+    exam: '检验', exT: '单词检验', exD: '不给提示，答完直接下一题', scope: '范围', sc_today: '今天新学的', sc_book: '这本已学的', sc_miss: '最容易忘的', exN: '题数', start: '开始', exWill: '会出 {n} 题', exNone: '这个范围里还没有能考的词', exNoKind: '选中的题型在这个范围里出不了题', exPick: '先选一种题型', exEmpty: '学过的词才能检验。先去学一组。', exRest: '还剩 {n} 题', exR: '答对 {a} / {b}', exPart: '一共 {n} 题，没有做完。', exRule: '答错的明天会再复习；答对的不改原来的安排。', exWrong: '错的词', exAll: '全对，没有要补的词。', redo: '把错的再练一遍', noScore: '跟读不打分，不放进检验。', yourAns: '你答的：{w}', blank: '没答', kExam: '1–4 选　空格 跳过　答完直接下一题',
     sumT: '这一组学完了', sumRev: '这一组复习完了', sumDr: '这几个练完了', sumS: '{n} 个词，记错过 {m} 个', due1: '明天', dueN: '{n} 天后', dueE: '不再出现', miss: '记错 {n} 次', hinted: '用了提示', neared: '差一个字母', rest: '休息一下', again: '再来一组', leftN: '今天还剩 新学 {a} · 复习 {b}',
     words: '{n} 词', current: '正在背', use: '背这本', using: '换成《{b}》了', expT: '导出 TXT', expC: '导出 CSV', openDb: '在数据库里打开', exported: '已导出 {f}', booksNote: '一本词书就是笔记库里的一个数据库文件，点封面翻词。',
     sExam: '考试词表', sFile: '导入', sLink: '用已有的数据库', sBlank: '空白词书', blankName: '新词书', name: '书名', lang: '语言', create: '新建', 
@@ -1014,7 +1019,7 @@ function remember(l) {
 }
 /** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。 */
 function saveCards(list) {
-  for (const [id, c, k] of list) { const l = { id, t: Math.max(Date.now(), S.last + 1), k, ...c }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
+  for (const [id, c, k] of list) { const l = { id, t: 0, k, ...c, ...{ id, t: Math.max(Date.now(), S.last + 1), k } }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
   return pushCards()
 }
 /** 没存上的几条在浏览器存储里也留一份：这时重载或停用插件，下次打开还能补上。 */
@@ -1335,7 +1340,7 @@ const hush = () => { if (!talk) return; setTalk(null); try { synth.cancel() } ca
 
 // ── 检验：范围、题型、题数 ────────────────────────────────────────────────
 const X = { scope: 'book', kinds: { type: true }, n: 10 } // 选过的留到关窗口为止
-/** 学过、能考的词。today 今天新学的、miss 记错过的（错得多的在前），两样都从所有词书里找；book 正在背的这本。 */
+/** 学过、能考的词。book 正在背的这本；today 今天新学的、miss 记错过的（错得多的在前）、all 不限，这三样从所有词书里找。 */
 function scopeWords(s) {
   const cur = book(), seen = new Set(), day = done().new, out = []
   for (const b of s === 'book' ? [cur] : [cur, ...S.books.filter((x) => x !== cur)]) for (const x of b?.words || []) {
@@ -1346,24 +1351,30 @@ function scopeWords(s) {
 }
 /** 单独练一种题时用哪些词：近来这种题答错的在前，再是记错过的，最后是这本里学过的。 */
 function kindWords(k) {
-  const all = new Map(['miss', 'book'].flatMap((s) => scopeWords(s)).map((x) => [x.id, x])), bad = new Set(A.v?.kinds[k]?.bad)
-  return [...[...bad].map((id) => all.get(id)).filter(Boolean), ...[...all.values()].filter((x) => !bad.has(x.id))].filter((x) => core.KINDS[k].can(x, env)).slice(0, S.set.group)
+  const map = (...s) => new Map(s.flatMap(scopeWords).map((x) => [x.id, x])), all = map('all'), bad = new Set(A.v?.kinds[k]?.bad)
+  return [...[...bad].map((id) => all.get(id)).filter(Boolean), ...[...map('miss', 'book').values()].filter((x) => !bad.has(x.id))].filter((x) => core.KINDS[k].can(x, env)).slice(0, S.set.group)
+}
+/** 这场检验考哪些词：先去掉选中的题型出不了的；「最容易忘的」再按题数留下错得最多的。预告题数和真的开考都用它。 */
+function examWords(list = scopeWords(X.scope)) {
+  const ks = examKinds(), can = list.filter((x) => ks.some((k) => core.KINDS[k].can(x, env)))
+  return X.scope === 'miss' && X.n ? can.slice(0, X.n) : can
 }
 const examKinds = () => Object.keys(core.KINDS).filter((k) => X.kinds[k] && !core.KINDS[k].aloud)
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
-  g: null, q: null, last: null, exam: null, undo: null,
+  g: null, q: null, last: null, exam: null, undo: null, turn: 0,
   busy: () => !!study.g && study.g.kind !== 'try',
-  drop() { micStop(); study.g = null; study.q = null; hush() },
+  drop() { study.turn++; micStop(); study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
-  /** kind：new / review / drill / exam / try。force 只出这一种题；list 是 drill 要练的词。 */
+  /** kind：new / review / drill / exam / try。force 先出这一种题，这个词出不了就换看词选义；list 是 drill 要练的词。 */
   async start(kind, force, list = []) {
-    const b = book(); if (!b) return false
+    const b = book(), my = ++study.turn; if (!b) return false
     if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
     if (S.set.on.speak || force === 'speak') await micCheck()
+    if (my !== study.turn) return false // 等的这会儿又点了一次，或者去了别的页
     const c = counts(), n = S.set.group
-    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : kind === 'exam' ? core.shuffle(X.scope === 'miss' && X.n ? scopeWords('miss').slice(0, X.n) : scopeWords(X.scope)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : kind === 'exam' ? core.shuffle(examWords()) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
     const items = kind === 'exam' ? core.examItems(words, examKinds(), X.n, env) : null; if (items && !items.length) { say(t('exNone'), { key: 'vocab' }); return false }
     if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
     study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards, items }); study.last = study.exam = null
@@ -1383,6 +1394,7 @@ const study = {
   /** 会漏答案的时候不出声，按键、喇叭、自动朗读都走这里。 */
   say(tag) {
     const x = study.word(), q = study.q; if (!x || !core.canSay(q.kind, q.phase) || q.sp === 'rec') return
+    mic.audio?.pause() // 正在放自己念的那段：换成示范
     const p = core.KINDS[q.kind].aloud && core.phraseOf(x); speak(p ? p.a + p.w + p.b : x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang)
   },
   /** 学习页顶上的开关。打开时当场读一遍（答案还没出来就不读），关上马上停。 */
@@ -1425,6 +1437,7 @@ const study = {
       return redraw()
     }
     if (q.phase !== 'ask' || (!give && !core.letters(q.v))) return
+    if (give && study.g.items) q.v = '' // 检验里跳过：打了一半的不算答案
     const r = give ? 'no' : core.judge(x, q.v)
     if (r !== 'ok') q.shown = true
     study.settle(r)
@@ -1432,10 +1445,10 @@ const study = {
   hint() {
     const q = study.q, x = study.word(); if (q?.phase !== 'ask' || study.g.items) return
     q.hint = true
-    if (core.KINDS[q.kind].typed) { // 多露一个字母
+    if (core.KINDS[q.kind].typed) { // 至少留一个字母自己打
       const ja = x.lang === 'ja', a = [...(ja ? x.ph || x.w : core.letters(x.w))], v = [...(ja ? q.v : core.letters(q.v))]; let k = 0
       while (k < v.length && k < a.length && core.fold(v[k]) === core.fold(a[k])) k++
-      q.v = a.slice(0, k + 1).join('')
+      q.v = a.slice(0, Math.min(k + 1, a.length - 1)).join('')
     } else if (q.kind === 'mean' && !x.ex && !q.cut.length && q.opts.length > 2) q.cut = q.opts.map((o, i) => (o.id === q.id ? -1 : i)).filter((i) => i >= 0).slice(0, q.opts.length - 2) // 没有例句，就去掉几个错的
     redraw()
   },
@@ -1446,12 +1459,12 @@ const study = {
     const { g } = study; if (!g) return
     micStop(); study.g = null; study.q = null; hush()
     if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
-    // 检验做到一半退出，也出成绩：做过的几题照算
+    // 检验只要答过一题就有成绩
     if (g.items) { study.exam = { ans: g.ans, all: g.items.length, words: g.words }; S.page = g.ans.length ? 'examdone' : 'exam' } else if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
     align(); onStudyEnd(); redraw(); void flush()
   },
   easy() {
-    const { g, q } = study; if (!g || g.kind === 'try' || g.items) return
+    const { g, q } = study; if (!g || g.dry || g.items) return // 只练不记的几组不改进度
     micStop(); const id = q.id, x = study.word(), was = S.cards.get(id), snap = structuredClone({ ...g, words: null, prev: null }), qs = structuredClone(q), keep = { words: g.words, prev: g.prev }
     g.easy[id] = 1; g.last = true
     void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']]); const mine = S.cards.get(id).t
@@ -1459,7 +1472,7 @@ const study = {
       if (S.cards.get(id)?.t !== mine) return // 之后又有了新的进度（别的窗口、表里改过），旧的不盖回去
       const back = was ? { ...was } : core.applyStatus(null, 'new', today()); delete back.id; delete back.t; delete back.k
       void saveCards([[id, { easy: false, ...back }, 'undo']])
-      if (study.g === g) { Object.assign(g, snap, keep); study.q = qs; redraw() } else { redraw(); void flush() }
+      if (study.g === g) { micStop(); hush(); Object.assign(g, snap, keep); study.q = qs; redraw() } else { redraw(); void flush() }
     } } })
     study.advance()
   },
@@ -1791,15 +1804,16 @@ async function micCheck() {
   if (S.gone || ok === mic.ready) return
   mic.ready = ok; redraw()
 }
-/** 开始收音。返回 { stop() → { audioBase64, url, peak }, cancel() }；level 每 60 毫秒报一次响度。测试里整个换掉。 */
-const MIC = { async open(level) {
+/** 开始收音。返回 { stop() → { audioBase64, url, peak }, cancel() }；level 每 60 毫秒报一次响度；等到权限时 gone() 已经是真的，就不录。 */
+const MIC = { async open(level, gone) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), off = () => stream.getTracks().forEach((k) => k.stop())
   try {
+    if (gone()) throw new Error('gone')
     const ac = new AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(1024), rec = new MediaRecorder(stream), parts = []; ac.createMediaStreamSource(stream).connect(an); an.fftSize = 1024
     rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data) }
     const ended = new Promise((r) => { rec.onstop = r }), timer = setInterval(() => { an.getFloatTimeDomainData(buf); level(Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length)) }, 60)
-    const close = () => { clearInterval(timer); if (rec.state !== 'inactive') rec.stop(); off(); void ac.close().catch(() => {}) }
-    rec.start()
+    const close = () => { clearInterval(timer); try { if (rec.state !== 'inactive') rec.stop() } finally { off(); void ac.close().catch(() => {}) } }
+    rec.onerror = close; rec.start()
     return { cancel: close, async stop() {
       close(); await ended
       const blob = new Blob(parts, { type: rec.mimeType }), dec = new AudioContext(), sound = await dec.decodeAudioData(await blob.arrayBuffer()).finally(() => dec.close().catch(() => {}))
@@ -1815,18 +1829,21 @@ function micStop() {
   if (study.q?.sp === 'rec' || study.q?.sp === 'wait') study.q.sp = ''
 }
 const SP_MAX = 15000, SP_QUIET = 900, SP_NONE = 6000 // 最长录多久；念完后静多久算念完；一直没声音多久就停
+/** 单词页还看得见、还在答题。切到别的视图时页面还挂着，只有这里知道。 */
+const atHand = () => S.phase === 'ready' && S.page === 'learn' && (!mainBox || mainBox.checkVisibility({ visibilityProperty: true }))
 /** 开始录 / 念完了。q.sp：'' 没开始、rec 在录、wait 在听、miss 没听出来、no* 录不了的原因。 */
 async function speakGo() {
   const q = study.q, x = study.word(); if (!q || !core.KINDS[q.kind].aloud || q.phase !== 'ask' || q.sp === 'wait') return
   if (q.sp === 'rec') { if (mic.take) return mic.finish(); micStop(); return redraw() } // 还在等权限：不录了
   micStop(); hush()
   const my = mic.turn, old = () => S.gone || mic.turn !== my || study.q !== q, fail = (k) => { if (old()) return; q.sp = k; redraw() }
-  const t0 = Date.now(); let heard = 0, floor = 1, done = false
+  const gone = () => { if (!old() && !atHand()) { micStop(); redraw() } return old() }
+  let t0 = 0, heard = 0, floor = 1, done = false // t0 从录上的那一刻算，等权限的时间不算
   q.sp = 'rec'; mic.level.fill(0); redraw()
   mic.finish = async () => {
     const take = mic.take; if (done || !take) return
-    done = true; mic.take = null; q.sp = 'wait'; redraw()
-    let r; try { r = await take.stop() } catch (e) { console.warn('[vocab] 录音读不出来', e); return fail('noRec') }
+    done = true; mic.take = null; const got = take.stop(); q.sp = 'wait'; redraw() // 先关麦克风再重画
+    let r; try { r = await got } catch (e) { console.warn('[vocab] 录音读不出来', e); return fail('noRec') }
     if (old()) return URL.revokeObjectURL(r.url)
     mic.mine = r.url
     if (r.peak < 0.005) return fail('noSound')
@@ -1836,11 +1853,11 @@ async function speakGo() {
   }
   try {
     const take = await MIC.open((v) => {
-      if (old() || done) return
+      if (done || gone()) return
       mic.level.push(Math.min(1, v * 8)); mic.level.shift(); for (const f of waves) f()
-      const now = Date.now(); floor = Math.min(floor, v); if (v > Math.max(0.015, floor * 3)) heard = now
+      const now = Date.now(); t0 ||= now; floor = Math.min(floor, v); if (v > Math.max(0.015, floor * 3)) heard = now
       if (now - t0 > SP_MAX || (heard ? now - heard > SP_QUIET : now - t0 > SP_NONE)) void mic.finish()
-    })
+    }, gone)
     if (old()) return take.cancel()
     mic.take = take
   } catch (e) { console.warn('[vocab] 麦克风打不开', e?.name); fail(e?.name === 'NotAllowedError' ? 'noPerm' : e?.name === 'NotFoundError' ? 'noMic' : 'noRec') }
@@ -1917,7 +1934,7 @@ const CSS = `.vw,.vwd{--vw-line:color-mix(in oklab,var(--accent-ink) 50%,var(--b
 .vw-big{display:grid;place-items:center;width:104px;height:104px;border-radius:50%;background:var(--bg-card)!important;box-shadow:var(--card-shadow-low);color:var(--accent-ink)}
 .vw-big:hover{background:linear-gradient(var(--overlay-light),var(--overlay-light)),var(--bg-card)!important}
 .vw-ctr{display:flex;flex-direction:column;align-items:center;text-align:center;gap:20px}
-.vw-opts{margin-top:auto;padding-top:16px;display:grid;gap:10px}.vw-opts.two{grid-template-columns:1fr 1fr}
+.vw-opts{margin-top:auto;padding-top:16px;display:grid;gap:10px}.vw-opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}.vw-opts.two .vw-opt span{overflow-wrap:anywhere}
 .vw-opt{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;padding:8px 18px!important;background:var(--bg-card)!important;border-radius:var(--radius-md);box-shadow:var(--card-shadow-low);font-size:15px!important}
 button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overlay-light)),var(--bg-card)!important}
 .vw-opt kbd{font:inherit;width:12px;color:var(--text-faint);font-size:var(--ui-font-meta);font-variant-numeric:tabular-nums}
@@ -2062,6 +2079,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vwd .vw-sw{border:0;padding:0;cursor:pointer}.vw-news{max-height:320px;overflow:auto;scrollbar-width:thin}.vw-news .ln span{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vw-opt[data-cut]{opacity:.32;pointer-events:none}
 .vw-two u{display:block;text-decoration:none;margin-top:2px;font-size:var(--ui-font-meta);color:var(--text-faint)}
+@container vocab (max-height:520px){.vw-head,.vw-head.low{padding-top:8px}.vw-foot .vw-keys{display:none}.vw-foot{padding:12px 0 10px}.vw-ctr{gap:12px}.vw-opts{padding-top:10px}.vw-opt{min-height:44px}}
 @container vocab (max-width:430px){.vw .vw-dock .vw-btn{padding:0 9px!important}.vw-dock svg{display:none}}
 @container vocab (max-width:620px){
  .vw-top{padding:0 10px}.vw-top .vw-bar{width:70px}.vw-top .lb{display:none}.vw-hide{display:none!important}
@@ -2371,7 +2389,7 @@ function mountMotion(main) {
     if (b.page === 'exam' && a.page === 'exam' && m.segs) { const was = m, now = picks(), diff = (p, q) => q.flatMap((v, i) => (v !== p[i] ? [i] : [])), segs = diff(was.segs, now.segs), chips = diff(was.chips, now.chips); if (segs.length || chips.length) start('picks', { segs, chips, n: was.n !== now.n }) }
     if (b.page === 'progress' && a.page === 'progress' && m.rates && !runs.has('rates')) {
       const now = Object.fromEntries($$('[data-rate]').map((n) => [n.dataset.rate, parseFloat(n.querySelector('.vw-bar i').style.width)])), mins = m.mins !== $('[data-mins]')?.dataset.mins
-      if (mins || Object.keys(now).some((k) => Math.abs(now[k] - (m.rates[k] ?? 0)) > 0.6)) start('rates', { from: m.rates, mins, move: at - (runs.get('page')?.t0 ?? -LIVE) > 250 }) // 还在进场的话，挪那一下看不出来
+      if (mins || Object.keys(now).some((k) => Math.abs(now[k] - (m.rates[k] ?? 0)) > 0.6)) start('rates', { from: m.rates, mins, move: at - (runs.get('page')?.t0 ?? -LIVE) > 250 }) // 进场的 250ms 里直接到位
     }
     if (b.page === 'summary' && a.page !== 'summary') start('sum')
     if (b.page === 'home' && a.page !== 'home' && homeWas && String(homeWas) !== String(nums())) start('home', { from: homeWas, to: nums() })
@@ -2493,7 +2511,7 @@ function toggleInfo() {
   redraw()
 }
 async function begin(kind, force, list) { if (!(await study.start(kind, force, list))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
-function goto(page) { if (study.g) study.finish(true); S.page = page; if (page === 'modes') void micCheck(); if (page === 'progress') A.day = ''; redraw() }
+function goto(page) { study.turn++; if (study.g) study.finish(true); S.page = page; if (page === 'modes') void micCheck(); if (page === 'progress') A.day = ''; redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
@@ -2509,10 +2527,10 @@ function slots(q, x) { // 一格一个字母，连字符和撇号不用打
   const isL = (c) => /[\p{L}\p{N}]/u.test(c), val = [...core.letters(q.v)], ans = [...x.w].filter(isL), show = q.phase === 'done' ? ans : val, bad = q.phase === 'retype' && q.shown
   let i = -1
   const cells = [...x.w].map((c) => { if (!isL(c)) return `<s class="fix">${esc(c)}</s>`; i++; const got = show[i] || '', r = q.phase === 'done' ? 'ok' : bad ? (got && core.fold(got) === core.fold(ans[i]) ? 'ok' : 'no') : ''; return `<s ${r ? `data-r="${r}"` : i === val.length ? 'data-cur' : ''}>${esc(got)}</s>` }).join('')
-  return `<label class="vw-slots">${cells}${q.phase === 'done' ? '' : `<input class="vw-key" data-k="key" value="${esc(q.v)}" maxlength="${ans.length + 8}" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="${t('t_type')}" ${bad ? 'readonly' : ''}>`}</label>`
+  return `<label class="vw-slots">${cells}${q.phase === 'done' ? '' : `<input class="vw-key" data-k="key" value="${esc(q.v)}" maxlength="${ans.length + 8}" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="${t(`t_${q.kind}`)}" ${bad ? 'readonly' : ''}>`}</label>`
 }
 const wide = (x) => x.lang === 'ja' || x.lang === 'ko' || core.letters(x.w).length > 18
-const typer = (q, x) => (wide(x) ? `<input class="vw-key vw-inp" data-k="key" lang="${x.lang}" value="${esc(q.phase === 'done' ? (q.r === 'ok' && !q.redo ? q.v || x.w : x.w) : q.v)}" ${q.phase === 'done' ? 'data-r="ok" readonly' : q.shown ? 'data-r="no" readonly' : ''} spellcheck="false" autocomplete="off" aria-label="${t('t_type')}" placeholder="${x.lang === 'ja' ? t('jaP') : ''}">` : slots(q, x))
+const typer = (q, x) => (wide(x) ? `<input class="vw-key vw-inp" data-k="key" lang="${x.lang}" value="${esc(q.phase === 'done' ? (q.r === 'ok' && !q.redo ? q.v || x.w : x.w) : q.v)}" ${q.phase === 'done' ? 'data-r="ok" readonly' : q.shown ? 'data-r="no" readonly' : ''} spellcheck="false" autocomplete="off" aria-label="${t(`t_${q.kind}`)}" placeholder="${x.lang === 'ja' ? t('jaP') : ''}">` : slots(q, x))
 function typeRes(q, x) {
   const full = `<b lang="${x.lang}">${esc(disp(x))}</b>${x.lang === 'ja' && x.ph ? `<span class="vw-mut">${esc(x.ph)}</span>` : ''}`
   if (q.phase === 'done') return `<span class="g">${ic('check', 18)}${t('right1')}</span>${full}`
@@ -2564,7 +2582,7 @@ const PAGE = {
     const x = study.word(), [at, n] = core.steps(g), tr = g.kind === 'try'
     if (g.items) return `<div class="vw-in">${top(`<span class="vw-num vw-mut">${t('exRest', { n: g.items.length - g.at })}</span>${bar(g.at / g.items.length)}`, '', 'quit')}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const mid = tr ? `<b>${t(`t_${q.kind}`)}</b>` : `<span class="vw-num vw-mut">${g.tail ? `${t('t_type')}　` : ''}${at} / ${n}</span>${bar(at / n)}`
-    const head = top(mid, autoBtn(x) + (tr ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button><button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
+    const head = top(mid, autoBtn(x) + (study.g.dry ? '' : `<button class="vw-btn" data-a="easy">${ic('check')}<span class="lb">${t('easy')}</span></button>`) + (tr ? '' : `<button class="vw-btn sq" data-a="cardmode" aria-label="${t('more')}">${ic('more')}</button>`), 'quit')
     if (q.phase !== 'card') return `<div class="vw-in">${head}<div class="vw-col">${BODY[q.kind](q, x)}${footOf(q)}</div></div>`
     const more = extraHtml(x), side = !!info?.isOpen, open = !side && more && (S.set.rich || narrow())
     return `<div class="vw-in">${head}<div class="vw-col"><div class="vw-scroll" data-keep="card"><div class="vw-chead"><div>${title(x)}${phon(x)}${means(x)}</div>${fig(x)}</div>${x.ex ? `<div class="vw-c vw-card">${exHtml(x)}</div>` : ''}${open ? `<div class="vw-sec">${t('extra')}</div><div class="vw-c vw-card vw-stack">${more}</div>` : ''}</div>
@@ -2574,16 +2592,16 @@ const PAGE = {
     const l = study.last; if (!l) return PAGE.home()
     const c = counts(), again = l.kind === 'drill' ? 0 : l.kind === 'review' ? c.review : c.fresh
     return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : l.kind === 'drill' ? 'sumDr' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
-      <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
+      <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${l.kind === 'drill' ? '' : r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
       <div class="vw-foot" style="margin-top:auto"><div class="vw-meta vw-mut vw-num" style="min-height:0">${warnText() || t('leftN', { a: c.new, b: c.review })}</div><div><button class="${again ? 'vw-btn fill lg' : 'vw-pri'}" data-a="home">${t('rest')}</button>${again ? `<button class="vw-pri" data-a="again">${t('again')}</button>` : ''}</div></div></div></div>`
   },
   exam() {
     const list = Object.fromEntries(['today', 'book', 'miss'].map((s) => [s, scopeWords(s)])); if (!list[X.scope].length) X.scope = Object.keys(list).find((s) => list[s].length) || X.scope
-    const words = list[X.scope], can = Object.entries(core.KINDS).filter(([, d]) => !d.aloud).map(([k, d]) => [k, d, words.some((x) => d.can(x, env))]), ks = examKinds(), n = core.examItems(words, ks, X.n, env).length
+    const words = list[X.scope], can = Object.entries(core.KINDS).filter(([, d]) => !d.aloud).map(([k, d]) => [k, d, words.some((x) => d.can(x, env))]), ks = examKinds(), n = core.examItems(examWords(words), ks, X.n, env).length
     const head = `<h1 class="vw-h" data-seq>${t('exT')}</h1><p class="vw-mut" style="margin:6px 0 28px" data-seq>${t('exD')}</p>`, wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="exam"><div class="vw-wrap" style="max-width:640px">${head}${s}</div></div></div>`
     if (!words.length) return wrap(`<p data-seq>${t('exEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
     return wrap(`<div class="vw-f" data-seq><label>${t('scope')}</label>${seg('sc', Object.keys(list).map((s) => [s, t(`sc_${s}`), list[s].length, !list[s].length]), X.scope)}</div>
-      <div class="vw-f" data-seq><label>${t('kinds')}</label><div class="vw-chips">${can.map(([k, d, ok]) => `<button data-xk="${k}" data-k="xk${k}" aria-pressed="${!!X.kinds[k]}" ${X.kinds[k] && ok ? 'data-on' : ''} ${ok ? '' : 'disabled'}>${ic(d.icon, 15)}${t(`t_${k}`)}</button>`).join('')}</div><div class="vw-faint vw-meta" style="margin-top:9px">${t('noScore')}</div></div>
+      <div class="vw-f" data-seq><label>${t('kinds')}</label><div class="vw-chips">${can.map(([k, d, ok]) => `<button data-xk="${k}" data-k="xk${k}" aria-pressed="${!!(X.kinds[k] && ok)}" ${X.kinds[k] && ok ? 'data-on' : ''} ${ok ? '' : 'disabled'}>${ic(d.icon, 15)}${t(`t_${k}`)}</button>`).join('')}</div><div class="vw-faint vw-meta" style="margin-top:9px">${t('noScore')}</div></div>
       <div class="vw-f" data-seq><label>${t('exN')}</label>${seg('xn', [[10, '10'], [20, '20'], [0, t('all')]], X.n)}</div>
       <div class="vw-xgo" data-seq><button class="vw-pri" data-a="xstart" ${n ? '' : 'disabled'}>${t('start')}</button><span class="vw-mut vw-num" data-n="${n}">${n ? t('exWill', { n: fmt(n) }) : t(ks.length ? 'exNoKind' : 'exPick')}</span></div>`)
   },
@@ -2600,7 +2618,7 @@ const PAGE = {
     const loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', name = (d, o) => new Date(`${d}T00:00:00`).toLocaleDateString(loc, o), wrap = (s) => `<div class="vw-in">${top()}<div class="vw-page" data-keep="progress"><div class="vw-wrap" style="max-width:828px"><h1 class="vw-h" style="margin-bottom:18px" data-seq>${t('progress')}</h1>${s}</div></div></div>`
     if (!S.days.size && ![...S.cards.values()].some((c) => c.s > 0)) return wrap(`<p data-seq>${t('pgEmpty')}</p><button class="vw-pri" data-a="learn" style="margin-top:14px" data-seq>${t('learn')}</button>`)
     const d = done(), a = learnedOf(b), n = b.words.length, box = (s, cls = '') => `<div class="vw-p vw-card ${cls}" data-seq>${s}</div>`
-    const rate = Object.entries(A.v?.kinds || {}).map(([k, x]) => ({ k, ...x, p: Math.round((100 * x.ok) / x.n) })).sort((x, y) => KIND_AT[x.k] - KIND_AT[y.k]), low = rate.filter((x) => x.p < 100).sort((x, y) => x.ok / x.n - y.ok / y.n).find((x) => kindWords(x.k).length)
+    const rate = Object.entries(A.v?.kinds || {}).map(([k, x]) => ({ k, ...x, p: x.ok < x.n ? Math.min(99, Math.round((100 * x.ok) / x.n)) : 100 })).sort((x, y) => KIND_AT[x.k] - KIND_AT[y.k]), low = rate.filter((x) => x.p < 100).sort((x, y) => x.ok / x.n - y.ok / y.n).find((x) => kindWords(x.k).length)
     const miss = scopeWords('miss').slice(0, 5), cal = core.monthOf(day), week = weekAhead(), most = Math.max(...week, 1), run = core.streak(S.days, day)
     return wrap(`<div class="vw-grid vw-num">
       ${box(`<h3>${t('current')}</h3><div class="vw-now"><div class="vw-cover ${shade(b)}"><b>${esc(b.name)}</b></div><div><strong>${esc(b.name)}</strong>${bar(n ? a / n : 0)}<span class="vw-meta vw-mut">${t('learnedN', { a: fmt(a), b: fmt(n) })}</span></div></div>`)}
@@ -2890,11 +2908,14 @@ function mountMain(el, view) {
   box.addEventListener('scroll', (e) => { if (e.target.matches?.('[data-list]')) requestAnimationFrame(drawList) }, true)
   file.addEventListener('change', () => { if (file.files[0]) void impFile(file.files[0]) })
   for (const k of ['dragover', 'dragleave', 'drop']) box.addEventListener(k, (e) => { const z = e.target.closest?.('.vw-drop'); if (!z || !e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); z.toggleAttribute('data-over', k === 'dragover'); if (k === 'drop' && e.dataTransfer.files[0]) void impFile(e.dataTransfer.files[0]) })
+  let tabbed = false; box.addEventListener('pointerdown', () => { tabbed = false }, true)
   box.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return
     const n = e.target, key = n.classList?.contains('vw-key'), k = e.key.toLowerCase(), q = study.q
     if (n.dataset?.mean) { if (k === 'enter') n.blur(); if (k === 'escape') { n.value = book(W.path)?.byId.get(n.dataset.mean)?.raw ?? ''; n.blur() } return }
     if (S.page !== 'learn' || !q || (!key && /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName))) return
+    if (k === 'tab') tabbed = true
+    if (tabbed && (k === ' ' || k === 'enter') && n.closest('button')) return // 用 Tab 走到按钮上的：按的是这个按钮。用鼠标点过的不算，空格照样往下走
     const onBtn = n.closest('button'), typed = core.KINDS[q.kind].typed
     if (q.phase === 'retype' && q.shown && k.length === 1 && k !== ' ') return study.submit() // 直接开始重打：先清空，这个字母落进新的输入框
     if (q.kind === 'dict' && q.phase === 'ask' && k === ' ' && !onBtn && !wide(study.word())) { e.preventDefault(); if (!e.repeat) study.say(); return } // 空格在格子里打不出东西，拿来再听一遍

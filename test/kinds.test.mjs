@@ -26,6 +26,10 @@ test('例句挖空：整个词才算，词尾留在空格后面，别处还有�
   eq([gap('canal', ''), gap('canal', 'No such word.'), gap('canal', 'canal'), gap('canal', `canal ${'x'.repeat(300)}`)], [null, null, null, null])
   eq([gap('橋', '橋を渡る。', 'ja'), gap('운하', '운하를 건넜다.', 'ko'), gap('pont', 'Les ponts sont vieux.', 'fr'), gap('pont', 'Le pont est vieux.', 'fr')], ['_を渡る。', '_를 건넜다.', null, 'Le _ est vieux.'])
   eq(gap('look after', 'They look after the garden.'), 'They _ the garden.')
+  const ja = core.gapOf(W('橋', 'x', '橋（はし）を渡る。', 'ja', 'はし')); eq([gap("don't", 'I don\'t know. I don’t mind.'), gap('café', 'The café is no cafe.', 'fr'), ja], [null, null, null], '换个写法再出现一次，也会漏答案')
+})
+test('提示：打字题最后一个字母留给自己', async (t) => {
+  const { app } = await host(t); await app.begin('drill', 'type', [app.book().byId.get('en:canal')]); for (let i = 0; i < 9; i++) app.study.hint(); eq([app.study.q.v, app.study.q.phase], ['cana', 'ask']); app.study.drop()
 })
 
 test('什么时候能念：题目没写出这个词、又不是声音题的，答完才行', () => {

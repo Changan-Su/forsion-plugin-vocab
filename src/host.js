@@ -57,7 +57,7 @@ function remember(l) {
 }
 /** list = [[词 id, 进度, 缘由]]。先记在内存里再追加到文件；写失败的留着，下次一起写。 */
 function saveCards(list) {
-  for (const [id, c, k] of list) { const l = { id, t: Math.max(Date.now(), S.last + 1), k, ...c }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
+  for (const [id, c, k] of list) { const l = { id, t: 0, k, ...c, ...{ id, t: Math.max(Date.now(), S.last + 1), k } }; if (!l.easy) delete l.easy; remember(l); S.unsaved.push(l) }
   return pushCards()
 }
 /** 没存上的几条在浏览器存储里也留一份：这时重载或停用插件，下次打开还能补上。 */
@@ -378,7 +378,7 @@ const hush = () => { if (!talk) return; setTalk(null); try { synth.cancel() } ca
 
 // ── 检验：范围、题型、题数 ────────────────────────────────────────────────
 const X = { scope: 'book', kinds: { type: true }, n: 10 } // 选过的留到关窗口为止
-/** 学过、能考的词。today 今天新学的、miss 记错过的（错得多的在前），两样都从所有词书里找；book 正在背的这本。 */
+/** 学过、能考的词。book 正在背的这本；today 今天新学的、miss 记错过的（错得多的在前）、all 不限，这三样从所有词书里找。 */
 function scopeWords(s) {
   const cur = book(), seen = new Set(), day = done().new, out = []
   for (const b of s === 'book' ? [cur] : [cur, ...S.books.filter((x) => x !== cur)]) for (const x of b?.words || []) {
@@ -389,24 +389,30 @@ function scopeWords(s) {
 }
 /** 单独练一种题时用哪些词：近来这种题答错的在前，再是记错过的，最后是这本里学过的。 */
 function kindWords(k) {
-  const all = new Map(['miss', 'book'].flatMap((s) => scopeWords(s)).map((x) => [x.id, x])), bad = new Set(A.v?.kinds[k]?.bad)
-  return [...[...bad].map((id) => all.get(id)).filter(Boolean), ...[...all.values()].filter((x) => !bad.has(x.id))].filter((x) => core.KINDS[k].can(x, env)).slice(0, S.set.group)
+  const map = (...s) => new Map(s.flatMap(scopeWords).map((x) => [x.id, x])), all = map('all'), bad = new Set(A.v?.kinds[k]?.bad)
+  return [...[...bad].map((id) => all.get(id)).filter(Boolean), ...[...map('miss', 'book').values()].filter((x) => !bad.has(x.id))].filter((x) => core.KINDS[k].can(x, env)).slice(0, S.set.group)
+}
+/** 这场检验考哪些词：先去掉选中的题型出不了的；「最容易忘的」再按题数留下错得最多的。预告题数和真的开考都用它。 */
+function examWords(list = scopeWords(X.scope)) {
+  const ks = examKinds(), can = list.filter((x) => ks.some((k) => core.KINDS[k].can(x, env)))
+  return X.scope === 'miss' && X.n ? can.slice(0, X.n) : can
 }
 const examKinds = () => Object.keys(core.KINDS).filter((k) => X.kinds[k] && !core.KINDS[k].aloud)
 
 // ── 学一组 ────────────────────────────────────────────────────────────────
 const study = {
-  g: null, q: null, last: null, exam: null, undo: null,
+  g: null, q: null, last: null, exam: null, undo: null, turn: 0,
   busy: () => !!study.g && study.g.kind !== 'try',
-  drop() { micStop(); study.g = null; study.q = null; hush() },
+  drop() { study.turn++; micStop(); study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
-  /** kind：new / review / drill / exam / try。force 只出这一种题；list 是 drill 要练的词。 */
+  /** kind：new / review / drill / exam / try。force 先出这一种题，这个词出不了就换看词选义；list 是 drill 要练的词。 */
   async start(kind, force, list = []) {
-    const b = book(); if (!b) return false
+    const b = book(), my = ++study.turn; if (!b) return false
     if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
     if (S.set.on.speak || force === 'speak') await micCheck()
+    if (my !== study.turn) return false // 等的这会儿又点了一次，或者去了别的页
     const c = counts(), n = S.set.group
-    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : kind === 'exam' ? core.shuffle(X.scope === 'miss' && X.n ? scopeWords('miss').slice(0, X.n) : scopeWords(X.scope)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : kind === 'exam' ? core.shuffle(examWords()) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
     const items = kind === 'exam' ? core.examItems(words, examKinds(), X.n, env) : null; if (items && !items.length) { say(t('exNone'), { key: 'vocab' }); return false }
     if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
     study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards, items }); study.last = study.exam = null
@@ -426,6 +432,7 @@ const study = {
   /** 会漏答案的时候不出声，按键、喇叭、自动朗读都走这里。 */
   say(tag) {
     const x = study.word(), q = study.q; if (!x || !core.canSay(q.kind, q.phase) || q.sp === 'rec') return
+    mic.audio?.pause() // 正在放自己念的那段：换成示范
     const p = core.KINDS[q.kind].aloud && core.phraseOf(x); speak(p ? p.a + p.w + p.b : x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang)
   },
   /** 学习页顶上的开关。打开时当场读一遍（答案还没出来就不读），关上马上停。 */
@@ -468,6 +475,7 @@ const study = {
       return redraw()
     }
     if (q.phase !== 'ask' || (!give && !core.letters(q.v))) return
+    if (give && study.g.items) q.v = '' // 检验里跳过：打了一半的不算答案
     const r = give ? 'no' : core.judge(x, q.v)
     if (r !== 'ok') q.shown = true
     study.settle(r)
@@ -475,10 +483,10 @@ const study = {
   hint() {
     const q = study.q, x = study.word(); if (q?.phase !== 'ask' || study.g.items) return
     q.hint = true
-    if (core.KINDS[q.kind].typed) { // 多露一个字母
+    if (core.KINDS[q.kind].typed) { // 至少留一个字母自己打
       const ja = x.lang === 'ja', a = [...(ja ? x.ph || x.w : core.letters(x.w))], v = [...(ja ? q.v : core.letters(q.v))]; let k = 0
       while (k < v.length && k < a.length && core.fold(v[k]) === core.fold(a[k])) k++
-      q.v = a.slice(0, k + 1).join('')
+      q.v = a.slice(0, Math.min(k + 1, a.length - 1)).join('')
     } else if (q.kind === 'mean' && !x.ex && !q.cut.length && q.opts.length > 2) q.cut = q.opts.map((o, i) => (o.id === q.id ? -1 : i)).filter((i) => i >= 0).slice(0, q.opts.length - 2) // 没有例句，就去掉几个错的
     redraw()
   },
@@ -489,12 +497,12 @@ const study = {
     const { g } = study; if (!g) return
     micStop(); study.g = null; study.q = null; hush()
     if (g.kind === 'try') { S.page = 'modes'; onStudyEnd(); return redraw() }
-    // 检验做到一半退出，也出成绩：做过的几题照算
+    // 检验只要答过一题就有成绩
     if (g.items) { study.exam = { ans: g.ans, all: g.items.length, words: g.words }; S.page = g.ans.length ? 'examdone' : 'exam' } else if (quit) { S.page = 'home' } else { study.last = { kind: g.kind, rows: g.ids.map((id) => { const x = g.words.get(id), c = S.cards.get(id); return { w: x.art + x.w, easy: !!g.easy[id], wrong: g.wrong[id] || 0, hint: !!g.hint[id], near: !!g.near[id], days: c?.due ? Math.max(1, core.diffDays(today(), c.due)) : 1 } }) }; S.page = 'summary' }
     align(); onStudyEnd(); redraw(); void flush()
   },
   easy() {
-    const { g, q } = study; if (!g || g.kind === 'try' || g.items) return
+    const { g, q } = study; if (!g || g.dry || g.items) return // 只练不记的几组不改进度
     micStop(); const id = q.id, x = study.word(), was = S.cards.get(id), snap = structuredClone({ ...g, words: null, prev: null }), qs = structuredClone(q), keep = { words: g.words, prev: g.prev }
     g.easy[id] = 1; g.last = true
     void saveCards([[id, core.applyStatus(was, 'easy', today()), 'easy']]); const mine = S.cards.get(id).t
@@ -502,7 +510,7 @@ const study = {
       if (S.cards.get(id)?.t !== mine) return // 之后又有了新的进度（别的窗口、表里改过），旧的不盖回去
       const back = was ? { ...was } : core.applyStatus(null, 'new', today()); delete back.id; delete back.t; delete back.k
       void saveCards([[id, { easy: false, ...back }, 'undo']])
-      if (study.g === g) { Object.assign(g, snap, keep); study.q = qs; redraw() } else { redraw(); void flush() }
+      if (study.g === g) { micStop(); hush(); Object.assign(g, snap, keep); study.q = qs; redraw() } else { redraw(); void flush() }
     } } })
     study.advance()
   },

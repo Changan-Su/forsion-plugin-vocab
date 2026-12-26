@@ -205,6 +205,20 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
 
   fs.mkdirSync(SHOTS, { recursive: true })
   const N = await open({ size: { width: 390, height: 700 } })
+  // 空格落在谁身上：鼠标点过喇叭再按空格，照样往下走；用 Tab 走到选项上按空格，选的是这一项
+  {
+    await P.evaluate(async () => { await R.at('dwindle', { phase: 'done' }) }); await P.locator('[data-a=say]').first().click(); await P.keyboard.press(' '); const a = await P.evaluate(() => H.study.q.phase)
+    await P.evaluate(async () => { await R.at('dwindle'); document.querySelector('.vw').focus() }); for (let i = 0; i < 12 && !(await P.evaluate(() => document.activeElement?.matches('.vw-opt:nth-child(2)'))); i++) await P.keyboard.press('Tab'); await P.keyboard.press(' '); const b = await P.evaluate(() => H.study.q.pick)
+    ok('空格：鼠标点过的按钮不抢，Tab 走到的按钮归按钮', a === 'card' && b === 1, `${a} ${b}`)
+  }
+  // 矮窗口、长句子：底下的按钮和输入框都还在窗口里
+  const T1 = await open({ size: { width: 390, height: 540 } }), T2 = await open({ size: { width: 760, height: 460 } }), cut = []
+  for (const [n, p] of [['390×540', T1], ['760×460', T2]]) for (const k of ['cloze', 'speak', 'pic', 'word', 'dict']) {
+    const r = await p.evaluate(async (k) => { H.mic.ready = true; const x = H.S.books[0].byId.get('en:resilient'), ex = x.ex; x.ex = k === 'speak' ? 'She stayed calm and resilient through a very long winter in a small town by the sea far away from home.' : `${'The people in that old harbour town had seen many storms over the years, '.repeat(2)}and they were resilient enough to rebuild it all again.`
+      await R.at('resilient', { kind: k }); await R.wait(k === 'pic' ? 250 : 60); const b = app.getBoundingClientRect(), out = [...app.querySelectorAll('.vw-foot button,.vw-opts button,.vw-slots,.vw-key,.vw-phr')].filter((e) => { const q = e.getBoundingClientRect(); return q.height && (q.bottom > b.bottom + 1 || q.top < b.top - 1) }).map((e) => e.className), f = app.querySelector('.vw-foot').getBoundingClientRect(), over = [...app.querySelectorAll('.vw-head>*,.vw-sent')].filter((e) => { const q = e.getBoundingClientRect(); return q.height && q.bottom > f.top + 2 }).map((e) => `压到底部 ${e.className || e.tagName}`); x.ex = ex; return [H.study.q.kind, ...new Set([...out, ...over])] }, k)
+    if (r[0] !== k || r.length > 1) { cut.push(`${n} ${r.join(' ')}`) } await p.screenshot({ path: path.join(SHOTS, `low-${n.replace('×', 'x')}-${k}.png`) })
+  }
+  ok('矮窗口、长句子：按钮和输入框都在窗口里，题目不压到底部', !cut.length, cut.join('；'))
   // 中英文、宽窄窗口：整页的几处都不超出边界，字不叠在一起
   const wide = []
   for (const [name, p] of [['宽', P], ['窄', N]]) for (const loc of ['zh', 'en']) for (const page of ['home', 'modes', 'exam', 'examdone', 'progress']) {

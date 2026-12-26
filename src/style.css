@@ -65,7 +65,7 @@
 .vw-big{display:grid;place-items:center;width:104px;height:104px;border-radius:50%;background:var(--bg-card)!important;box-shadow:var(--card-shadow-low);color:var(--accent-ink)}
 .vw-big:hover{background:linear-gradient(var(--overlay-light),var(--overlay-light)),var(--bg-card)!important}
 .vw-ctr{display:flex;flex-direction:column;align-items:center;text-align:center;gap:20px}
-.vw-opts{margin-top:auto;padding-top:16px;display:grid;gap:10px}.vw-opts.two{grid-template-columns:1fr 1fr}
+.vw-opts{margin-top:auto;padding-top:16px;display:grid;gap:10px}.vw-opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}.vw-opts.two .vw-opt span{overflow-wrap:anywhere}
 .vw-opt{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;padding:8px 18px!important;background:var(--bg-card)!important;border-radius:var(--radius-md);box-shadow:var(--card-shadow-low);font-size:15px!important}
 button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overlay-light)),var(--bg-card)!important}
 .vw-opt kbd{font:inherit;width:12px;color:var(--text-faint);font-size:var(--ui-font-meta);font-variant-numeric:tabular-nums}
@@ -210,6 +210,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vwd .vw-sw{border:0;padding:0;cursor:pointer}.vw-news{max-height:320px;overflow:auto;scrollbar-width:thin}.vw-news .ln span{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vw-opt[data-cut]{opacity:.32;pointer-events:none}
 .vw-two u{display:block;text-decoration:none;margin-top:2px;font-size:var(--ui-font-meta);color:var(--text-faint)}
+@container vocab (max-height:520px){.vw-head,.vw-head.low{padding-top:8px}.vw-foot .vw-keys{display:none}.vw-foot{padding:12px 0 10px}.vw-ctr{gap:12px}.vw-opts{padding-top:10px}.vw-opt{min-height:44px}}
 @container vocab (max-width:430px){.vw .vw-dock .vw-btn{padding:0 9px!important}.vw-dock svg{display:none}}
 @container vocab (max-width:620px){
  .vw-top{padding:0 10px}.vw-top .vw-bar{width:70px}.vw-top .lb{display:none}.vw-hide{display:none!important}
