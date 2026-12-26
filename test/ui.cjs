@@ -183,6 +183,11 @@ async function pics(s, M, act, page, tmp) {
         const w = Object.keys(WORDS).find((k) => first(k).replace(/\s/g, '') === q.mean.replace(/\s/g, '')); if (!w) { check('打字题认得出', false, JSON.stringify(q)); break }
         if (w === 'ferry' && !got.near) { got.near = 1; await win.keyboard.type('fery'); await once('08-type'); await win.keyboard.press('Enter'); await s.sleep(80); await once('09-near') }
         await win.keyboard.type(w); if (got.near === 1) { got.near = 2; check('重打时第一个字母没丢', (await s.ev(() => document.querySelector('.vw-key').value)) === w) } await win.keyboard.press('Enter'); await s.sleep(80); await once('10-typed'); await win.keyboard.press('Enter')
+      } else if (!got.slide && q.opts && !q.big && q.w) { // 答完了、还没进词卡：按下去，逐帧看单词是不是由宿主的 slideFrom 滑过去的
+        got.slide = 1; await s.sleep(300)
+        await s.ev(() => { const f = (window.__slide = []), end = performance.now() + 600, tick = () => { const n = document.querySelector('.vw-w'); if (n) f.push([n.getBoundingClientRect().top, n.getAnimations().some((x) => !x.animationName && !(x instanceof CSSTransition))]); if (performance.now() < end) requestAnimationFrame(tick) }; tick() })
+        await win.keyboard.press(' '); await s.sleep(750); const f = await s.ev(() => window.__slide), y0 = f[0][0], y1 = f.at(-1)[0], mid = f.filter(([y, on]) => on && Math.min(Math.abs(y - y0), Math.abs(y - y1)) > 0.5).length
+        check('进词卡：单词由 Forsion 滑过去，中间看得到', Math.abs(y0 - y1) > 5 && mid >= 3 && !f.at(-1)[1], `${y0.toFixed(0)} → ${y1.toFixed(0)}，路上 ${mid} 帧`)
       } else { if (await s.ev(() => !document.querySelector('.vw-opts') && !document.querySelector('.vw-key'))) await once('11-card'); await win.keyboard.press(' ') }
       await s.sleep(50)
     }
