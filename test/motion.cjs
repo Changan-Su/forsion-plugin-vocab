@@ -60,11 +60,11 @@ function boot({ src, ICONS, WORDS, PIC }) {
     /** 摆到某一步，等前面的都放完。 */
     async at(word, { kind = 'mean', phase = 'ask', pick = 'ok', hits = {}, pic = true, v = '' } = {}) {
       S.cards.clear(); S.days.clear(); S.nav = true; pics(pic ? PICS : [])
-      const all = new Map(S.books.flatMap((b) => b.words).map((x) => [x.id, x])), names = WORDS.map((x) => x.w), g = core.newGroup({ kind: 'new', words: names.map((w) => all.get(kid(w))), on: S.set.on, prev: S.cards })
+      const all = new Map(S.books.flatMap((b) => b.words).map((x) => [x.id, x])), names = WORDS.map((x) => x.w), g = core.newGroup({ kind: 'new', words: names.map((w) => all.get(kid(w))), on: { audio: true, type: true }, prev: S.cards })
       for (const [w, n] of Object.entries(hits)) g.hits[kid(w)] = n
-      if (kind === 'audio') g.hits[kid(word)] = 1
+      if (kind !== 'mean' && kind !== 'type') { g.hits[kid(word)] = 1; g.force = kind }
       if (kind === 'type') { g.tail = true; for (const w of names) g.hits[kid(w)] = 2 }
-      g.queue = [word, ...names.filter((w) => w !== word)].map(kid); study.g = g; study.next(); const q = study.q; q.v = v
+      g.queue = [word, ...names.filter((w) => w !== word)].map(kid); study.g = g; study.next(); g.force = ''; const q = study.q; q.v = v
       if (phase !== 'ask') { q.pick = q.opts.findIndex((o) => (o.id === q.id) === (pick === 'ok')); core.settle(g, q, pick); q.phase = phase }
       S.page = 'learn'; H.redraw(); H.hush(); R.remount(); await wait(40)
     },
@@ -147,6 +147,20 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   x = await run(async () => { const out = []; for (const [w, kind] of [['hinder', 'type'], ['dwindle', 'audio']]) { await R.at('resilient', { phase: 'card' }); const g = H.study.g, id = H.core.kid('en', w); g.queue = [g.queue[0], id, ...g.queue.slice(1).filter((k) => k !== id)]; if (kind === 'type') { g.tail = true; for (const k of g.queue) g.hits[k] = 2 } else g.hits[id] = 1; H.study.advance(); out.push([H.study.q.kind, H.study.q.phase, R.text().includes(w)].join()); await R.wait(300); H.redraw(); out.push(R.text().includes(w)) } return out })
   ok('答完前页面里没有答案', String(x) === 'type,ask,false,false,audio,ask,false,false', String(x))
 
+  // 另外几种题型
+  x = await act(`await R.at('resilient', { kind: 'pic' })`, `R.pick('no')`, { img: '.vw-qpic', late: '.vw-late', no: '.vw-opt[data-r=no]' })
+  ok('看图选词答错：图不动，释义和出处晚 30ms 淡入，选错的晃一次', x.out.img.every((v) => v.x === x.out.img[0].x && v.y === x.out.img[0].y && v.y === x.was.img.y) && x.out.late[0].o === 0 && last(x.out.late).o === 1 && by(x, 'vw-shake').length === 1 && by(x, 'vw-fade').some((n) => n.delay === 30) && ends(x) <= 250, `${ends(x)}ms`)
+  x = await act(`await R.at('hinder', { phase: 'card' }); const g = H.study.g; g.hits[g.queue[1]] = 1; g.force = 'word'`, `H.study.advance()`, { head: '.vw-head', o2: '.vw-opt:nth-child(2)' })
+  ok('看义选词：题目升上来，两列选项依次跟上', x.out.head[0].o === 0 && near(x.out.head[0].y - last(x.out.head).y, 8, 0.2) && x.out.o2[0].x - x.out.head[0].x > 150 && String(x.names.filter((n) => n.cls === 'vw-opt').map((n) => n.delay)) === '25,50,75,100' && ends(x) <= 250)
+  x = await act(`await R.at('hinder', { kind: 'cloze' }); for (const c of 'hin') R.letter(c); await R.wait(300)`, `R.letter('d')`, { s: '.vw-sent' }); ok('例句填空：只有新打的字母在动，句子不动', x.names.length === 1 && x.names[0].name === 'vw-up' && x.out.s.every((v) => v.y === x.out.s[0].y))
+  x = await act(`await R.at('resilient', { kind: 'cloze', v: 'resilient' })`, `H.study.submit()`, { s: '.vw-sent' }); ok('例句填空打对：绿色从左到右，句子在原位', by(x, 'vw-mix').length === 9 && mono(by(x, 'vw-mix').map((n) => n.delay)) && near(x.was.s.y, last(x.out.s).y, 0.1) && ends(x) <= 250, `${x.was.s.y} / ${last(x.out.s).y}`)
+  x = await act(`await R.at('dwindle', { kind: 'dict', v: 'dwindel' })`, `H.study.submit()`, { big: '.vw-big' }); ok('听写打错：喇叭不动，只晃错的那几格', x.out.big.every((v) => v.y === x.was.big.y) && by(x, 'vw-shake').length === 2 && ends(x) <= 250, String(by(x, 'vw-shake').length))
+  x = await run(async () => { await R.at('resilient', { kind: 'dict' }); const w = document.querySelectorAll('.vw-slots s')[0].offsetWidth; await R.at('resilient', { kind: 'pic' }); const f = R.$('.vw-foot').getBoundingClientRect(), z = R.$('.vw-foot').currentCSSZoom || 1; return [w, f.bottom / z <= 600.5] }); ok('听写的格子和打单词一样大；看图选词在 600 高的窗口里放得下', x[0] >= 40 && x[1], String(x))
+  x = await run(async () => { const out = []; for (const kind of ['cloze', 'dict', 'pic', 'word']) { await R.at('resilient', { kind }); const box = R.$('.vw-in').cloneNode(true); box.querySelectorAll('.vw-opts').forEach((n) => n.remove()); out.push([H.study.q.kind, H.study.q.phase, /resilient/i.test(box.outerHTML)].join()) } return out })
+  ok('新题型答完前，选项以外没有答案（图的说明文字里也没有）', String(x) === 'cloze,ask,false,dict,ask,false,pic,ask,false,word,ask,false', String(x))
+  x = await run(async () => { await R.at('hinder', { kind: 'dict' }); const i = R.$('.vw-key'); i.focus(); R.letter('h'); const n0 = said.length; R.$('.vw-big').click(); const a = [said.length - n0, document.activeElement === R.$('.vw-key')]; R.$('.vw-key').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })); return [...a, said.length - n0, H.study.q.v] })
+  ok('听写：点喇叭、按空格都再念一遍，光标还在输入框里', String(x) === '1,true,2,h', String(x))
+
   // 看词选义那页有「美」「英」两个喇叭，只亮正在念的
   x = await run(async () => { await R.at('resilient'); const n = () => document.querySelectorAll('[data-live]').length, arcs = () => R.live().filter((a) => /^vw-arc/.test(a.animationName)), out = [n()]; H.study.say(); out.push(n()); await R.wait(60); out.push(n(), arcs().length); H.redraw(); out.push(n(), arcs().every((a) => a.currentTime >= 0 && a.effect.getTiming().delay < 0)); await R.wait(400); out.push(n(), document.querySelectorAll('[data-rest]').length); return out })
   ok('喇叭：真的出声才亮，两道弧依次，重画不断，念完停', String(x) === '0,0,1,2,1,true,0,1', String(x))
@@ -163,6 +177,7 @@ const mono = (a, tol = 0.02) => { const d = a.slice(1).map((v, i) => v - a[i]); 
   for (const [name, p, dark] of [['light', P, false], ['dark', P, true], ['phone', N, false]]) {
     await p.evaluate((d) => { document.documentElement.dataset.mode = d ? 'dark' : 'light' }, dark); const snap = async (s, f) => { await p.evaluate(f); await p.evaluate(() => R.live().forEach((a) => { a.pause(); a.currentTime = 110 })); await p.screenshot({ path: path.join(SHOTS, `${name}-${s}.png`) }) }
     await snap('no', async () => { await R.at('dwindle'); R.pick('no') }); await snap('card', async () => { await R.at('resilient', { phase: 'done' }); H.study.go() }); await snap('type', async () => { await R.at('hinder', { kind: 'type', v: 'hinder' }); H.study.submit() })
+    for (const k of ['pic', 'word', 'cloze', 'dict']) await snap(`k-${k}`, `(async () => { await R.at('resilient', { kind: '${k}', v: '${k === 'cloze' || k === 'dict' ? 'resi' : ''}' }); await R.wait(${k === 'pic' ? 200 : 50}) })()`)
   }
   await finish(); process.exit(bad.length ? 1 : 0)
 })().catch((e) => { console.error(e); process.exit(2) })

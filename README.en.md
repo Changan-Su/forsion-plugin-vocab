@@ -1,6 +1,6 @@
 # Words
 
-Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Three question types are mixed (word to meaning, sound to meaning, type the word), and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default, and nothing else goes online.
+Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Seven question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default, and nothing else goes online.
 
 [中文](README.md)
 
@@ -97,6 +97,22 @@ Progress is kept in the plugin's own data folder on this computer, by language a
 - On another computer, the plugin picks up from the three columns in the table.
 - If the progress file cannot be read, the plugin stops and names the file. It does not treat your words as new.
 
+## Question types
+
+Turn them on or off in Practice types. Changes apply from the next group. You can try one question of each type first; tries are not recorded.
+
+| Type | What you do | Default | Words it works for |
+|---|---|---|---|
+| Word to meaning | See the word, pick the meaning. Always first for new words | On, cannot be turned off | Words with a meaning |
+| Sound to meaning | Hear it, pick the meaning | On | Languages this computer has a voice for |
+| Picture to word | See a picture, pick the word | On | Words with a picture |
+| Meaning to word | See the meaning, pick the word | Off | Words with a meaning |
+| Type the word | See the meaning, type it letter by letter. For new words it comes at the end of a group | On | Words with a meaning |
+| Fill the blank | Type the word inside its example sentence | Off | Words that appear exactly once in their example |
+| Dictation | Hear it, type it. Space plays it again | Off | Languages this computer has a voice for |
+
+On a new word's second round, words with a picture get picture to word, and the rest take turns through the types that are on. The bundled exam lists have no example sentences, so they cannot be used for fill the blank.
+
 ## Marking and scheduling
 
 - In English, one wrong letter counts as close. In French, case and accents are ignored and the article is optional. In Japanese, kanji and kana are both accepted.
@@ -132,9 +148,9 @@ If the picture column of a word book holds a web address, the picture is read st
 
 The plugin uses your system voices and picks one for the book's language.
 
-Read aloud is on by default. Each question reads the word once, as soon as you can see it; typing questions wait until you answer, so nothing is given away. The speaker button at the top of the study page turns it on and off at any time, and so does the setting. Listening questions always play, because the sound is the question.
+Read aloud is on by default. Each question reads the word once, as soon as you can see it; if the question does not show the word (typing, picture to word and so on), it waits until you answer, so nothing is given away. The speaker button at the top of the study page turns it on and off at any time, and so does the setting. Sound to meaning and dictation always play, because the sound is the question.
 
-If there is no voice for that language, the speaker buttons and listening questions are left out.
+If there is no voice for that language, the speaker buttons, sound to meaning and dictation are left out.
 
 ## Known limits
 

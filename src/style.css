@@ -93,8 +93,12 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-fig:hover .sw span,.vw-fig .sw:focus-visible span{opacity:1}
 .vw-fig figcaption,.vw-fig figcaption button{max-width:100%;font-size:var(--ui-font-caption);line-height:1.35;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}.vw-fig figcaption{margin-top:5px}.vw-fig figcaption button{display:block}.vw-fig figcaption button:hover{color:var(--text-muted);text-decoration:underline}
 .vw-info .vw-fig{width:100%;margin:0 0 14px}.vw-info .vw-fig img,.vw-info .vw-fig .sw{height:172px}
+/* 看图选词 */
+.vw-head.pic{padding-top:max(10px,3cqh);gap:12px}.vw-qpic{display:block;width:min(400px,100%);height:min(32cqh,290px);object-fit:cover;object-position:50% 30%;border-radius:var(--radius-md);background:var(--overlay-light)}
+.vw-head.pic .vw-hintline{margin:0;min-height:44px}.vw-head.pic .vw-hintline>*{display:block}.vw-head.pic small{font-size:var(--ui-font-caption);color:var(--text-faint)}
 /* 打字：一格一个字母，真的输入框透明地盖在上面，点哪里都能打 */
 .vw-sp-m{font-size:24px;font-weight:600;letter-spacing:-.005em;margin:0 0 10px}.vw-sp-m small{font-size:14px;font-weight:400;margin-right:10px;color:var(--text-muted)}
+.vw-sp-m.big{font-size:32px;margin-top:12px}.vw-sp-s{font-size:15px;color:var(--text-muted);line-height:1.6}.vw-sp-s i{display:inline-block;width:70px;height:2px;border-radius:2px;background:var(--text-faint);vertical-align:-2px;margin:0 3px}
 .vw-slots{position:relative;display:flex;gap:6px;margin-top:34px;max-width:100%}
 .vw-slots s{text-decoration:none;flex:0 1 46px;min-width:0;height:58px;display:grid;place-items:center;border-radius:var(--radius-sm);background:var(--bg-card);box-shadow:var(--card-shadow-low);font-size:26px;font-weight:600}
 .vw-slots s.fix{flex:0 0 auto;background:none;box-shadow:none;color:var(--text-muted);padding:0 2px}
@@ -105,7 +109,11 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-inp::placeholder{color:var(--text-faint);font-weight:400;font-size:15px}.vw-inp:focus-visible{outline:none!important}
 .vw-inp[data-r=no]{--vw-mix:13%;background:color-mix(in srgb,var(--danger) var(--vw-mix),var(--bg-card))}.vw-inp[data-r=ok]{--vw-mix:17%;background:color-mix(in srgb,var(--green) var(--vw-mix),var(--bg-card))}
 .vw-sp-r{min-height:30px;margin-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:15px}.vw-sp-r b{font-weight:600}.vw-sp-r .g{color:var(--green);display:flex;gap:7px;align-items:center}
-.vw-ctr .vw-sp-r{justify-content:center;margin-top:0}
+.vw-ctr .vw-sp-r{justify-content:center;margin-top:0}.vw-ctr .vw-slots{width:100%;justify-content:center;margin-top:12px}.vw-ctr .vw-inp{margin-top:12px;text-align:center}
+/* 例句填空：字母位嵌在句子里 */
+.vw-sent{font-size:25px;line-height:2;font-weight:500;letter-spacing:-.008em;margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.vw-sent+.vw-sp-s{margin-top:12px}
+.vw-sent .vw-slots{display:inline-flex;flex-wrap:wrap;gap:3px;margin:-4px 3px 0;vertical-align:middle}.vw-sent .vw-slots s{flex:none;width:23px;height:36px;font-size:21px;border-radius:var(--radius-xs)}.vw-sent .vw-slots s.fix{width:auto}
+.vw-sent .vw-inp{display:inline-block;width:min(280px,100%);height:42px;margin:0 6px;padding:0 10px;font-size:22px!important;border-radius:var(--radius-sm);text-align:center}
 /* 小结 */
 .vw-sum{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;padding:8px 20px}
 .vw-sum>div{display:flex;align-items:baseline;gap:10px;height:46px;line-height:46px;min-width:0}
@@ -186,7 +194,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-col{padding:0 18px}.vw-w{font-size:38px}.vw-head,.vw-head.low{padding-top:4cqh}.vw-keys,.vw-foot .vw-keys{display:none}.vw-opt{min-height:52px;padding:8px 14px!important;gap:10px}
  .vw-home{padding:0 18px}.vw-date{margin-top:9cqh}.vw-dock{margin-bottom:12cqh}.vw-two{gap:10px}.vw-two button{padding:15px 17px!important}.vw-two i small{display:none}.vw-dock .vw-btn{padding:0 11px!important}
  .vw-chead{grid-template-columns:minmax(0,1fr)}.vw-chead .vw-fig{width:100%;margin:14px 0 0}.vw-chead .vw-fig img,.vw-chead .vw-fig .sw{height:190px}.vw-ask{flex-wrap:wrap;justify-content:flex-end;padding:10px 12px 8px 17px;margin-bottom:22px}.vw-ask span{flex:1 0 100%}
- .vw-slots{gap:4px;margin-top:22px}.vw-slots s{height:46px;font-size:20px;border-radius:var(--radius-xs)}.vw-inp{margin-top:22px}
+ .vw-slots{gap:4px;margin-top:22px}.vw-slots s{height:46px;font-size:20px;border-radius:var(--radius-xs)}.vw-inp{margin-top:22px}.vw-sent{font-size:20px}.vw-sent .vw-slots{margin-top:-4px}.vw-sent .vw-slots s{width:18px;height:30px;font-size:17px}.vw-sp-m.big{font-size:26px}.vw-opts.two .vw-opt em{display:none}
  .vw-sum{grid-template-columns:1fr;padding:6px 16px}.vw-sum>div{height:42px;line-height:42px}.vw-sum>div+div{box-shadow:0 -1px 0 var(--border)}
  .vw-wrap{padding:10px 18px 30px}.vw-books{grid-template-columns:1fr;gap:18px}.vw-bk{display:grid;grid-template-columns:84px 1fr;column-gap:16px}.vw-bk .vw-cover{grid-row:1/4;padding:10px!important}.vw-bk .vw-cover b{font-size:13px;left:14px;top:10px;right:6px}.vw-bk .vw-cover i{display:none}.vw-bk .vw-cover u{right:8px;bottom:8px}.vw-bk h4{margin-top:6px}.vw-bk .r{max-width:none}
  .vw-row{padding:8px 14px;gap:11px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}

@@ -10,7 +10,7 @@ const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
 // pics：null 没动过，true 开，false 关（点过「不用了」也算关）
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, auto: true, bg: 'paper', rich: false, left: false, pics: null }
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, pic: true, type: true }, auto: true, bg: 'paper', rich: false, left: false, pics: null }
 
 // 一个窗口一份状态，几个视图共用
 const S = {
@@ -82,7 +82,7 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的几份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的；keep 的那份不动它，也不写新的。 */
@@ -340,7 +340,7 @@ let voices = []
 const readVoices = () => { voices = synth?.getVoices?.() || []; redraw() }
 if (synth) { voices = synth.getVoices() || []; synth.addEventListener?.('voiceschanged', readVoices) }
 const voiceFor = (tag) => (synth ? core.pickVoice(voices, tag) : null)
-const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang) }
+const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang), pic: (x) => { const p = picFor(x); return !!p && !!picSrc(p) } }
 // 正在念的那一句，喇叭按它亮。at 是真的出声的时刻，没出声是 0；q 是当时那道题，换了题就不再亮。有的声音念完不报，最多亮 5 秒
 let talk = null, talkTimer = 0
 const lamps = new Set()
@@ -364,12 +364,12 @@ const study = {
   busy: () => !!study.g && study.g.kind !== 'try',
   drop() { study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
-  /** kind：new / review / try。force 只给「试一题」用。 */
-  async start(kind, force) {
+  /** kind：new / review / drill / try。force 只出这一种题；list 是 drill 要练的词。 */
+  async start(kind, force, list = []) {
     const b = book(); if (!b) return false
     if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
     const c = counts(), n = S.set.group
-    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
     if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
     study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards }); study.last = null
     study.next(); return true
@@ -381,12 +381,15 @@ const study = {
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
-  say(tag) { const x = study.word(); if (x) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
+  /** 看图选词答到一半图没了（文件删了、网址失效）：同一个词换一种题重出。 */
+  picLost() { const q = study.q; if (q?.kind === 'pic' && q.phase === 'ask' && !env.pic(study.word())) study.next() },
+  /** 会漏答案的时候不出声，按键、喇叭、自动朗读都走这里。 */
+  say(tag) { const x = study.word(); if (x && core.canSay(study.q.kind, study.q.phase)) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
   /** 学习页顶上的开关。打开时当场读一遍（答案还没出来就不读），关上马上停。 */
   toggleAuto() {
     const on = !S.set.auto, q = study.q
     void saveSet({ auto: on })
-    if (!on) hush(); else if (q && (q.phase === 'done' || q.phase === 'card' || (q.phase === 'ask' && core.sayAt(q.kind, true) === 'ask'))) study.say()
+    if (!on) hush(); else if (q && q.phase !== 'retype') study.say()
   },
   settle(r) {
     const { g, q } = study, ready = core.settle(g, q, r)

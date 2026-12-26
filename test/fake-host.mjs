@@ -85,12 +85,12 @@ export function makeHost() {
     const settled = async () => { await until(() => t.S.phase !== 'loading', '读完'); await until(() => !t.isFlushing(), '写完'); await sleep(30) }
     if (wait) await settled()
     /** 照 answer(q, word) 的意思背完一组。 */
-    const play = async (kind, answer = () => 'ok', stop = Infinity) => {
-      if (!(await t.begin(kind))) return false
+    const play = async (kind, answer = () => 'ok', stop = Infinity, ...more) => {
+      if (!(await t.begin(kind, ...more))) return false
       for (let n = 0; n < 400 && t.study.g; n++) {
         if (n === stop) return true
         const q = t.study.q, r = answer(q, t.study.word())
-        if (q.kind === 'type') { q.v = r === 'ok' ? t.study.word().w : 'zzzzzz'; t.study.submit(); while (q.phase === 'retype') { t.study.submit(); q.v = t.study.word().w; t.study.submit() } } else t.study.pick(r === 'ok' ? q.opts.findIndex((o) => o.id === q.id) : q.opts.findIndex((o) => o.id !== q.id))
+        if (core.KINDS[q.kind].typed) { q.v = r === 'ok' ? t.study.word().w : 'zzzzzz'; t.study.submit(); while (q.phase === 'retype') { t.study.submit(); q.v = t.study.word().w; t.study.submit() } } else t.study.pick(r === 'ok' ? q.opts.findIndex((o) => o.id === q.id) : q.opts.findIndex((o) => o.id !== q.id))
         t.study.go(); if (t.study.q?.phase === 'card') t.study.advance()
       }
       await settled(); return true

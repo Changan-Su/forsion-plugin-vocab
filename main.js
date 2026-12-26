@@ -654,14 +654,37 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     return b.length > 2 && dist(a, b) === 1 ? 'near' : 'no'
   }
 
+  // ── 例句填空 ────────────────────────────────────────────────────────────
+  const INFLECT = /^(?:s|es|d|ed|ing|['’]s)$/i, GAP_MAX = 240
+  /**
+   * 例句里把这个词挖掉：{ a: 前面, b: 后面 }；没有能用的句子返回 null。
+   * 要对上一整个词，不能是别的词的一段（can 不挖 canal）；英语允许后面跟着 s、ed 这类词尾，词尾留在空格后面。
+   * 同一个词在句子里出现两次就不用这句，剩下的那个会漏答案。日语不分词，韩语后面常跟助词，这两种放宽。
+   */
+  function gapOf(x) {
+    const s = x.ex || '', w = x.w.toLowerCase(), low = s.toLowerCase(), hits = []
+    if (!letters(w) || s.length > GAP_MAX || low.length !== s.length) return null
+    for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) if (x.lang === 'ja' || !/[\p{L}\p{N}\p{M}]$/u.test(low.slice(0, i))) hits.push(i)
+    if (hits.length !== 1) return null
+    const a = s.slice(0, hits[0]), b = s.slice(hits[0] + w.length), tail = /^['’]?[\p{L}\p{N}\p{M}]*/u.exec(b)[0]
+    if (x.lang !== 'ja' && x.lang !== 'ko' && /[\p{L}\p{N}\p{M}]/u.test(tail) && !(x.lang === 'en' && w.length > 3 && INFLECT.test(tail))) return null
+    return letters(a + b) ? { a, b } : null
+  }
+
   // ── 题型表。加一种题 = 加一行，流程不用动 ──────────────────────────────
-  /** typed 要打字；pick 从选项里挑；can 这个词能不能出；env = { voice(lang) }。 */
+  /** typed 要打字；pick 从选项里挑（选释义还是选单词）；shows 题目里写着这个词；sound 题目就是声音；rare 只有一部分词能出；can 这个词能不能出；env = { voice(lang), pic(x) }。 */
   const KINDS = {
     mean: { pick: 'mean', always: true, shows: true, icon: 'languages', can: (x) => x.m.length > 0 },
     audio: { pick: 'mean', sound: true, icon: 'ear', can: (x, env) => x.m.length > 0 && env.voice(x.lang) },
+    pic: { pick: 'word', rare: true, icon: 'image', can: (x, env) => x.m.length > 0 && !!env.pic?.(x) },
+    word: { pick: 'word', icon: 'list-checks', can: (x) => x.m.length > 0 },
     type: { typed: true, tail: true, icon: 'keyboard', can: (x) => x.m.length > 0 && letters(x.w).length > 0 },
+    cloze: { typed: true, rare: true, icon: 'text-cursor-input', can: (x) => x.m.length > 0 && !!gapOf(x) },
+    dict: { typed: true, sound: true, icon: 'headphones', can: (x, env) => x.m.length > 0 && letters(x.w).length > 0 && env.voice(x.lang) },
   }
-  /** 自动朗读在哪一刻读：'ask' 出题时，'done' 答完时。题目不显示单词的（没有 shows）要等答完，不然漏答案；听音题的题目就是声音，关了也读。 */
+  /** 现在念出来会不会漏答案：题目里写着这个词、或者题目就是声音，随时能念；其余要等答完。 */
+  const canSay = (kind, phase) => !!(KINDS[kind].shows || KINDS[kind].sound || phase !== 'ask')
+  /** 自动朗读在哪一刻读：'ask' 出题时，'done' 答完时。题目不显示单词的（没有 shows）要等答完，不然漏答案；听音选义和听写的题目就是声音，关了也读。 */
   const sayAt = (kind, auto) => (KINDS[kind].sound ? 'ask' : !auto ? '' : KINDS[kind].shows ? 'ask' : 'done')
   const usable = (x) => x.m.length > 0
   /** 三个干扰项：同语言，意思不重叠，先挑同词性的。 */
@@ -685,20 +708,22 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
   }
 
   // ── 一组 ────────────────────────────────────────────────────────────────
-  /** kind：new 新学、review 复习、try 试一题。words = 这一组的词；prev = 各词开始前的进度。 */
+  /** kind：new 新学、review 复习、drill 单独练几个词、try 试一题。后两种只练，不记进度（dry）。words = 这一组的词；prev = 各词开始前的进度。 */
   const newGroup = ({ kind, words, on = {}, force = '', prev = new Map() }) => ({
-    kind, ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
-    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, tail: false, rot: 0, force, on: { ...on, mean: true }, last: true,
+    kind, dry: kind === 'try' || kind === 'drill', ids: words.map((x) => x.id), words: new Map(words.map((x) => [x.id, x])), prev: new Map(words.map((x) => [x.id, prev.get(x.id)])),
+    queue: words.map((x) => x.id), need: kind === 'new' ? 2 : 1, hits: {}, wrong: {}, hint: {}, near: {}, easy: {}, seen: {}, saved: {}, mine: {}, used: {}, tail: false, force, on: { ...on, mean: true }, last: true,
   })
   function nextKind(g, x, env) {
-    const can = (k) => g.on[k] && KINDS[k].can(x, env)
+    // 这一组里出得最少的先出；一样多时，只有一部分词能出的那几种先出，不然老轮不到
+    const can = (k) => g.on[k] && KINDS[k].can(x, env), rank = (k) => (g.used[k] || 0) - (KINDS[k].rare ? 0.5 : 0), least = (list) => list.reduce((a, k) => (a && rank(a) <= rank(k) ? a : k), '') || 'mean'
     if (g.tail) return 'type'
     if (g.force) return KINDS[g.force].can(x, env) ? g.force : 'mean'
-    if (g.kind === 'new') { // 第一遍都是看词选义，隔开的第二遍换一种
+    if (g.kind === 'new') { // 第一遍都是看词选义，隔开的第二遍换一种；有图的先看图
       if (!g.hits[x.id]) return 'mean'
-      const p = Object.keys(KINDS).filter((k) => !KINDS[k].tail && k !== 'mean' && can(k)); return p.length ? p[g.rot++ % p.length] : 'mean'
+      if (can('pic')) return 'pic'
+      return least(Object.keys(KINDS).filter((k) => !KINDS[k].tail && k !== 'mean' && can(k)))
     }
-    const p = Object.keys(KINDS).filter(can); return p[g.rot++ % p.length] || 'mean'
+    return least(Object.keys(KINDS).filter(can))
   }
   function ask(g, { env, pool, more, rnd }) {
     const x = g.words.get(g.queue[0]), kind = nextKind(g, x, env), q = { id: x.id, kind, phase: 'ask', v: '', r: null, hint: false, cut: [] }
@@ -706,6 +731,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
       q.opts = options(x, pool, rnd, more)
       if (q.opts.length < 2 && KINDS.type.can(x, env)) { q.kind = 'type'; delete q.opts }
     }
+    g.used[q.kind] = (g.used[q.kind] || 0) + 1
     return q
   }
   /** 答完一题。r：ok / near / no。返回这个词是不是可以记进度了。 */
@@ -716,7 +742,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
     if (r === 'no') g.wrong[id] = (g.wrong[id] || 0) + 1
     else { g.hits[id] = (g.hits[id] || 0) + 1; if (r === 'near') g.near[id] = 1 }
     q.phase = KINDS[q.kind].typed && r !== 'ok' ? 'retype' : 'done'
-    return g.kind !== 'try' && !g.easy[id] && (g.tail || g.hits[id] >= g.need)
+    return !g.dry && !g.easy[id] && (g.tail || g.hits[id] >= g.need)
   }
   /** 答错过 = 重来；用过提示或差一个字母 = 困难；其余 = 记得。 */
   const gradeOf = (g, id) => (g.wrong[id] ? 1 : g.hint[id] || g.near[id] ? 2 : 3)
@@ -764,7 +790,7 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 
   return {
     fail, MAX, LANGS, COL, NAMES, ST, KINDS, HEADER, KNOWN, clean, splitArt, kid, parseMean, brief, parseText, parseFile, shape, guessLang, inflate, buildImport, newTable, addStatusCols, bookMap, readBook, text, stKey,
-    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, newGroup, nextKind, ask, settle, gradeOf, showCard, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
+    grade, statusOf, parseCards, streak, isDay, addDays, diffDays, dayOf, cellsOf, applyStatus, mergeRow, editsFor, applyEdits, landed, letters, fold, judge, options, usable, gapOf, newGroup, nextKind, ask, settle, gradeOf, showCard, canSay, sayAt, advance, steps, pickVoice, toTxt, toCsv, splitEx, fileName,
     picRef, picPaths, PIC_HEADER, parsePics, picOf, picNeed, cleanScene, askScenes, readScenes, askPick, readPick, STOCK, readStock, stockUrl, webUrl, picKind, hash, PACK_FILE, PACK_MAX, toPack, readPack, packManifest, nextVer, packNews, addRows, hasWords, joinPacks, picName, makeZip, openPack, rid,
   }
 })()
@@ -775,14 +801,15 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 const TEXT = {
   zh: {
     app: '单词', learn: '新学', review: '复习', todo: '个词', today: '今天', prac: '练习', books: '词书', all: '全部', modes: '练习方式', info: '资料', addBook: '加词书', back: '返回', more: '更多', streak: '连续 {n} 天', firstDay: '今天开始',
-    auto: '自动朗读', autoOn: '自动朗读开着，点一下关', autoOff: '自动朗读关着，点一下开', autoD: '每道题读一遍。打单词等答完再读；听音选义不管开关都会读', sound: '发音',
+    auto: '自动朗读', autoOn: '自动朗读开着，点一下关', autoOff: '自动朗读关着，点一下开', autoD: '每道题读一遍。题目里没写出单词的，等答完再读；听音选义和听写不管开关都会读', sound: '发音',
     easy: '太简单', hint: '提示', reveal: '看答案', go: '继续', next: '下一词', check: '检查', skip: '跳过', retype: '重打一遍', play: '播放', done: '完成', undo: '撤销', cancel: '取消',
     allDone: '今天的学完了', moreGroup: '点一下再学一组', later: '另有 {n} 个排到明天', noNew: '这本词书里没有要学的词了', noReview: '现在没有要复习的词', cantTry: '这本词书里没有能用这种题的词', needMean: '{n} 个词缺释义，补上才会考',
     kAsk: '1–4 选　空格 看答案　H 提示　P 发音', kAskM: '1–4 选　空格 看答案　H 提示', kCard: '空格 下一词　P 发音　I 资料', kCardM: '空格 下一词　I 资料', kDone: '空格 继续　P 发音　I 资料', kDoneM: '空格 继续　I 资料', kType: '回车 检查', kRe: '照着正确写法再打一遍，回车',
     uk: '英', us: '美', status: '状态', extra: '词书里的其他列', examples: '例句', notes: '我的笔记', after: '答完再看', noWord: '学习时，这里跟着当前的词换', simple: '简洁', rich: '丰富', mode: '词卡内容', openRow: '打开这条记录',
     t_mean: '看词选义', t_audio: '听音选义', t_type: '打单词', d_mean: '给单词，选意思。新词的第一遍都是它', d_audio: '只放声音，选意思', d_audioNo: '这台设备上没有能用的语音，暂时不出这种题', d_type: '看释义，把词逐字母打出来。新词放在一组的最后', always: '一直开着', try1: '试一题', modesNote: '开着的题型会混着出，改了从下一组开始算。', q_audio: '听到的是哪个意思？',
+    t_pic: '看图选词', t_word: '看义选词', t_cloze: '例句填空', t_dict: '听写', d_pic: '看图认词，只用在有图的词上', d_picNo: '这本词书里还没有带图的词，暂时不出这种题', d_word: '给意思，选单词', d_cloze: '在例句的空格里打出这个词，只用在有例句的词上', d_clozeNo: '这本词书里没有能用的例句，暂时不出这种题', d_dict: '只放声音，把听到的词打出来', q_pic: '图里是哪个词？', q_word: '哪个词是这个意思？', q_dict: '听到什么就打什么', kDict: '回车 检查　空格 再听一遍',
     jaP: '写汉字或假名都可以', right1: '对了', near1: '差一个字母', correct: '正确写法', easyToast: '{w} 标成了太简单，不再出现',
-    sumT: '这一组学完了', sumRev: '这一组复习完了', sumS: '{n} 个词，记错过 {m} 个', due1: '明天', dueN: '{n} 天后', dueE: '不再出现', miss: '记错 {n} 次', hinted: '用了提示', neared: '差一个字母', rest: '休息一下', again: '再来一组', leftN: '今天还剩 新学 {a} · 复习 {b}',
+    sumT: '这一组学完了', sumRev: '这一组复习完了', sumDr: '这几个练完了', sumS: '{n} 个词，记错过 {m} 个', due1: '明天', dueN: '{n} 天后', dueE: '不再出现', miss: '记错 {n} 次', hinted: '用了提示', neared: '差一个字母', rest: '休息一下', again: '再来一组', leftN: '今天还剩 新学 {a} · 复习 {b}',
     words: '{n} 词', current: '正在背', use: '背这本', using: '换成《{b}》了', expT: '导出 TXT', expC: '导出 CSV', openDb: '在数据库里打开', exported: '已导出 {f}', booksNote: '一本词书就是笔记库里的一个数据库文件，点封面翻词。',
     sExam: '考试词表', sFile: '导入', sLink: '用已有的数据库', sBlank: '空白词书', blankName: '新词书', name: '书名', lang: '语言', create: '新建', 
     ex_cet4: '四级', ex_cet6: '六级', ex_ky: '考研', ex_toefl: '托福', ex_ielts: '雅思', ex_gre: 'GRE', examT: '考试词表', examNote: '词表、音标和释义来自开源词典 ECDICT，常用的排在前面。', examMake: '加这本', making: '正在建词书…', examHas: '已经有了',
@@ -814,14 +841,15 @@ const TEXT = {
   },
   en: {
     app: 'Words', learn: 'New', review: 'Review', todo: 'words', today: 'Today', prac: 'Practice', books: 'Word books', all: 'All', modes: 'Practice types', info: 'Details', addBook: 'Add word book', back: 'Back', more: 'More', streak: '{n}-day streak', firstDay: 'Starts today',
-    auto: 'Read aloud', autoOn: 'Reading aloud is on. Click to turn it off', autoOff: 'Reading aloud is off. Click to turn it on', autoD: 'Reads each word once. Typing questions wait until you answer; listening questions always play', sound: 'Pronunciation',
+    auto: 'Read aloud', autoOn: 'Reading aloud is on. Click to turn it off', autoOff: 'Reading aloud is off. Click to turn it on', autoD: 'Reads each word once. If the question does not show the word, it waits until you answer; listening and dictation always play', sound: 'Pronunciation',
     easy: 'Too easy', hint: 'Hint', reveal: 'Show answer', go: 'Continue', next: 'Next word', check: 'Check', skip: 'Skip', retype: 'Type it again', play: 'Play', done: 'Done', undo: 'Undo', cancel: 'Cancel',
     allDone: 'Done for today', moreGroup: 'Click for one more group', later: '{n} more moved to tomorrow', noNew: 'No new words left in this book', noReview: 'Nothing to review right now', cantTry: 'No word in this book fits this type', needMean: '{n} words have no meaning yet, so they are not asked',
     kAsk: '1–4 choose   Space show answer   H hint   P play', kAskM: '1–4 choose   Space show answer   H hint', kCard: 'Space next word   P play   I details', kCardM: 'Space next word   I details', kDone: 'Space continue   P play   I details', kDoneM: 'Space continue   I details', kType: 'Enter to check', kRe: 'Type the correct spelling once, then Enter',
     uk: 'UK', us: 'US', status: 'Status', extra: 'Other columns', examples: 'Examples', notes: 'My notes', after: 'Answer first, then look', noWord: 'Shows the current word while you study', simple: 'Simple', rich: 'Rich', mode: 'Card content', openRow: 'Open this record',
     t_mean: 'Word to meaning', t_audio: 'Sound to meaning', t_type: 'Type the word', d_mean: 'See the word, pick the meaning. Always first for new words', d_audio: 'Hear it, pick the meaning', d_audioNo: 'No usable voice on this device, so this type is off for now', d_type: 'Type it letter by letter. For new words it comes at the end of a group', always: 'Always on', try1: 'Try one', modesNote: 'Types that are on get mixed. Changes apply from the next group.', q_audio: 'Which meaning did you hear?',
+    t_pic: 'Picture to word', t_word: 'Meaning to word', t_cloze: 'Fill the blank', t_dict: 'Dictation', d_pic: 'See a picture, pick the word. Only for words with one', d_picNo: 'No word in this book has a picture yet, so this type is off for now', d_word: 'See the meaning, pick the word', d_cloze: 'Type the word inside its example sentence. Only for words with one', d_clozeNo: 'No usable example sentence in this book, so this type is off for now', d_dict: 'Hear it, type it', q_pic: 'Which word is it?', q_word: 'Which word means this?', q_dict: 'Type what you hear', kDict: 'Enter to check   Space to hear it again',
     jaP: 'Kanji or kana, both are fine', right1: 'Correct', near1: 'One letter off', correct: 'Correct spelling', easyToast: '{w} is marked too easy and won’t come back',
-    sumT: 'Group finished', sumRev: 'Review finished', sumS: '{n} words, {m} missed', due1: 'Tomorrow', dueN: 'In {n} days', dueE: 'Won’t come back', miss: 'Missed {n}×', hinted: 'Used a hint', neared: 'One letter off', rest: 'Take a break', again: 'Another group', leftN: 'Left today: {a} new · {b} to review',
+    sumT: 'Group finished', sumRev: 'Review finished', sumDr: 'Practice finished', sumS: '{n} words, {m} missed', due1: 'Tomorrow', dueN: 'In {n} days', dueE: 'Won’t come back', miss: 'Missed {n}×', hinted: 'Used a hint', neared: 'One letter off', rest: 'Take a break', again: 'Another group', leftN: 'Left today: {a} new · {b} to review',
     words: '{n} words', current: 'Studying', use: 'Study this', using: 'Now studying {b}', expT: 'Export TXT', expC: 'Export CSV', openDb: 'Open as database', exported: 'Exported {f}', booksNote: 'Each word book is a database file in your vault. Click a cover to browse its words.',
     sExam: 'Exam lists', sFile: 'Import', sLink: 'Use an existing database', sBlank: 'Blank word book', blankName: 'New word book', name: 'Name', lang: 'Language', create: 'Create', 
     ex_cet4: 'CET-4', ex_cet6: 'CET-6', ex_ky: 'Postgraduate exam', ex_toefl: 'TOEFL', ex_ielts: 'IELTS', ex_gre: 'GRE', examT: 'Exam lists', examNote: 'Lists, phonetics and Chinese meanings come from the open dictionary ECDICT. Common words first.', examMake: 'Add', making: 'Making the word book…', examHas: 'Already added',
@@ -865,7 +893,7 @@ const root = () => ctx.app.vaultRoot?.() || null
 const today = () => core.dayOf(Date.now())
 const supported = () => !!(ctx.databases?.mutate && ctx.storage?.append && ctx.app.writeFileScoped && ctx.app.workFolder && ctx.ui?.contextMenu && ctx.ui?.openDialog && ctx.ui?.icon && navigator.locks)
 // pics：null 没动过，true 开，false 关（点过「不用了」也算关）
-const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, type: true }, auto: true, bg: 'paper', rich: false, left: false, pics: null }
+const DEFAULTS = { daily: 20, group: 10, cap: 100, on: { audio: true, pic: true, type: true }, auto: true, bg: 'paper', rich: false, left: false, pics: null }
 
 // 一个窗口一份状态，几个视图共用
 const S = {
@@ -937,7 +965,7 @@ function logAnswer(q, r, kind) {
   ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的几份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的；keep 的那份不动它，也不写新的。 */
@@ -1195,7 +1223,7 @@ let voices = []
 const readVoices = () => { voices = synth?.getVoices?.() || []; redraw() }
 if (synth) { voices = synth.getVoices() || []; synth.addEventListener?.('voiceschanged', readVoices) }
 const voiceFor = (tag) => (synth ? core.pickVoice(voices, tag) : null)
-const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang) }
+const env = { voice: (lang) => !!voiceFor(core.LANGS[lang]?.tag || lang), pic: (x) => { const p = picFor(x); return !!p && !!picSrc(p) } }
 // 正在念的那一句，喇叭按它亮。at 是真的出声的时刻，没出声是 0；q 是当时那道题，换了题就不再亮。有的声音念完不报，最多亮 5 秒
 let talk = null, talkTimer = 0
 const lamps = new Set()
@@ -1219,12 +1247,12 @@ const study = {
   busy: () => !!study.g && study.g.kind !== 'try',
   drop() { study.g = null; study.q = null; hush() },
   pool: (lang) => S.books.filter((b) => b.lang === lang).sort((a, b) => (a.path === S.cur ? -1 : b.path === S.cur ? 1 : 0)).flatMap((b) => b.words).filter(core.usable),
-  /** kind：new / review / try。force 只给「试一题」用。 */
-  async start(kind, force) {
+  /** kind：new / review / drill / try。force 只出这一种题；list 是 drill 要练的词。 */
+  async start(kind, force, list = []) {
     const b = book(); if (!b) return false
     if (kind !== 'try') { try { await refreshCards() } catch (e) { S.phase = 'error'; S.error = e; redraw(); return false } align() }
     const c = counts(), n = S.set.group
-    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
+    const words = kind === 'new' ? freshOf(b).slice(0, c.new > 0 ? Math.min(n, c.new) : n) : kind === 'review' ? dueWords().slice(0, Math.min(n, c.review)) : kind === 'drill' ? list : b.words.filter((x) => core.KINDS[force].can(x, env)).slice(0, 1)
     if (!words.length) { say(t(kind === 'new' ? 'noNew' : kind === 'review' ? 'noReview' : 'cantTry'), { key: 'vocab' }); return false }
     study.g = core.newGroup({ kind, words, on: S.set.on, force, prev: S.cards }); study.last = null
     study.next(); return true
@@ -1236,12 +1264,15 @@ const study = {
     picAhead()
   },
   word: () => study.g?.words.get(study.q?.id),
-  say(tag) { const x = study.word(); if (x) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
+  /** 看图选词答到一半图没了（文件删了、网址失效）：同一个词换一种题重出。 */
+  picLost() { const q = study.q; if (q?.kind === 'pic' && q.phase === 'ask' && !env.pic(study.word())) study.next() },
+  /** 会漏答案的时候不出声，按键、喇叭、自动朗读都走这里。 */
+  say(tag) { const x = study.word(); if (x && core.canSay(study.q.kind, study.q.phase)) speak(x.art + x.w, tag || core.LANGS[x.lang]?.tag || x.lang) },
   /** 学习页顶上的开关。打开时当场读一遍（答案还没出来就不读），关上马上停。 */
   toggleAuto() {
     const on = !S.set.auto, q = study.q
     void saveSet({ auto: on })
-    if (!on) hush(); else if (q && (q.phase === 'done' || q.phase === 'card' || (q.phase === 'ask' && core.sayAt(q.kind, true) === 'ask'))) study.say()
+    if (!on) hush(); else if (q && q.phase !== 'retype') study.say()
   },
   settle(r) {
     const { g, q } = study, ready = core.settle(g, q, r)
@@ -1714,8 +1745,12 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-fig:hover .sw span,.vw-fig .sw:focus-visible span{opacity:1}
 .vw-fig figcaption,.vw-fig figcaption button{max-width:100%;font-size:var(--ui-font-caption);line-height:1.35;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}.vw-fig figcaption{margin-top:5px}.vw-fig figcaption button{display:block}.vw-fig figcaption button:hover{color:var(--text-muted);text-decoration:underline}
 .vw-info .vw-fig{width:100%;margin:0 0 14px}.vw-info .vw-fig img,.vw-info .vw-fig .sw{height:172px}
+/* 看图选词 */
+.vw-head.pic{padding-top:max(10px,3cqh);gap:12px}.vw-qpic{display:block;width:min(400px,100%);height:min(32cqh,290px);object-fit:cover;object-position:50% 30%;border-radius:var(--radius-md);background:var(--overlay-light)}
+.vw-head.pic .vw-hintline{margin:0;min-height:44px}.vw-head.pic .vw-hintline>*{display:block}.vw-head.pic small{font-size:var(--ui-font-caption);color:var(--text-faint)}
 /* 打字：一格一个字母，真的输入框透明地盖在上面，点哪里都能打 */
 .vw-sp-m{font-size:24px;font-weight:600;letter-spacing:-.005em;margin:0 0 10px}.vw-sp-m small{font-size:14px;font-weight:400;margin-right:10px;color:var(--text-muted)}
+.vw-sp-m.big{font-size:32px;margin-top:12px}.vw-sp-s{font-size:15px;color:var(--text-muted);line-height:1.6}.vw-sp-s i{display:inline-block;width:70px;height:2px;border-radius:2px;background:var(--text-faint);vertical-align:-2px;margin:0 3px}
 .vw-slots{position:relative;display:flex;gap:6px;margin-top:34px;max-width:100%}
 .vw-slots s{text-decoration:none;flex:0 1 46px;min-width:0;height:58px;display:grid;place-items:center;border-radius:var(--radius-sm);background:var(--bg-card);box-shadow:var(--card-shadow-low);font-size:26px;font-weight:600}
 .vw-slots s.fix{flex:0 0 auto;background:none;box-shadow:none;color:var(--text-muted);padding:0 2px}
@@ -1726,7 +1761,11 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw-inp::placeholder{color:var(--text-faint);font-weight:400;font-size:15px}.vw-inp:focus-visible{outline:none!important}
 .vw-inp[data-r=no]{--vw-mix:13%;background:color-mix(in srgb,var(--danger) var(--vw-mix),var(--bg-card))}.vw-inp[data-r=ok]{--vw-mix:17%;background:color-mix(in srgb,var(--green) var(--vw-mix),var(--bg-card))}
 .vw-sp-r{min-height:30px;margin-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:15px}.vw-sp-r b{font-weight:600}.vw-sp-r .g{color:var(--green);display:flex;gap:7px;align-items:center}
-.vw-ctr .vw-sp-r{justify-content:center;margin-top:0}
+.vw-ctr .vw-sp-r{justify-content:center;margin-top:0}.vw-ctr .vw-slots{width:100%;justify-content:center;margin-top:12px}.vw-ctr .vw-inp{margin-top:12px;text-align:center}
+/* 例句填空：字母位嵌在句子里 */
+.vw-sent{font-size:25px;line-height:2;font-weight:500;letter-spacing:-.008em;margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.vw-sent+.vw-sp-s{margin-top:12px}
+.vw-sent .vw-slots{display:inline-flex;flex-wrap:wrap;gap:3px;margin:-4px 3px 0;vertical-align:middle}.vw-sent .vw-slots s{flex:none;width:23px;height:36px;font-size:21px;border-radius:var(--radius-xs)}.vw-sent .vw-slots s.fix{width:auto}
+.vw-sent .vw-inp{display:inline-block;width:min(280px,100%);height:42px;margin:0 6px;padding:0 10px;font-size:22px!important;border-radius:var(--radius-sm);text-align:center}
 /* 小结 */
 .vw-sum{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;padding:8px 20px}
 .vw-sum>div{display:flex;align-items:baseline;gap:10px;height:46px;line-height:46px;min-width:0}
@@ -1807,7 +1846,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-col{padding:0 18px}.vw-w{font-size:38px}.vw-head,.vw-head.low{padding-top:4cqh}.vw-keys,.vw-foot .vw-keys{display:none}.vw-opt{min-height:52px;padding:8px 14px!important;gap:10px}
  .vw-home{padding:0 18px}.vw-date{margin-top:9cqh}.vw-dock{margin-bottom:12cqh}.vw-two{gap:10px}.vw-two button{padding:15px 17px!important}.vw-two i small{display:none}.vw-dock .vw-btn{padding:0 11px!important}
  .vw-chead{grid-template-columns:minmax(0,1fr)}.vw-chead .vw-fig{width:100%;margin:14px 0 0}.vw-chead .vw-fig img,.vw-chead .vw-fig .sw{height:190px}.vw-ask{flex-wrap:wrap;justify-content:flex-end;padding:10px 12px 8px 17px;margin-bottom:22px}.vw-ask span{flex:1 0 100%}
- .vw-slots{gap:4px;margin-top:22px}.vw-slots s{height:46px;font-size:20px;border-radius:var(--radius-xs)}.vw-inp{margin-top:22px}
+ .vw-slots{gap:4px;margin-top:22px}.vw-slots s{height:46px;font-size:20px;border-radius:var(--radius-xs)}.vw-inp{margin-top:22px}.vw-sent{font-size:20px}.vw-sent .vw-slots{margin-top:-4px}.vw-sent .vw-slots s{width:18px;height:30px;font-size:17px}.vw-sp-m.big{font-size:26px}.vw-opts.two .vw-opt em{display:none}
  .vw-sum{grid-template-columns:1fr;padding:6px 16px}.vw-sum>div{height:42px;line-height:42px}.vw-sum>div+div{box-shadow:0 -1px 0 var(--border)}
  .vw-wrap{padding:10px 18px 30px}.vw-books{grid-template-columns:1fr;gap:18px}.vw-bk{display:grid;grid-template-columns:84px 1fr;column-gap:16px}.vw-bk .vw-cover{grid-row:1/4;padding:10px!important}.vw-bk .vw-cover b{font-size:13px;left:14px;top:10px;right:6px}.vw-bk .vw-cover i{display:none}.vw-bk .vw-cover u{right:8px;bottom:8px}.vw-bk h4{margin-top:6px}.vw-bk .r{max-width:none}
  .vw-row{padding:8px 14px;gap:11px}.vw-imp{grid-template-columns:minmax(0,1fr);gap:22px}
@@ -1838,7 +1877,7 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 
 // ── 配图的几处界面：换一张、三步引导、设置里的一组 ──
 /** 图打不开（文件没了、网址失效）：换下一个来源，都没有就不显示。 */
-function picBroken(e) { const k = e.target?.dataset?.pic; if (!k || P.dead.has(k)) return; P.dead.add(k); redraw(); picAhead() }
+function picBroken(e) { const k = e.target?.dataset?.pic; if (!k || P.dead.has(k)) return; P.dead.add(k); study.picLost(); redraw(); picAhead() }
 /** 开关变了才管。关掉：正在写画面的模型立刻停；已经发给图库的收不回来，结果不要，再打开也不认。 */
 function picSwitched() { if (P.seen === S.set.pics) return; P.seen = S.set.pics; P.gen++; if (S.set.pics !== true) return P.abort?.abort(); P.skip.clear(); P.asked.clear(); if (P.ok === null) void loadPics().then(picAhead); else picAhead() }
 const picErr = (e) => (TEXT.zh[`e.${e?.code}`] ? errText(e) : t('e.pic_down'))
@@ -2025,7 +2064,7 @@ function mountMotion(main) {
     /** 换题：新题从下面升上来，选项依次跟上 */
     ask(g) {
       const typed = $('.vw-slots,.vw-inp')
-      if (typed) { fx($('.vw-sp-m'), g, ['vw-rise', 'fast', 'surface']); fx(typed, g, ['vw-rise', 'fast', 'surface', 25]) } else fx($('.vw-head'), g, ['vw-rise', 'fast', 'surface'])
+      if (typed && $('.vw-sp-m')) { fx($('.vw-sp-m'), g, ['vw-rise', 'fast', 'surface']); fx(typed, g, ['vw-rise', 'fast', 'surface', 25]) } else fx($('.vw-head'), g, ['vw-rise', 'fast', 'surface'])
       $$('.vw-opt').forEach((n, i) => fx(n, g, ['vw-rise', 'fast', 'surface', 25 * (i + 1)]))
     },
     /** 选完：选错的晃一下，对的晚一点亮，眼睛从错的带到对的；其余淡下去 */
@@ -2040,6 +2079,7 @@ function mountMotion(main) {
         if (r === 'ok') { fx(n, g, ['vw-mix', 'fast', 'calm', late]); fx(n.querySelector('svg'), g, ['vw-tick', 'fast', 'surface', late]) }
         if (r === 'no') { fx(n, g, ['vw-mix', 'fast', 'calm'], ['vw-shake', 'shake', 'shake']); fx(n.querySelector('em'), g, ['vw-fade', 'fast', 'calm']) }
       })
+      $$('.vw-late').forEach((n) => fx(n, g, ['vw-fade', 'fast', 'calm', 30])) // 看图选词答完才写的释义和出处
       if (!m.big) return
       slide($('.vw-big'), w.big)
       fx($('.vw-w'), g, ['vw-fade', 'fast', 'calm']); fx($('.vw-kana'), g, ['vw-fade', 'fast', 'calm'])
@@ -2138,6 +2178,8 @@ const LUCIDE = {
   'volume-off': '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+  headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  'text-cursor-input': '<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>',
 }
 function icons(at) {
   for (const n of at.querySelectorAll('[data-ic]')) {
@@ -2155,10 +2197,11 @@ const exHtml = (x) => { if (!x.ex) return ''; const [a, w, z] = core.splitEx(x.e
 const pairs = (list) => list.map((p) => `<div class="vw-pair"><b>${esc(p[0])}</b><span>${esc(p[1])}</span></div>`).join('')
 const title = (x) => `${x.lang === 'ja' && x.ph ? `<div class="vw-kana" lang="ja">${esc(x.ph)}</div>` : ''}<h1 class="vw-w" lang="${x.lang}">${esc(disp(x))}</h1>`
 const means = (x) => `<div class="vw-means">${x.m.map((k, i) => `<div><small>${esc(k.pos)}</small><span class="${i ? 'n' : ''}">${i ? esc(k.m) : `<b>${esc(k.m)}</b>`}</span></div>`).join('')}</div>`
+const picBy = (p) => (p.from === 'own' ? t('picMine') : p.from === 'book' ? t('picBook') : [p.src, p.lic, p.by].filter(Boolean).join(' · '))
 /** 配图。没有就什么都不画，也不留空位。 */
 function fig(x) {
   const p = picFor(x), src = p && picSrc(p); if (!src) return ''
-  const by = p.from === 'own' ? t('picMine') : p.from === 'book' ? t('picBook') : [p.src, p.lic, p.by].filter(Boolean).join(' · ')
+  const by = picBy(p)
   return `<figure class="vw-fig"><img src="${esc(src)}" data-pic="${esc(picKeyOf(p))}" alt="${esc(disp(x))}" draggable="false"><button class="sw" data-a="swap" data-id="${esc(x.id)}" aria-label="${t('swap')}"><span>${t('swap')}</span></button><figcaption>${p.url && p.from === 'net' ? `<button data-go="${esc(p.url)}" title="${esc(by)}">${esc(by)}</button>` : esc(by)}</figcaption></figure>`
 }
 function phon(x) {
@@ -2170,7 +2213,7 @@ function phon(x) {
   if (!env.voice(x.lang)) return plain && `<div class="vw-ph">${plain}</div>`
   return `<div class="vw-ph">${one(L(x.lang).tag, ph)}</div>`
 }
-const canSay = () => { const x = study.word(); return !!x && env.voice(x.lang) }
+const canSay = () => { const x = study.word(), q = study.q; return !!x && env.voice(x.lang) && core.canSay(q.kind, q.phase) }
 
 // ── 两侧的开合。开始学习时左栏收起、资料关掉，学完还原。收起过这件事记在设置里，学到一半关掉窗口，下次打开也会还原 ──
 const desktop = () => !!ctx.viewLocations?.includes('bottom')
@@ -2186,14 +2229,19 @@ function toggleInfo() {
   try { info = mainView?.extendView?.open({ id: 'info', title: () => t('info'), side: 'right', mount: mountInfo, onClose: () => { info = null; redraw() } }) || null; refocus() } catch { info = null }
   redraw()
 }
-async function begin(kind, force) { if (!(await study.start(kind, force))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
+async function begin(kind, force, list) { if (!(await study.start(kind, force, list))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
 function goto(page) { if (study.g) study.finish(true); S.page = page; redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
 const autoBtn = (x) => (env.voice(x.lang) ? `<button class="vw-btn" data-a="auto" aria-pressed="${!!S.set.auto}" aria-label="${t('auto')}" title="${t(S.set.auto ? 'autoOn' : 'autoOff')}" ${S.set.auto ? 'data-on' : ''}>${ic(S.set.auto ? 'volume' : 'volume-off')}<span class="lb">${t('auto')}</span></button>` : '')
 const foot = (btns, keys = '') => `<div class="vw-foot"><div>${btns}</div><div class="vw-keys">${keys}</div></div>`
-const optsHtml = (q) => { const dn = q.phase !== 'ask', tg = dn ? 'div' : 'button'; return `<div class="vw-opts">${q.opts.map((o, i) => { const r = !dn ? '' : o.id === q.id ? 'ok' : i === q.pick ? 'no' : 'dim'; return `<${tg} class="vw-opt" ${dn ? '' : `data-pick="${i}"`} ${r ? `data-r="${r}"` : ''} ${!dn && q.cut.includes(i) ? 'data-cut tabindex="-1"' : ''}><kbd>${i + 1}</kbd><small>${esc(o.pos)}</small><span>${esc(o.m)}</span>${r === 'no' ? `<em>${esc(o.w)}</em>` : r === 'ok' ? ic('check', 18) : ''}</${tg}>` }).join('')}</div>` }
+/** 选项。选释义的一行一个，选单词的两列；答完，选错的那个后面写出它的另一面。 */
+function optsHtml(q) {
+  const dn = q.phase !== 'ask', tg = dn ? 'div' : 'button', word = core.KINDS[q.kind].pick === 'word', lang = study.word().lang
+  const face = (o) => (word ? `<span lang="${lang}">${esc(o.w)}</span>` : `<small>${esc(o.pos)}</small><span>${esc(o.m)}</span>`)
+  return `<div class="vw-opts${word ? ' two' : ''}">${q.opts.map((o, i) => { const r = !dn ? '' : o.id === q.id ? 'ok' : i === q.pick ? 'no' : 'dim'; return `<${tg} class="vw-opt" ${dn ? '' : `data-pick="${i}"`} ${r ? `data-r="${r}"` : ''} ${!dn && q.cut.includes(i) ? 'data-cut tabindex="-1"' : ''}><kbd>${i + 1}</kbd>${face(o)}${r === 'no' ? `<em>${esc(word ? o.m : o.w)}</em>` : r === 'ok' ? ic('check', 18) : ''}</${tg}>` }).join('')}</div>`
+}
 function slots(q, x) { // 一格一个字母，连字符和撇号不用打
   const isL = (c) => /[\p{L}\p{N}]/u.test(c), val = [...core.letters(q.v)], ans = [...x.w].filter(isL), show = q.phase === 'done' ? ans : val, bad = q.phase === 'retype' && q.shown
   let i = -1
@@ -2207,19 +2255,33 @@ function typeRes(q, x) {
   if (q.phase === 'done') return `<span class="g">${ic('check', 18)}${t('right1')}</span>${full}`
   return q.phase === 'retype' ? `<span class="vw-mut">${q.r === 'near' && q.shown ? `${t('near1')}　` : ''}${t('correct')}</span>${full}` : ''
 }
-// 每种题的画法，键和 core.KINDS 对应。没答完时页面里不出现答案
+const sense = (k) => `${k.pos ? `${k.pos} ` : ''}${core.brief(k.m)}`
+/** 例句里把这个词换成一道横线。没有能挖的例句返回空。 */
+const gapped = (x) => { const g = core.gapOf(x); return g ? `<span lang="${x.lang}">${esc(g.a)}<i></i>${esc(g.b)}</span>` : '' }
+const first = (x) => `${esc([...(x.lang === 'ja' && x.ph ? x.ph : x.w)][0])}…`
+// 每种题的画法，键和 core.KINDS 对应。没答完时页面里不出现答案（选项里的单词除外），图也不写出处：出处里可能就有这个词
 const BODY = {
   mean: (q, x) => `<div class="vw-head">${title(x)}${phon(x)}<div class="vw-hintline">${q.hint && q.phase === 'ask' ? exHtml(x) : ''}</div></div>${optsHtml(q)}`,
-  audio: (q, x) => `<div class="vw-head vw-ctr">${q.phase === 'ask' ? `<p class="vw-qt">${t('q_audio')}</p>` : `<div>${title(x)}</div>`}<button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button><div class="vw-hintline" style="margin:0">${q.hint && q.phase === 'ask' ? `${esc([...(x.lang === 'ja' && x.ph ? x.ph : x.w)][0])}…` : ''}</div></div>${optsHtml(q)}`,
+  audio: (q, x) => `<div class="vw-head vw-ctr">${q.phase === 'ask' ? `<p class="vw-qt">${t('q_audio')}</p>` : `<div>${title(x)}</div>`}<button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button><div class="vw-hintline" style="margin:0">${q.hint && q.phase === 'ask' ? first(x) : ''}</div></div>${optsHtml(q)}`,
+  pic: (q, x) => { const p = picFor(x), src = p && picSrc(p), dn = q.phase !== 'ask'; return `<div class="vw-head vw-ctr pic"><p class="vw-qt">${t('q_pic')}</p>${src ? `<img class="vw-qpic" src="${esc(src)}" data-pic="${esc(picKeyOf(p))}" alt="" draggable="false">` : ''}<div class="vw-hintline">${q.hint || dn || !src ? `<span ${q.hint ? '' : 'class="vw-late"'}>${esc(sense(x.m[0]))}</span>` : ''}${dn && src ? `<small class="vw-late">${esc(picBy(p))}</small>` : ''}</div></div>${optsHtml(q)}` },
+  word: (q, x) => `<div class="vw-head low"><p class="vw-qt">${t('q_word')}</p><h1 class="vw-sp-m big"><small>${esc(x.m[0].pos)}</small>${esc(core.brief(x.m[0].m))}</h1>${x.m.length > 1 ? `<div class="vw-sp-s">${x.m.slice(1, 3).map((k) => esc(sense(k))).join('　')}</div>` : ''}<div class="vw-hintline vw-sp-s">${q.hint && q.phase === 'ask' ? gapped(x) || first(x) : ''}</div></div>${optsHtml(q)}`,
   type: (q, x) => `<div class="vw-head low"><h1 class="vw-sp-m"><small>${esc(x.m[0].pos)}</small>${esc(x.m[0].m)}</h1>${typer(q, x)}<div class="vw-sp-r">${typeRes(q, x)}</div></div><div style="flex:1"></div>`,
+  cloze: (q, x) => { const g = core.gapOf(x); return `<div class="vw-head low"><p class="vw-sent" lang="${x.lang}">${esc(g.a)}${typer(q, x)}${esc(g.b)}</p><div class="vw-sp-s">${esc(sense(x.m[0]))}</div><div class="vw-sp-r">${typeRes(q, x)}</div></div><div style="flex:1"></div>` },
+  dict: (q, x) => `<div class="vw-head low vw-ctr"><p class="vw-qt">${t('q_dict')}</p><button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button>${typer(q, x)}<div class="vw-sp-r">${typeRes(q, x)}${q.phase === 'done' ? `<span class="vw-mut">${esc(sense(x.m[0]))}</span>` : ''}</div></div><div style="flex:1"></div>`,
 }
 function footOf(q) {
   if (q.phase === 'done') return foot(`<button class="vw-btn lg vw-hide" data-a="info" ${info?.isOpen ? 'data-on' : ''}>${ic('book-open')}${t('info')}</button><button class="vw-pri" data-a="go">${t('go')}</button>`, t(canSay() ? 'kDone' : 'kDoneM'))
   if (q.phase === 'retype') return foot(`<button class="vw-txt" data-a="skip">${t('skip')}</button><button class="vw-pri" data-a="submit">${t(q.shown ? 'retype' : 'check')}</button>`, t('kRe'))
   const typed = core.KINDS[q.kind].typed
-  return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
+  return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
 }
 const extraHtml = (x) => (x.extra.length ? pairs(x.extra) : '')
+/** 正在背的这本现在出不了这种题，返回原因那条文案；能出返回空。 */
+function kindOff(k) {
+  const b = book(), d = core.KINDS[k]; if (!b) return ''
+  if (d.sound && !env.voice(b.lang)) return 'd_audioNo'
+  return ['pic', 'cloze'].includes(k) && !b.words.some((x) => d.can(x, env)) ? `d_${k}No` : ''
+}
 const PAGE = {
   home() {
     const b = book(), c = counts(), d = new Date(), loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', gone = !S.nav || !desktop(), lack = b ? b.words.filter((x) => !core.usable(x)).length : 0
@@ -2239,12 +2301,12 @@ const PAGE = {
   },
   summary() {
     const l = study.last; if (!l) return PAGE.home()
-    const c = counts(), again = l.kind === 'review' ? c.review : c.fresh
-    return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
+    const c = counts(), again = l.kind === 'drill' ? 0 : l.kind === 'review' ? c.review : c.fresh
+    return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : l.kind === 'drill' ? 'sumDr' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
       <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
       <div class="vw-foot" style="margin-top:auto"><div class="vw-meta vw-mut vw-num" style="min-height:0">${warnText() || t('leftN', { a: c.new, b: c.review })}</div><div><button class="${again ? 'vw-btn fill lg' : 'vw-pri'}" data-a="home">${t('rest')}</button>${again ? `<button class="vw-pri" data-a="again">${t('again')}</button>` : ''}</div></div></div></div>`
   },
-  modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = d.sound && !env.voice(book()?.lang || 'en'), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute ? 'd_audioNo' : `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
+  modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = kindOff(k), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute || `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
     <div class="vw-books">${S.books.map((b) => { const n = b.words.length, a = learnedOf(b), cur = b === book(); return `<div class="vw-bk"><button class="vw-cover ${shade(b)}" data-open="${esc(b.path)}"><b>${esc(b.name)}</b><i>${t('words', { n: fmt(n) })}</i><u>${langMark(b.lang)}</u></button><h4><span style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</span>${cur ? `<span class="vw-tag">${t('current')}</span>` : ''}</h4>${bar(n ? a / n : 0)}<div class="r vw-num"><span>${fmt(a)} / ${fmt(n)}</span><span style="display:flex;margin-right:-6px">${cur ? '' : `<button class="vw-btn" data-use="${esc(b.path)}">${t('use')}</button>`}<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button></span></div></div>` }).join('')}</div>
     ${packsHtml()}<p class="vw-mut" style="margin:40px 0 0">${t('booksNote')}</p></div></div></div>`,
@@ -2488,6 +2550,7 @@ function mountMain(el, view) {
   box.addEventListener('click', (e) => {
     const n = e.target.closest('button'); if (!n || !box.contains(n) || n.disabled) return
     const d = n.dataset
+    if (d.a === 'say') main.querySelector('.vw-key:not([readonly])')?.focus({ preventScroll: true }) // 听写时点喇叭，光标还留在输入框里
     if (d.pick !== undefined) return study.pick(+d.pick)
     if (d.open) { Object.assign(W, { path: d.open, q: '', f: 'all', adding: false }); return goto('words') }
     if (d.use) { useBook(d.use); return say(t('using', { b: book().name }), { key: 'vocab' }) }
@@ -2526,6 +2589,7 @@ function mountMain(el, view) {
     if (S.page !== 'learn' || !q || (!key && /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName))) return
     const onBtn = n.closest('button'), typed = core.KINDS[q.kind].typed
     if (q.phase === 'retype' && q.shown && k.length === 1 && k !== ' ') return study.submit() // 直接开始重打：先清空，这个字母落进新的输入框
+    if (q.kind === 'dict' && q.phase === 'ask' && k === ' ' && !onBtn && !wide(study.word())) { e.preventDefault(); if (!e.repeat) study.say(); return } // 空格在格子里打不出东西，拿来再听一遍
     if (typed && (q.phase === 'ask' || q.phase === 'retype')) { if (k === 'enter' && !onBtn) { e.preventDefault(); study.submit() } return }
     if (e.repeat) return
     if (k === 'p') study.say()

@@ -7,6 +7,8 @@ const LUCIDE = {
   'volume-off': '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
   back: '<path d="m15 18-6-6 6-6"/>', ear: '<path d="M6 8.500a6.500 6.500 0 1 1 13 0c0 6-6 6-6 10a3.500 3.500 0 1 1-7 0"/><path d="M15 8.500a2.500 2.500 0 0 0-5 0v1a2 2 0 1 1 0 4"/>',
   keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+  headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  'text-cursor-input': '<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>',
 }
 function icons(at) {
   for (const n of at.querySelectorAll('[data-ic]')) {
@@ -24,10 +26,11 @@ const exHtml = (x) => { if (!x.ex) return ''; const [a, w, z] = core.splitEx(x.e
 const pairs = (list) => list.map((p) => `<div class="vw-pair"><b>${esc(p[0])}</b><span>${esc(p[1])}</span></div>`).join('')
 const title = (x) => `${x.lang === 'ja' && x.ph ? `<div class="vw-kana" lang="ja">${esc(x.ph)}</div>` : ''}<h1 class="vw-w" lang="${x.lang}">${esc(disp(x))}</h1>`
 const means = (x) => `<div class="vw-means">${x.m.map((k, i) => `<div><small>${esc(k.pos)}</small><span class="${i ? 'n' : ''}">${i ? esc(k.m) : `<b>${esc(k.m)}</b>`}</span></div>`).join('')}</div>`
+const picBy = (p) => (p.from === 'own' ? t('picMine') : p.from === 'book' ? t('picBook') : [p.src, p.lic, p.by].filter(Boolean).join(' · '))
 /** 配图。没有就什么都不画，也不留空位。 */
 function fig(x) {
   const p = picFor(x), src = p && picSrc(p); if (!src) return ''
-  const by = p.from === 'own' ? t('picMine') : p.from === 'book' ? t('picBook') : [p.src, p.lic, p.by].filter(Boolean).join(' · ')
+  const by = picBy(p)
   return `<figure class="vw-fig"><img src="${esc(src)}" data-pic="${esc(picKeyOf(p))}" alt="${esc(disp(x))}" draggable="false"><button class="sw" data-a="swap" data-id="${esc(x.id)}" aria-label="${t('swap')}"><span>${t('swap')}</span></button><figcaption>${p.url && p.from === 'net' ? `<button data-go="${esc(p.url)}" title="${esc(by)}">${esc(by)}</button>` : esc(by)}</figcaption></figure>`
 }
 function phon(x) {
@@ -39,7 +42,7 @@ function phon(x) {
   if (!env.voice(x.lang)) return plain && `<div class="vw-ph">${plain}</div>`
   return `<div class="vw-ph">${one(L(x.lang).tag, ph)}</div>`
 }
-const canSay = () => { const x = study.word(); return !!x && env.voice(x.lang) }
+const canSay = () => { const x = study.word(), q = study.q; return !!x && env.voice(x.lang) && core.canSay(q.kind, q.phase) }
 
 // ── 两侧的开合。开始学习时左栏收起、资料关掉，学完还原。收起过这件事记在设置里，学到一半关掉窗口，下次打开也会还原 ──
 const desktop = () => !!ctx.viewLocations?.includes('bottom')
@@ -55,14 +58,19 @@ function toggleInfo() {
   try { info = mainView?.extendView?.open({ id: 'info', title: () => t('info'), side: 'right', mount: mountInfo, onClose: () => { info = null; redraw() } }) || null; refocus() } catch { info = null }
   redraw()
 }
-async function begin(kind, force) { if (!(await study.start(kind, force))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
+async function begin(kind, force, list) { if (!(await study.start(kind, force, list))) return false; S.page = 'learn'; if (kind !== 'try') onStudyStart(); redraw(); return true }
 function goto(page) { if (study.g) study.finish(true); S.page = page; redraw() }
 
 // ── 各页 ──
 const top = (mid = '', right = '', back = 'home') => `<div class="vw-top">${back ? `<button class="vw-btn sq" data-a="${back}" aria-label="${t('back')}">${ic('back', 18)}</button>` : ''}${mid}<div class="sp"></div>${right}</div>`
 const autoBtn = (x) => (env.voice(x.lang) ? `<button class="vw-btn" data-a="auto" aria-pressed="${!!S.set.auto}" aria-label="${t('auto')}" title="${t(S.set.auto ? 'autoOn' : 'autoOff')}" ${S.set.auto ? 'data-on' : ''}>${ic(S.set.auto ? 'volume' : 'volume-off')}<span class="lb">${t('auto')}</span></button>` : '')
 const foot = (btns, keys = '') => `<div class="vw-foot"><div>${btns}</div><div class="vw-keys">${keys}</div></div>`
-const optsHtml = (q) => { const dn = q.phase !== 'ask', tg = dn ? 'div' : 'button'; return `<div class="vw-opts">${q.opts.map((o, i) => { const r = !dn ? '' : o.id === q.id ? 'ok' : i === q.pick ? 'no' : 'dim'; return `<${tg} class="vw-opt" ${dn ? '' : `data-pick="${i}"`} ${r ? `data-r="${r}"` : ''} ${!dn && q.cut.includes(i) ? 'data-cut tabindex="-1"' : ''}><kbd>${i + 1}</kbd><small>${esc(o.pos)}</small><span>${esc(o.m)}</span>${r === 'no' ? `<em>${esc(o.w)}</em>` : r === 'ok' ? ic('check', 18) : ''}</${tg}>` }).join('')}</div>` }
+/** 选项。选释义的一行一个，选单词的两列；答完，选错的那个后面写出它的另一面。 */
+function optsHtml(q) {
+  const dn = q.phase !== 'ask', tg = dn ? 'div' : 'button', word = core.KINDS[q.kind].pick === 'word', lang = study.word().lang
+  const face = (o) => (word ? `<span lang="${lang}">${esc(o.w)}</span>` : `<small>${esc(o.pos)}</small><span>${esc(o.m)}</span>`)
+  return `<div class="vw-opts${word ? ' two' : ''}">${q.opts.map((o, i) => { const r = !dn ? '' : o.id === q.id ? 'ok' : i === q.pick ? 'no' : 'dim'; return `<${tg} class="vw-opt" ${dn ? '' : `data-pick="${i}"`} ${r ? `data-r="${r}"` : ''} ${!dn && q.cut.includes(i) ? 'data-cut tabindex="-1"' : ''}><kbd>${i + 1}</kbd>${face(o)}${r === 'no' ? `<em>${esc(word ? o.m : o.w)}</em>` : r === 'ok' ? ic('check', 18) : ''}</${tg}>` }).join('')}</div>`
+}
 function slots(q, x) { // 一格一个字母，连字符和撇号不用打
   const isL = (c) => /[\p{L}\p{N}]/u.test(c), val = [...core.letters(q.v)], ans = [...x.w].filter(isL), show = q.phase === 'done' ? ans : val, bad = q.phase === 'retype' && q.shown
   let i = -1
@@ -76,19 +84,33 @@ function typeRes(q, x) {
   if (q.phase === 'done') return `<span class="g">${ic('check', 18)}${t('right1')}</span>${full}`
   return q.phase === 'retype' ? `<span class="vw-mut">${q.r === 'near' && q.shown ? `${t('near1')}　` : ''}${t('correct')}</span>${full}` : ''
 }
-// 每种题的画法，键和 core.KINDS 对应。没答完时页面里不出现答案
+const sense = (k) => `${k.pos ? `${k.pos} ` : ''}${core.brief(k.m)}`
+/** 例句里把这个词换成一道横线。没有能挖的例句返回空。 */
+const gapped = (x) => { const g = core.gapOf(x); return g ? `<span lang="${x.lang}">${esc(g.a)}<i></i>${esc(g.b)}</span>` : '' }
+const first = (x) => `${esc([...(x.lang === 'ja' && x.ph ? x.ph : x.w)][0])}…`
+// 每种题的画法，键和 core.KINDS 对应。没答完时页面里不出现答案（选项里的单词除外），图也不写出处：出处里可能就有这个词
 const BODY = {
   mean: (q, x) => `<div class="vw-head">${title(x)}${phon(x)}<div class="vw-hintline">${q.hint && q.phase === 'ask' ? exHtml(x) : ''}</div></div>${optsHtml(q)}`,
-  audio: (q, x) => `<div class="vw-head vw-ctr">${q.phase === 'ask' ? `<p class="vw-qt">${t('q_audio')}</p>` : `<div>${title(x)}</div>`}<button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button><div class="vw-hintline" style="margin:0">${q.hint && q.phase === 'ask' ? `${esc([...(x.lang === 'ja' && x.ph ? x.ph : x.w)][0])}…` : ''}</div></div>${optsHtml(q)}`,
+  audio: (q, x) => `<div class="vw-head vw-ctr">${q.phase === 'ask' ? `<p class="vw-qt">${t('q_audio')}</p>` : `<div>${title(x)}</div>`}<button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button><div class="vw-hintline" style="margin:0">${q.hint && q.phase === 'ask' ? first(x) : ''}</div></div>${optsHtml(q)}`,
+  pic: (q, x) => { const p = picFor(x), src = p && picSrc(p), dn = q.phase !== 'ask'; return `<div class="vw-head vw-ctr pic"><p class="vw-qt">${t('q_pic')}</p>${src ? `<img class="vw-qpic" src="${esc(src)}" data-pic="${esc(picKeyOf(p))}" alt="" draggable="false">` : ''}<div class="vw-hintline">${q.hint || dn || !src ? `<span ${q.hint ? '' : 'class="vw-late"'}>${esc(sense(x.m[0]))}</span>` : ''}${dn && src ? `<small class="vw-late">${esc(picBy(p))}</small>` : ''}</div></div>${optsHtml(q)}` },
+  word: (q, x) => `<div class="vw-head low"><p class="vw-qt">${t('q_word')}</p><h1 class="vw-sp-m big"><small>${esc(x.m[0].pos)}</small>${esc(core.brief(x.m[0].m))}</h1>${x.m.length > 1 ? `<div class="vw-sp-s">${x.m.slice(1, 3).map((k) => esc(sense(k))).join('　')}</div>` : ''}<div class="vw-hintline vw-sp-s">${q.hint && q.phase === 'ask' ? gapped(x) || first(x) : ''}</div></div>${optsHtml(q)}`,
   type: (q, x) => `<div class="vw-head low"><h1 class="vw-sp-m"><small>${esc(x.m[0].pos)}</small>${esc(x.m[0].m)}</h1>${typer(q, x)}<div class="vw-sp-r">${typeRes(q, x)}</div></div><div style="flex:1"></div>`,
+  cloze: (q, x) => { const g = core.gapOf(x); return `<div class="vw-head low"><p class="vw-sent" lang="${x.lang}">${esc(g.a)}${typer(q, x)}${esc(g.b)}</p><div class="vw-sp-s">${esc(sense(x.m[0]))}</div><div class="vw-sp-r">${typeRes(q, x)}</div></div><div style="flex:1"></div>` },
+  dict: (q, x) => `<div class="vw-head low vw-ctr"><p class="vw-qt">${t('q_dict')}</p><button class="vw-big" data-a="say" aria-label="${t('play')}">${ic('volume', 38)}</button>${typer(q, x)}<div class="vw-sp-r">${typeRes(q, x)}${q.phase === 'done' ? `<span class="vw-mut">${esc(sense(x.m[0]))}</span>` : ''}</div></div><div style="flex:1"></div>`,
 }
 function footOf(q) {
   if (q.phase === 'done') return foot(`<button class="vw-btn lg vw-hide" data-a="info" ${info?.isOpen ? 'data-on' : ''}>${ic('book-open')}${t('info')}</button><button class="vw-pri" data-a="go">${t('go')}</button>`, t(canSay() ? 'kDone' : 'kDoneM'))
   if (q.phase === 'retype') return foot(`<button class="vw-txt" data-a="skip">${t('skip')}</button><button class="vw-pri" data-a="submit">${t(q.shown ? 'retype' : 'check')}</button>`, t('kRe'))
   const typed = core.KINDS[q.kind].typed
-  return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
+  return foot(`<button class="vw-txt" data-a="hint">${t('hint')}</button><button class="vw-txt" data-a="reveal">${t('reveal')}</button>${typed ? `<button class="vw-pri" data-a="submit">${t('check')}</button>` : ''}`, t(q.kind === 'dict' && !wide(study.word()) ? 'kDict' : typed ? 'kType' : canSay() ? 'kAsk' : 'kAskM'))
 }
 const extraHtml = (x) => (x.extra.length ? pairs(x.extra) : '')
+/** 正在背的这本现在出不了这种题，返回原因那条文案；能出返回空。 */
+function kindOff(k) {
+  const b = book(), d = core.KINDS[k]; if (!b) return ''
+  if (d.sound && !env.voice(b.lang)) return 'd_audioNo'
+  return ['pic', 'cloze'].includes(k) && !b.words.some((x) => d.can(x, env)) ? `d_${k}No` : ''
+}
 const PAGE = {
   home() {
     const b = book(), c = counts(), d = new Date(), loc = uiLang() === 'zh' ? 'zh-CN' : 'en-US', gone = !S.nav || !desktop(), lack = b ? b.words.filter((x) => !core.usable(x)).length : 0
@@ -108,12 +130,12 @@ const PAGE = {
   },
   summary() {
     const l = study.last; if (!l) return PAGE.home()
-    const c = counts(), again = l.kind === 'review' ? c.review : c.fresh
-    return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
+    const c = counts(), again = l.kind === 'drill' ? 0 : l.kind === 'review' ? c.review : c.fresh
+    return `<div class="vw-in">${top()}<div class="vw-col" style="max-width:728px"><div class="vw-head" style="padding-top:max(10px,5cqh);padding-bottom:26px"><h1 class="vw-h">${t(l.kind === 'new' ? 'sumT' : l.kind === 'drill' ? 'sumDr' : 'sumRev')}</h1><div class="vw-mut" style="margin-top:7px">${t('sumS', { n: l.rows.length, m: l.rows.filter((r) => r.wrong).length })}</div></div>
       <div class="vw-scroll" style="flex:0 1 auto" data-keep="sum"><div class="vw-sum vw-card">${l.rows.map((r) => `<div><b>${esc(r.w)}</b><span>${r.easy ? t('easy') : r.wrong ? t('miss', { n: r.wrong }) : r.hint ? t('hinted') : r.near ? t('neared') : ''}</span><em>${r.easy ? t('dueE') : r.days === 1 ? t('due1') : t('dueN', { n: r.days })}</em></div>`).join('')}</div></div>
       <div class="vw-foot" style="margin-top:auto"><div class="vw-meta vw-mut vw-num" style="min-height:0">${warnText() || t('leftN', { a: c.new, b: c.review })}</div><div><button class="${again ? 'vw-btn fill lg' : 'vw-pri'}" data-a="home">${t('rest')}</button>${again ? `<button class="vw-pri" data-a="again">${t('again')}</button>` : ''}</div></div></div></div>`
   },
-  modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = d.sound && !env.voice(book()?.lang || 'en'), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute ? 'd_audioNo' : `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
+  modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = kindOff(k), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute || `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
     <div class="vw-books">${S.books.map((b) => { const n = b.words.length, a = learnedOf(b), cur = b === book(); return `<div class="vw-bk"><button class="vw-cover ${shade(b)}" data-open="${esc(b.path)}"><b>${esc(b.name)}</b><i>${t('words', { n: fmt(n) })}</i><u>${langMark(b.lang)}</u></button><h4><span style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</span>${cur ? `<span class="vw-tag">${t('current')}</span>` : ''}</h4>${bar(n ? a / n : 0)}<div class="r vw-num"><span>${fmt(a)} / ${fmt(n)}</span><span style="display:flex;margin-right:-6px">${cur ? '' : `<button class="vw-btn" data-use="${esc(b.path)}">${t('use')}</button>`}<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button></span></div></div>` }).join('')}</div>
     ${packsHtml()}<p class="vw-mut" style="margin:40px 0 0">${t('booksNote')}</p></div></div></div>`,
@@ -357,6 +379,7 @@ function mountMain(el, view) {
   box.addEventListener('click', (e) => {
     const n = e.target.closest('button'); if (!n || !box.contains(n) || n.disabled) return
     const d = n.dataset
+    if (d.a === 'say') main.querySelector('.vw-key:not([readonly])')?.focus({ preventScroll: true }) // 听写时点喇叭，光标还留在输入框里
     if (d.pick !== undefined) return study.pick(+d.pick)
     if (d.open) { Object.assign(W, { path: d.open, q: '', f: 'all', adding: false }); return goto('words') }
     if (d.use) { useBook(d.use); return say(t('using', { b: book().name }), { key: 'vocab' }) }
@@ -395,6 +418,7 @@ function mountMain(el, view) {
     if (S.page !== 'learn' || !q || (!key && /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName))) return
     const onBtn = n.closest('button'), typed = core.KINDS[q.kind].typed
     if (q.phase === 'retype' && q.shown && k.length === 1 && k !== ' ') return study.submit() // 直接开始重打：先清空，这个字母落进新的输入框
+    if (q.kind === 'dict' && q.phase === 'ask' && k === ' ' && !onBtn && !wide(study.word())) { e.preventDefault(); if (!e.repeat) study.say(); return } // 空格在格子里打不出东西，拿来再听一遍
     if (typed && (q.phase === 'ask' || q.phase === 'retype')) { if (k === 'enter' && !onBtn) { e.preventDefault(); study.submit() } return }
     if (e.repeat) return
     if (k === 'p') study.say()

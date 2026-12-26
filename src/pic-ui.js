@@ -1,6 +1,6 @@
 // ── 配图的几处界面：换一张、三步引导、设置里的一组 ──
 /** 图打不开（文件没了、网址失效）：换下一个来源，都没有就不显示。 */
-function picBroken(e) { const k = e.target?.dataset?.pic; if (!k || P.dead.has(k)) return; P.dead.add(k); redraw(); picAhead() }
+function picBroken(e) { const k = e.target?.dataset?.pic; if (!k || P.dead.has(k)) return; P.dead.add(k); study.picLost(); redraw(); picAhead() }
 /** 开关变了才管。关掉：正在写画面的模型立刻停；已经发给图库的收不回来，结果不要，再打开也不认。 */
 function picSwitched() { if (P.seen === S.set.pics) return; P.seen = S.set.pics; P.gen++; if (S.set.pics !== true) return P.abort?.abort(); P.skip.clear(); P.asked.clear(); if (P.ok === null) void loadPics().then(picAhead); else picAhead() }
 const picErr = (e) => (TEXT.zh[`e.${e?.code}`] ? errText(e) : t('e.pic_down'))

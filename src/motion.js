@@ -50,7 +50,7 @@ function mountMotion(main) {
     /** 换题：新题从下面升上来，选项依次跟上 */
     ask(g) {
       const typed = $('.vw-slots,.vw-inp')
-      if (typed) { fx($('.vw-sp-m'), g, ['vw-rise', 'fast', 'surface']); fx(typed, g, ['vw-rise', 'fast', 'surface', 25]) } else fx($('.vw-head'), g, ['vw-rise', 'fast', 'surface'])
+      if (typed && $('.vw-sp-m')) { fx($('.vw-sp-m'), g, ['vw-rise', 'fast', 'surface']); fx(typed, g, ['vw-rise', 'fast', 'surface', 25]) } else fx($('.vw-head'), g, ['vw-rise', 'fast', 'surface'])
       $$('.vw-opt').forEach((n, i) => fx(n, g, ['vw-rise', 'fast', 'surface', 25 * (i + 1)]))
     },
     /** 选完：选错的晃一下，对的晚一点亮，眼睛从错的带到对的；其余淡下去 */
@@ -65,6 +65,7 @@ function mountMotion(main) {
         if (r === 'ok') { fx(n, g, ['vw-mix', 'fast', 'calm', late]); fx(n.querySelector('svg'), g, ['vw-tick', 'fast', 'surface', late]) }
         if (r === 'no') { fx(n, g, ['vw-mix', 'fast', 'calm'], ['vw-shake', 'shake', 'shake']); fx(n.querySelector('em'), g, ['vw-fade', 'fast', 'calm']) }
       })
+      $$('.vw-late').forEach((n) => fx(n, g, ['vw-fade', 'fast', 'calm', 30])) // 看图选词答完才写的释义和出处
       if (!m.big) return
       slide($('.vw-big'), w.big)
       fx($('.vw-w'), g, ['vw-fade', 'fast', 'calm']); fx($('.vw-kana'), g, ['vw-fade', 'fast', 'calm'])
