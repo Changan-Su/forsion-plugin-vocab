@@ -27,7 +27,7 @@ const KANA = /^[\u3040-\u30ff\s・]+$/, needsKana = (lang, x) => lang === 'ja' &
 const okRow = (r) => obj(r) && typeof r.id === 'string' && KEYS.every((k) => typeof r[k] === 'string') && (r.off === undefined || r.off === true)
 const okList = (l) => obj(l) && l.v === 1 && typeof l.name === 'string' && Object.hasOwn(core.LANGS, l.lang) && Number.isInteger(l.rev) && Array.isArray(l.rows) && l.rows.every(okRow)
   && strs(l.gone) && strs(l.known) && (l.saved === undefined || (obj(l.saved) && typeof l.saved.path === 'string' && typeof l.saved.root === 'string'))
-const okCards = (c) => obj(c) && c.v === 1 && Array.isArray(c.words) && c.words.every((r) => okRow(r) && typeof r.lang === 'string')
+const okCards = (c) => obj(c) && c.v === 1 && Array.isArray(c.words) && c.words.every((r) => okRow(r) && Object.hasOwn(core.LANGS, r.lang))
 
 /** 词单现在的顺序，给模型看：跳过的、替换的都会让它自己记的顺序对不上，用户说「前五个」时就会去错。长词单只给头尾。 */
 const HEAD = 40, TAIL = 20
@@ -98,13 +98,13 @@ export function createLists(dir) {
         if (!fresh && want && want !== old.lang) { if (old.rows.length) bad('other_language'); old.lang = want }
         const l = fresh ? { v: 1, name: '', lang: want, rev: 0, rows: [], gone: [], known: [] } : old, name = cut(a.name, 60); if (name) l.name = name
         const byId = new Map(l.rows.map((r) => [r.id, r])), gone = new Set(l.gone), skip = new Set(l.known), known = a.include_learned === true ? new Set() : learned(), id = (w) => core.kid(l.lang, w)
-        const out = { added: 0, replaced: 0, removed: 0, skipped_already_learned: [], skipped_user_took_out: [], not_in_list: [], left_out_reading_must_be_kana: [], unusable: 0 }
+        const out = { added: 0, replaced: 0, removed: 0, skipped_already_learned: [], skipped_user_took_out: [], not_in_list: [], left_out_reading_must_be_kana: [], left_out_no_word_or_meaning: 0 }
         const backs = new Set(back.map(id)), came = []
         for (const w of removes) { const k = id(w); if (byId.delete(k)) { gone.add(k); out.removed++ } else if (!gone.has(k)) out.not_in_list.push(cut(w, 40)) }
         for (const k of backs) { gone.delete(k); const r = byId.get(k); if (r) delete r.off }
         for (const raw of adds) {
           const x = readWord(l.lang, raw)
-          if (!x) { out.unusable++; continue }
+          if (!x) { out.left_out_no_word_or_meaning++; continue }
           if (needsKana(l.lang, x)) { out.left_out_reading_must_be_kana.push(x.w); continue }
           const was = byId.get(x.id)
           if (was) { byId.set(x.id, { ...x, ...(was.off ? { off: true } : {}) }); if (was.off) out.skipped_user_took_out.push(x.w); else out.replaced++; continue }

@@ -17,22 +17,30 @@ async function booksReady() {
 
 // 会话 → 它的词单。有人看着才去读：Agent 在忙时一秒一次，停下来时再读一次。
 const WL = new Map()
-const wl = (sid) => { if (!WL.has(sid)) WL.set(sid, { sid, list: null, err: '', asked: false, busy: false, saving: false, subs: new Set(), seq: 0, got: 0, stop: null }); return WL.get(sid) }
+const wl = (sid) => { if (!WL.has(sid)) WL.set(sid, { sid, list: null, err: '', asked: false, busy: false, saving: false, subs: new Set(), line: Promise.resolve(), wait: 0, again: 0, kept: null, stop: null }); return WL.get(sid) }
 const paintWl = (w) => { for (const f of [...w.subs]) f() }
-/** 晚发的先回来就以晚发的为准：正在勾选时，之前那次读到的旧样子不能盖回来。 */
-async function fetchWl(w, job) {
-  const n = ++w.seq
-  try { const { list } = await job(); if (n < w.got) return false; w.got = n; w.list = list; w.err = '' } catch (e) { if (n < w.got) return false; w.err = e?.code || 'unavailable'; if (!w.asked) w.list = null }
-  w.asked = true; paintWl(w); return !w.err
+/** 一份词单的请求排着队发，一个回来再发下一个，读到的不会比刚改的旧。后面还有排着的，这次的样子就不画，免得刚点的勾闪回去。 */
+function askWl(w, job) {
+  w.wait++
+  return (w.line = w.line.then(async () => {
+    let list = null, err = ''
+    try { list = (await job()).list } catch (e) { err = e?.code || 'unavailable' }
+    if (--w.wait) return !err
+    if (!err) w.list = list
+    w.err = err; w.asked = true; paintWl(w)
+    clearTimeout(w.again); if (err) w.again = setTimeout(() => { if (!S.gone && w.subs.size) void pullWl(w) }, 3000)
+    return !err
+  }))
 }
-const pullWl = (w) => fetchWl(w, () => eng(`/list/${w.sid}`))
-const postWl = (w, what, body) => fetchWl(w, () => eng(`/list/${w.sid}/${what}`, body))
+const pullWl = (w) => askWl(w, () => eng(`/list/${w.sid}`))
+const postWl = (w, what, body) => askWl(w, () => eng(`/list/${w.sid}/${what}`, body))
 function followWl(sid, f) {
   const w = wl(sid); w.subs.add(f)
   if (w.subs.size === 1) {
     let timer = 0
-    const at = (s) => { const b = !!s && !['idle', 'done', 'error'].includes(s.phase); if (b === w.busy) return; w.busy = b; clearInterval(timer); if (b) timer = setInterval(() => void pullWl(w), 1000); void pullWl(w) }
-    const off = ctx.tangu.subscribeAgentStatus?.(at, sid); w.stop = () => { off?.(); clearInterval(timer); w.busy = false }
+    const at = (s) => { const b = !!s && !['idle', 'done', 'error'].includes(s.phase); if (b === w.busy) return; w.busy = b; clearInterval(timer); if (b) timer = setInterval(() => { if (!w.wait) void pullWl(w) }, 1000); void pullWl(w) }
+    const look = () => void pullWl(w); addEventListener('focus', look) // 别的窗口里也能改这份
+    const off = ctx.tangu.subscribeAgentStatus?.(at, sid); w.stop = () => { off?.(); removeEventListener('focus', look); clearInterval(timer); w.busy = false }
     at(ctx.tangu.agentStatus?.(sid)); void pullWl(w)
   } else if (w.asked) queueMicrotask(f)
   void loadDict().then(() => { if (w.subs.has(f)) f() })
@@ -46,8 +54,11 @@ const senseOf = (r) => `${r.pos} ${r.m}`.trim()
 const asWord = (r) => ({ w: r.w, mean: senseOf(r), ph: r.ph, ex: r.ex })
 const phOf = (r) => (r.ph ? (r.lang === 'ja' ? r.ph : `/${r.ph}/`) : '')
 const markEx = (r) => { const [a, w, z] = core.splitEx(r.ex, core.splitArt(r.lang, r.w).w); return `${esc(a)}${w ? `<b>${esc(w)}</b>` : ''}${esc(z || '')}` }
-/** 这份词单存成过的那本，还在才算。 */
-const savedIn = (l) => (l?.saved && l.saved.root === root() && S.phase === 'ready' ? book(l.saved.path) : null)
+/** 这份词单存成过的那本，还在才算。引擎没记下时用这个窗口记着的 `kept`；整份换过、一个词都对不上了就不认。 */
+function savedIn(w) {
+  const l = w.list, k = l?.saved || w.kept; if (!l || !k || k.root !== root() || S.phase !== 'ready') return null
+  const b = book(k.path); return b && (l.saved || l.rows.some((r) => b.byId.has(r.id))) ? b : null
+}
 
 /** 往已有的词书后面加词，书里有的跳过。 */
 async function addTo(b, rows) {
@@ -65,13 +76,16 @@ async function saveWl(w) {
   w.saving = true; paintWl(w)
   try {
     await booksReady()
-    const l = w.list, rows = ticked(l).map((r) => asWord(rowOf(l, r))), b = savedIn(l); if (!rows.length) return
-    if (b) { const n = await addTo(b, rows); say(t('w_added', { n, b: b.name }), { key: 'vocab' }) }
-    else {
-      const path = await createBook({ name: l.name || t('w_name'), lang: l.lang, words: rows })
-      if (!(await postWl(w, 'saved', { path, root: root() }))) w.list = { ...w.list, saved: { path, root: root() } }
+    await navigator.locks.request(`${LOCK}-words`, async () => {
+      // 先重新读一遍：别的窗口可能刚改过。读不到就停下，不拿手上的旧样子去存
+      let ok = await pullWl(w); while (w.wait) ok = await w.line
+      if (!ok || !w.list) throw core.fail('wlist')
+      const l = w.list, rows = ticked(l).map((r) => asWord(rowOf(l, r))), b = savedIn(w), home = S.home; if (!rows.length) return
+      if (b) { const n = await addTo(b, rows); return say(t('w_added', { n, b: b.name }), { key: 'vocab' }) }
+      const path = await createBook({ name: l.name || t('w_name'), lang: l.lang, words: rows }); w.kept = { path, root: home }
+      if (await postWl(w, 'saved', w.kept)) w.kept = null
       say(t('w_saved', { b: book(path)?.name || l.name }), { key: 'vocab' })
-    }
+    })
   } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) } finally { w.saving = false; paintWl(w) }
 }
 
@@ -81,7 +95,7 @@ function mountWl(box, sid) {
   const w = wl(sid), rows = new Map(); let shape = '', fresh = true, dead = false // fresh：第一次画，行不做进场；dead：收掉了，排在后面的重画不许再动 box
   const doneLine = (l) => `<span class="vw-num">${t('w_on', { n: ticked(l).length })}${l.known.length ? `<i>${t('w_known', { n: l.known.length })}</i>` : ''}</span>`
   const button = (l) => {
-    const b = savedIn(l), more = b ? ticked(l).filter((r) => !b.byId.has(r.id)).length : 0
+    const b = savedIn(w), more = b ? ticked(l).filter((r) => !b.byId.has(r.id)).length : 0
     if (b && !more) return `<button class="vw-btn fill lg" data-wl="book">${t('w_open')}</button>`
     return `<button class="vw-pri" data-wl="save" ${w.saving || w.busy || !ticked(l).length ? 'disabled' : ''}>${w.saving ? t('w_saving') : b ? t('w_more', { n: more }) : t('saveBook')}</button>`
   }
@@ -125,7 +139,7 @@ function mountWl(box, sid) {
   const off = followWl(sid, draw); listeners.add(draw); wake(); draw()
   return () => { dead = true; off(); listeners.delete(draw); for (const [k, f] of [['change', onChange], ['click', onClick], ['keydown', onKey]]) box.removeEventListener(k, f); box.replaceChildren() }
 }
-const openSaved = (w) => { const b = savedIn(w.list); if (b) openIn('words', b.path) }
+const openSaved = (w) => { const b = savedIn(w); if (b) openIn('words', b.path) }
 /** 去单词 Space 的某一页。 */
 const openIn = (page, path) => void whenReady(() => { if (page === 'learn') return void begin('new'); if (page === 'review') return void begin('review'); if (path) Object.assign(W, { path, q: '', f: 'all', adding: false }); goto(page) })
 
@@ -182,9 +196,11 @@ const CARD = {
     title: ['词单', 'Word list'], sizes: ['md', 'wide', 'lg'], tool: ['word_list', (r) => (SIDOK.test(r.list) ? { list: r.list } : null)],
     mount(el, w) {
       const sid = w.params.list; if (!SIDOK.test(sid)) throw new Error('bad params')
+      let told = false
       const x = wl(sid), [box, draw] = cardBox(el, w.surface, 'c-list', () => {
-        const l = x.list; if (!l) return `<p class="vw-mut vwc-no">${!x.asked ? '' : t(x.err ? 'w_cant' : 'w_gone')}</p>`
-        const on = ticked(l), b = savedIn(l), more = b ? on.filter((r) => !b.byId.has(r.id)).length : on.length
+        const l = x.list; if (!l && x.asked && !x.err && !told) { told = true; w.markDeleted?.() }
+        if (!l) return `<p class="vw-mut vwc-no">${!x.asked ? '' : t(x.err ? 'w_cant' : 'w_gone')}</p>`
+        const on = ticked(l), b = savedIn(x), more = b ? on.filter((r) => !b.byId.has(r.id)).length : on.length
         return `<div class="tt"><b>${esc(l.name || t('w_name'))}</b><small class="vw-num">${t('words', { n: on.length })}</small></div>${on.slice(0, 3).map((r) => `<div class="ln"><b lang="${l.lang}">${esc(r.w)}</b><span>${esc(senseOf(r))}</span></div>`).join('')}${on.length > 3 ? `<div class="ln"><span>${t('w_rest', { n: on.length - 3 })}</span></div>` : ''}<div class="ac"><button class="vw-btn fill" data-c="open">${t('w_list')}</button>${b && !more ? `<button class="vw-btn fill" data-c="book">${t('w_open')}</button>` : `<button class="vw-btn fill" data-c="save" ${x.saving || x.busy || !on.length ? 'disabled' : ''}>${x.saving ? t('w_saving') : b ? t('w_more', { n: more }) : t('saveBook')}</button>`}</div>`
       })
       box.addEventListener('click', (e) => { const c = e.target.closest('[data-c]')?.dataset.c; if (c === 'open') showWl(sid); if (c === 'save') void saveWl(x); if (c === 'book') openSaved(x) })
@@ -196,7 +212,7 @@ const CARD = {
     title: ['词卡', 'Word card'], sizes: ['md', 'wide'], tool: ['word_card', (r) => (IDOK.test(r.id) ? { id: r.id } : null)],
     mount(el, w) {
       const id = w.params.id; if (!IDOK.test(id)) throw new Error('bad params')
-      let x = null, busy = false, asked = false, gone = false; try { const r = JSON.parse(w.call.result); if (r.id === id) x = r } catch { /* 钉在别处的没有这次调用，下面去读 */ }
+      let x = null, busy = false, asked = false, gone = false; try { const r = JSON.parse(w.call.result); if (r.id === id && Object.hasOwn(core.LANGS, r.lang)) x = r } catch { /* 钉在别处的没有这次调用，下面去读 */ }
       const [box, draw] = cardBox(el, w.surface, 'c-one', () => {
         if (!x) return `<p class="vw-mut vwc-no">${asked ? t('w_cant') : ''}</p>`
         const r = rowOf(x, x), b = S.phase === 'ready' ? holding(id) : null
@@ -208,7 +224,7 @@ const CARD = {
         if (c === 'keep' && !busy) { busy = true; draw(); try { const b = await keepWord(x); say(t('w_kept', { w: x.w, b: b?.name || '' }), { key: 'vocab' }) } catch (err) { say(errText(err), { level: 'warning', key: 'vocab' }) } busy = false; if (!gone) draw() }
       })
       listeners.add(draw); wake(); draw(); void loadDict().then(() => { if (!gone) draw() })
-      eng('/word', { id }).then((r) => { if (r.word) x = r.word }, () => {}).then(() => { asked = true; if (!gone) draw() })
+      eng('/word', { id }).then((r) => { if (r.word) x = r.word; else if (!x) w.markDeleted?.() }, () => {}).then(() => { asked = true; if (!gone) draw() })
       return () => { gone = true; listeners.delete(draw); box.remove() }
     },
   },
@@ -220,9 +236,9 @@ const CARD = {
   daily: {
     title: ['今日一词', 'Word of the day'], sizes: ['md', 'wide', 'lg'], lib: true,
     mount(el, w) {
-      let open = false
-      return liveCard(el, w, 'c-word', () => { const x = dayWord(); if (!x) return `<p class="vw-mut vwc-no">${t('w_noUse')}</p>`; const f = picFor(x), src = f && picSrc(f); return `<div class="tx"><div class="hd"><b lang="${x.lang}">${esc(disp(x))}</b>${env.voice(x.lang) ? `<button class="vw-btn sq" data-c="say" aria-label="${t('play')}">${ic('volume', 15)}</button>` : ''}</div><small>${esc(x.ph ? (x.lang === 'ja' ? x.ph : `/${x.ph}/`) : '')}</small>${open ? `<div class="mn" data-new><div>${esc(x.m.slice(0, 2).map(sense).join('；'))}</div><p lang="${x.lang}">${exMark(x)}</p></div>` : `<div class="mn"><button class="vw-btn fill" data-c="open">${t('w_see')}</button></div>`}<button class="vw-btn sq nx" data-c="next" title="${t('w_next')}" aria-label="${t('w_next')}">${ic('refresh', 14)}</button></div>${src ? `<img src="${esc(src)}" alt="" draggable="false">` : ''}` },
-        (c, draw) => { const x = dayWord(); if (!x) return; if (c === 'say') speak(disp(x), L(x.lang).tag); if (c === 'open') { open = true; draw() } if (c === 'next') { Day.shift++; open = false; draw() } })
+      let open = false, just = false // just：刚点开的那一次才放动画，之后跟着进度重画不重放
+      return liveCard(el, w, 'c-word', () => { const x = dayWord(); if (!x) return `<p class="vw-mut vwc-no">${t('w_noUse')}</p>`; const f = picFor(x), src = f && picSrc(f); return `<div class="tx"><div class="hd"><b lang="${x.lang}">${esc(disp(x))}</b>${env.voice(x.lang) ? `<button class="vw-btn sq" data-c="say" aria-label="${t('play')}">${ic('volume', 15)}</button>` : ''}</div><small>${esc(x.ph ? (x.lang === 'ja' ? x.ph : `/${x.ph}/`) : '')}</small>${open ? `<div class="mn" ${just ? 'data-new' : ''}><div>${esc(x.m.slice(0, 2).map(sense).join('；'))}</div><p lang="${x.lang}">${exMark(x)}</p></div>` : `<div class="mn"><button class="vw-btn fill" data-c="open">${t('w_see')}</button></div>`}<button class="vw-btn sq nx" data-c="next" title="${t('w_next')}" aria-label="${t('w_next')}">${ic('refresh', 14)}</button></div>${src ? `<img src="${esc(src)}" alt="" draggable="false">` : ''}` },
+        (c, draw) => { const x = dayWord(); if (!x) return; if (c === 'say') speak(disp(x), L(x.lang).tag); if (c === 'open') { open = just = true; draw(); just = false } if (c === 'next') { Day.shift++; open = false; draw() } })
     },
     data() { const x = dayWord(); if (!x) return { layout: 'list', rows: [], empty: t('w_noUse') }; return { layout: 'item', title: disp(x), text: [x.m.slice(0, 2).map(sense).join('；'), x.ex].filter(Boolean).join('\n'), source: book().name } },
   },
@@ -259,7 +275,8 @@ function installWords() {
         if (tool === 'word_card') return typeof args?.word === 'string' ? { text: T(run ? 'w_l_card1' : 'w_l_card', { w: args.word.slice(0, 60) }) } : null
         let r = {}; try { r = JSON.parse(result) } catch { /* 还没有结果，或者没成 */ }
         const bits = [r.added && T('w_l_add', { n: r.added }), r.removed && T('w_l_del', { n: r.removed })].filter(Boolean)
-        return { text: run || !bits.length ? T('w_l_list') : bits.join(locale === 'en' ? ', ' : '，') }
+        const s = bits.join(locale === 'en' ? ', ' : '，')
+        return { text: run || !s ? T('w_l_list') : s[0].toUpperCase() + s.slice(1) }
       },
     })
     ctx.registerCommand({ id: 'vocab-make', title: () => t('w_make'), keywords: 'words ai generate list 单词 词书 出词 生成', run: () => void (ctx.tangu.chatModeLock ? whenReady(openMaker) : openMaker()) })

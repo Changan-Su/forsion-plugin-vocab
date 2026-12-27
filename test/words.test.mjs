@@ -23,7 +23,7 @@ test('引擎半用的 core.mjs 和 src/core.js 是同一份；模式声明合规
 
 test('加词：去重、去掉斜杠、没有意思的不要；再加一次是改', async () => {
   const { l } = fresh()
-  eq(await l.edit('s', { name: '论文', language: 'EN-us', add: [['address', '/əˈdrɛs/', 'v.', '处理', 'x'], ['Address', '', 'v.', '处理（问题）', ''], ['', '', '', 'x', ''], ['robust', '', 'adj.', '', '']] }), { list: 's', words_in_list: 1, added: 1, replaced: 1, unusable: 2, order: '1 Address' })
+  eq(await l.edit('s', { name: '论文', language: 'EN-us', add: [['address', '/əˈdrɛs/', 'v.', '处理', 'x'], ['Address', '', 'v.', '处理（问题）', ''], ['', '', '', 'x', ''], ['robust', '', 'adj.', '', '']] }), { list: 's', words_in_list: 1, added: 1, replaced: 1, left_out_no_word_or_meaning: 2, order: '1 Address' })
   await l.edit('t', { language: 'en', add: [row('the quay'), row('the other day')] }); eq(words(l.read('t')), ['quay', 'the other day'])
   const x = l.read('s'); eq([x.name, x.lang, x.rev, x.rows], ['论文', 'en', 1, [{ id: 'en:address', w: 'Address', ph: '', pos: 'v.', m: '处理（问题）', ex: '' }]])
   eq(l.read('other'), null)

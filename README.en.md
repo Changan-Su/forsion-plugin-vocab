@@ -1,6 +1,6 @@
 # Words
 
-Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Eight question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default. AI word lists use the model you chose in Forsion. Nothing else goes online.
+Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Eight question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default. AI word lists use the model you chose in Forsion, which may search the web when it needs to. Nothing else goes online.
 
 [中文](README.md)
 
@@ -69,14 +69,14 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 - A word you unticked stays unticked, even when the AI brings it up again. Words you already learned are left out unless you ask for them.
 - English phonetics come from the bundled dictionary, and words it does not have are marked so you can check them. Meanings and examples are written by the model and can be wrong.
 - Ask about a word and a word card appears under the answer. You can pin it to Home or add it to your "My words" book, which is created the first time.
-- This chat can only pick words, change the list and explain words. It cannot change your files or run commands.
+- This chat can read files and search the web. Beyond that it only picks words, changes the list and explains words. It cannot change your files or run commands.
 - "New list" starts another chat. The old one stays in the Tangu chat list.
 
-It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right. This needs 2.15.5 or later. The chat inside the plugin's own page needs a Forsion newer than 2.15.16; in older versions "Have AI make one" opens a chat in Tangu instead.
+It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right (2.15.15 and earlier do not open it by themselves; press "Word list" on the card). This needs 2.15.5 or later. The chat inside the plugin's own page needs a Forsion newer than 2.15.16; in older versions "Have AI make one" opens a chat in Tangu instead.
 
 ## Home widgets
 
-"Add widget" on Home has three: "Words · Today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress".
+"Add widget" on Home has three: "Words · Today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress". This needs Forsion 2.15.3 or later.
 
 ## Word packs
 

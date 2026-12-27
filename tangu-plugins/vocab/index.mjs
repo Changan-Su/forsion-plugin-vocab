@@ -8,7 +8,7 @@ const SAY = {
   damaged: 'The word list file of this chat cannot be read. Nothing was changed and the file was kept. Tell the user to start a new word list; do not retry.',
   newer: 'This word list was written by a newer version of the Words plugin. Nothing was changed. Tell the user to update the plugin; do not retry.',
   language: 'Unknown language. Use one of: en, ja, fr, de, es, it, pt, ko, ru.',
-  no_language: 'Give `language` (and `name`) when you start a list.',
+  no_language: 'Give `language` when you start a list, and `name` for its title.',
   other_language: 'This list is in another language. Nothing was changed. Use start_over if the user wants a new list, otherwise keep the language of this list.',
   many: `At most ${MAX_ADD} words per call. Nothing was changed. Send them in smaller batches.`,
   args: 'Some arguments are missing or have the wrong type. Nothing was changed.',

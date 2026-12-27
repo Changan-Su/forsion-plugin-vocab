@@ -57,7 +57,7 @@ async function turn(sid, message) {
 const listOf = async (sid) => { const f = join(data, 'lists', `${sid}.json`); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
 const own = (r) => r.calls.filter((c) => c.name === 'word_list'), cards = (r) => r.calls.filter((c) => c.name === 'word_card'), flat = (s) => s.replace(/\s+/g, ' ').toLowerCase(), NF = flat(NOTE)
 const N5 = ['食べる', '飲む', '行く', '来る', 'する', '見る', '聞く', '話す', '読む', '書く', '買う', '会う', '待つ', '寝る', '起きる', '帰る', '入る', '出る', '立つ', '座る', '使う', '作る', '覚える', '忘れる', '教える', '開ける', '閉める']
-const kana = /^[\u3040-\u30ff\u30fc・\s]+$/, verb = (r) => /\bv/i.test(r.pos) || /动/.test(r.pos), 
+const kana = /^[\u3040-\u30ff\u30fc・\s]+$/, verb = (r) => /\bv/i.test(r.pos) || /动/.test(r.pos),
   // 例句是不是文章里的话：同一句里按顺序能找到九成以上的词，就算（长句只留半句也行，改写不行）
   toks = (s) => flat(s).match(/[a-z']+/g) || [], SENT = NOTE.split(/(?<=[.!?])\s+/).map(toks), kept = (ex) => { const x = toks(ex); return Math.max(...SENT.map((s) => { let i = 0, n = 0; for (const w of x) { const j = s.indexOf(w, i); if (j >= 0) { n++; i = j + 1 } } return n / x.length })) >= 0.9 }, sentences = (l) => l.rows.filter((r) => kept(r.ex)).length
 const say = (ck, name, ok, note = '') => ck.push([name, !!ok, note])
