@@ -95,20 +95,24 @@ const CASES = {
   },
 }
 const res = {}; let bad = 0
+const began = new Date().toISOString()
 try {
   let ok = null; for (let i = 0; i < 300 && !ok; i++) { ok = await fetch(`${base}/health`).then((r) => r.ok).catch(() => null); if (!ok) await new Promise((r) => setTimeout(r, 400)) }
   if (!ok) throw new Error('引擎没起来')
   unlinkSync(link)
   const mode = (await api('/agent/plugin-modes')).modes?.find((m) => m.id === 'plugin:vocab/words'); if (!mode) throw new Error('模式没登记上，看 engine.log')
-  await Promise.all(Object.entries(CASES).filter(([k]) => !ONLY.length || ONLY.includes(k)).map(async ([k, run]) => {
+  const jobs = Object.entries(CASES).filter(([k]) => !ONLY.length || ONLY.includes(k)) // 同时两条：再多会撞上账号的频率限制
+  await Promise.all([0, 1].map(async () => { while (jobs.length) await (async ([k, run]) => {
     const ck = [], { session } = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ model_id: MODEL, projectless: true, agent_config: { mode: mode.id, execMode: 'host' } }) })
     if (session.mode !== mode.id) throw new Error('会话没有落在单词模式上')
     let turns = []; try { turns = await run(session.id, ck) } catch (e) { say(ck, '跑完了', false, String(e.message || e)) }
     say(ck, '没有调用声明之外的工具，没有报错', turns.every((t) => !t.error && t.calls.every((c) => [...mode.tools.host, ...mode.tools.own].includes(c.name))), turns.map((t) => t.error).filter(Boolean).join(' '))
     res[k] = { ck, turns, list: await listOf(session.id) }
-  }))
+  })(jobs.shift()) }))
 } catch (e) { bad++; console.log('FAIL', e.message) } finally { child.kill() }
 const md = [`# 单词模式真模型测试`, '', `模型 ${MODEL}，${new Date().toLocaleString('zh-CN')}`, '']
 for (const [k, r] of Object.entries(res)) { md.push(`## ${k}`, ''); for (const [n, ok, note] of r.ck) { if (!ok) bad++; md.push(`- ${ok ? '通过' : '**没过**'}：${n}${note ? ` — ${note}` : ''}`); console.log(ok ? '✓' : '✗', `${k}: ${n}`, ok && !note ? '' : `— ${note.slice(0, 300)}`) } md.push('') }
 writeFileSync(join(OUT, 'report.md'), md.join('\n')); writeFileSync(join(OUT, 'run.json'), JSON.stringify({ model: MODEL, ...res }, null, 1))
+// 归档工具认的格式（harness-runs/archive.mjs）
+writeFileSync(join(OUT, 'results.json'), JSON.stringify({ model: MODEL, only: Object.keys(res), startedAt: began, finishedAt: new Date().toISOString(), reason: null, results: Object.entries(res).map(([k, r]) => ({ key: `vocab-${k}`, name: `单词模式 ${k}`, ms: r.turns.reduce((n, t) => n + t.ms, 0), ok: r.ck.every((c) => c[1]), detail: r.ck.map(([n, ok, note]) => `${ok ? '过' : '没过'}：${n}${note ? ` — ${note}` : ''}`).join('\n'), output: r.turns.map((t) => t.text).join('\n\n'), toolCalls: r.turns.flatMap((t) => t.calls.map((c) => c.name)) })) }, null, 1))
 console.log(`${bad ? `${bad} 项没过` : '全部通过'}\n${OUT}`); process.exit(bad ? 1 : 0)
