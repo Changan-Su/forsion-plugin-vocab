@@ -1,0 +1,28 @@
+{
+  "id": "vocab",
+  "apiVersion": 1,
+  "name": "Words mode",
+  "version": "0.2.0",
+  "entry": "index.mjs",
+  "description": "Words mode: pick words with the user into a list they can save as a word book.",
+  "modes": [
+    {
+      "id": "words",
+      "name": { "zh": "单词", "en": "Words" },
+      "run": {
+        "contract": "modes/words.md",
+        "tools": {
+          "host": ["read_file", "read_document", "search_files", "list_dir", "web_search", "ask_user"],
+          "own": ["word_list", "word_card"]
+        },
+        "memory": { "persona": "agent", "read": ["agent"], "write": "none" },
+        "off": ["delivery"],
+        "switches": { "plan": false, "ultra": false },
+        "approvalCeiling": "readonly",
+        "entry": ["local"],
+        "facing": ["project", "none"],
+        "kind": "fact"
+      }
+    }
+  ]
+}

@@ -872,6 +872,11 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 // ── 文案 ──────────────────────────────────────────────────────────────────
 const TEXT = {
   zh: {
+    w_make: '让 AI 出一本', w_emptyD: '导入一份词表，从考试词表里挑一本，或者点「加词书」让 AI 出一本。', 'e.novault': '先打开一个笔记库，词书存在笔记库里。', 'e.notready': '词书还没读好，等一会儿再试。', w_ask: '想背什么？写一句就行，也可以附上笔记或 PDF', w_name: '新词单', w_renew: '新词单', w_chat: '对话', w_list: '词单', w_on: '已选 {n} 个', w_known: '跳过已经学过的 {n} 个', w_busy: '正在出，已经有 {n} 个', w_ai: '词典里没有，AI 写的',
+    w_open: '打开词书', w_more: '把新的 {n} 个加进去', w_saving: '正在存…', w_saved: '存成《{b}》了', w_added: '往《{b}》里加了 {n} 个', w_notSaved: '没改成，再试一次。', w_stale: '词单暂时读不到，先显示刚才的。',
+    w_noneT: '还没有词单', w_noneD: '说一句想背什么，词会出在这里。', w_noChat: '在 Tangu 里选「单词」模式，词单会出在这里。', w_errT: '词单打不开', w_e_unavailable: '引擎没有回应，等一会儿会再试。', w_e_damaged: '词单文件读不出来，已经原样留着。点「新词单」另开一份。', w_e_newer: '词单是更新版本的插件写的，先把插件更新到最新。', w_e_disabled: '「单词」插件的引擎部分关着，在插件设置里打开。',
+    w_off: '「单词」模式现在用不了。先确认引擎已经连上，插件已经打开。', w_rest: '还有 {n} 个', w_gone: '这份词单不在了。', w_cant: '现在读不到，等一会儿再看。', w_noBooks: '还没有词书', w_nb: '生词本', w_keep: '加进生词本', w_kept: '{w} 加进《{b}》了', w_in: '在《{b}》里', w_noUse: '这本里还没有带释义的词',
+    w_todo: '今天要背', w_streak: '连续 {n} 天', w_start: '今天开始', w_see: '看意思', w_next: '换一个', w_l_list: '改词单', w_l_add: '加了 {n} 个词', w_l_del: '去掉 {n} 个词', w_l_card1: '查「{w}」', w_l_card: '「{w}」的词卡',
     app: '单词', learn: '新学', review: '复习', todo: '个词', today: '今天', prac: '练习', books: '词书', all: '全部', modes: '练习方式', info: '资料', addBook: '加词书', back: '返回', more: '更多', streak: '连续 {n} 天', firstDay: '今天开始',
     auto: '自动朗读', autoOn: '自动朗读开着，点一下关', autoOff: '自动朗读关着，点一下开', autoD: '每道题读一遍。题目里没写出单词的，等答完再读；听音选义和听写不管开关都会读', sound: '发音',
     easy: '太简单', hint: '提示', reveal: '看答案', go: '继续', next: '下一词', check: '检查', skip: '跳过', retype: '重打一遍', play: '播放', done: '完成', undo: '撤销', cancel: '取消',
@@ -916,6 +921,11 @@ const TEXT = {
     cmdOpen: '打开单词', cmdLearn: '单词：新学一组', cmdReview: '单词：复习', cmdImport: '单词：导入词书',
   },
   en: {
+    w_make: 'Have AI make one', w_emptyD: 'Import a list, pick an exam list, or choose "Add word book" and have AI make one.', 'e.novault': 'Open a vault first. Word books are kept in it.', 'e.notready': 'Your word books are still loading. Try again in a moment.', w_ask: 'What do you want to learn? One sentence is enough; you can attach a note or a PDF', w_name: 'New word list', w_renew: 'New word list', w_chat: 'Chat', w_list: 'Word list', w_on: '{n} selected', w_known: '{n} already learned, skipped', w_busy: 'Adding words, {n} so far', w_ai: 'Not in the dictionary, written by AI',
+    w_open: 'Open word book', w_more: 'Add {n} new words', w_saving: 'Saving…', w_saved: 'Saved as "{b}"', w_added: 'Added {n} words to "{b}"', w_notSaved: 'That change was not saved. Try again.', w_stale: "The word list can't be read right now; showing the last one.",
+    w_noneT: 'No word list yet', w_noneD: 'Say what you want to learn and the words show up here.', w_noChat: 'Choose Words mode in Tangu and the word list shows up here.', w_errT: "Can't open the word list", w_e_unavailable: 'The engine is not answering. It will try again in a moment.', w_e_damaged: 'The word list file cannot be read. It was left as it is. Choose New word list to start another.', w_e_newer: 'This word list was written by a newer version of the plugin. Update the plugin first.', w_e_disabled: 'The engine part of the Words plugin is off. Turn it on in the plugin settings.',
+    w_off: 'Words mode is not available right now. Check that the engine is connected and the plugin is on.', w_rest: '{n} more', w_gone: 'This word list is gone.', w_cant: "Can't be read right now. Try again in a moment.", w_noBooks: 'No word books yet', w_nb: 'My words', w_keep: 'Add to My words', w_kept: 'Added {w} to "{b}"', w_in: 'In "{b}"', w_noUse: 'No words with meanings in this book yet',
+    w_todo: 'to study today', w_streak: '{n} days in a row', w_start: 'Start today', w_see: 'Show meaning', w_next: 'Another one', w_l_list: 'Changing the word list', w_l_add: 'Added {n} words', w_l_del: 'removed {n} words', w_l_card1: 'Looking at "{w}"', w_l_card: 'Card for "{w}"',
     app: 'Words', learn: 'New', review: 'Review', todo: 'words', today: 'Today', prac: 'Practice', books: 'Word books', all: 'All', modes: 'Practice types', info: 'Details', addBook: 'Add word book', back: 'Back', more: 'More', streak: '{n}-day streak', firstDay: 'Starts today',
     auto: 'Read aloud', autoOn: 'Reading aloud is on. Click to turn it off', autoOff: 'Reading aloud is off. Click to turn it on', autoD: 'Reads each word once. If the question does not show the word, it waits until you answer; listening and dictation always play', sound: 'Pronunciation',
     easy: 'Too easy', hint: 'Hint', reveal: 'Show answer', go: 'Continue', next: 'Next word', check: 'Check', skip: 'Skip', retype: 'Type it again', play: 'Play', done: 'Done', undo: 'Undo', cancel: 'Cancel',
@@ -2095,6 +2105,32 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
  .vw-grid{grid-template-columns:minmax(0,1fr)}.vw-p.wide{grid-column:auto}.vw-p{padding:14px 18px 16px}.vw-rate{column-gap:10px}.vw-fg{gap:12px 26px}
  .vw-tools,.vw-addrow,.vw-list{padding-left:18px;padding-right:18px}.vw-wr{grid-template-columns:minmax(90px,1fr) minmax(0,1.6fr) 30px;gap:10px;padding:0 4px}.vw-wr span{display:none}
 }
+/* ── 单词模式：词单、词卡、小组件 ── */
+.vw-wrapv{position:relative;height:100%;width:100%}
+.vw-dockchat{position:absolute;top:48px;left:14px;bottom:14px;right:14px;transition:right var(--duration-slow,.25s) var(--ease-surface,cubic-bezier(.22,1,.36,1))}
+.vw-wrapv[data-mk=list] .vw-dockchat{right:calc(100% - 14px - max(330px,38%))}
+.vw-mk{position:absolute;top:48px;right:14px;bottom:14px;left:calc(28px + max(330px,38%));display:flex;flex-direction:column;padding:16px 20px 0}.vw-wrapv[data-mk=ask] .vw-mk{visibility:hidden;opacity:0;translate:14px 0}.vw-mk{transition:opacity var(--duration-base,.2s) var(--ease-calm,cubic-bezier(.33,1,.68,1)),translate var(--duration-slow,.25s) var(--ease-surface,cubic-bezier(.22,1,.36,1))}
+.vw .vw-mt{display:none;width:200px}
+@container vocab (max-width:760px){.vw-wrapv[data-mk=list] .vw-mt{display:flex}.vw-mk{left:14px}.vw-wrapv[data-mt=chat] .vw-mk{visibility:hidden}}
+.vw-wrapv[data-narrow][data-mk=list] .vw-dockchat{right:14px}.vw-wrapv[data-narrow][data-mt=list] .vw-dockchat{visibility:hidden}
+.vw-side{display:flex;flex-direction:column;padding:12px 16px 0;background:transparent}
+.vw-wlt{flex:none;display:flex}.vw .vw-wln{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:20px;font-weight:650;letter-spacing:-.01em;padding:0;height:30px;border-radius:var(--radius-xs)}.vw-wln::placeholder{color:var(--text-faint)}
+.vw-wls{flex:1;min-height:0;overflow:auto;scrollbar-width:none;margin:8px -10px 0}
+.vw-wl{position:relative;display:grid;grid-template-columns:16px minmax(96px,1.1fr) minmax(100px,1.1fr) minmax(0,2fr);gap:2px 16px;align-items:center;min-height:50px;padding:7px 10px;border-radius:var(--radius-sm);cursor:pointer}.vw-wl:hover{background:var(--overlay-light)}
+.vw-wl input{position:absolute;opacity:0;pointer-events:none}.vw-wl>u{display:grid;place-items:center;width:16px;height:16px;border-radius:var(--radius-xs);background:var(--overlay-medium);color:transparent;text-decoration:none;transition:background var(--duration-fast,.15s),color var(--duration-fast,.15s)}.vw-wl input:checked+u{background:var(--accent-ink);color:var(--bg-card)}.vw-wl:has(input:focus-visible)>u{outline:1.5px solid var(--vw-line);outline-offset:2px}
+.vw-wl>span{transition:opacity var(--duration-fast,.15s);min-width:0}.vw-wl:has(input:not(:checked))>span{opacity:.45}.vw-wl .w b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.vw-wl small{display:block;color:var(--text-faint);font-size:var(--ui-font-caption)}.vw-wl .e{color:var(--text-muted);font-size:var(--ui-font-meta);line-height:1.5}.vw-wl .e b{font-weight:600;color:var(--text)}
+.vw-wl[data-new]{animation:vw-up var(--duration-base,.2s) var(--ease-calm,cubic-bezier(.33,1,.68,1))}.vw-wl[data-out]{opacity:0;transition:opacity var(--duration-fast,.15s);pointer-events:none}
+.vw-wlf{flex:none;display:flex;align-items:center;gap:10px;min-height:62px;color:var(--text-muted)}.vw-wlf .sp{flex:1}.vw-wlf i{font-style:normal;color:var(--text-faint);margin-left:12px}.vw-wl0{text-align:center;max-width:260px}.vw-wl0 b{font-weight:600}.vw-wl0 p{margin:4px 0 0}
+.vw-side .vw-wl,.vw-mk[data-slim] .vw-wl{grid-template-columns:16px minmax(0,1fr) minmax(0,1.2fr)}.vw-side .vw-wl .e{display:none}
+.vwc{container:vwc/inline-size;height:auto;background:transparent;font-size:var(--ui-font-body)}.vwc[data-full]{height:100%}.vwc-no{margin:4px 0;min-height:20px}
+.vwc .hd{display:flex;align-items:center;gap:4px;margin-bottom:4px}.vwc .hd .sp{flex:1}.vwc small{color:var(--text-faint);font-size:var(--ui-font-meta)}
+.c-list .tt{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}.c-list .tt b{font-size:15px;font-weight:600}.c-list .ln{display:flex;gap:12px;line-height:26px}.c-list .ln b{flex:0 0 min(120px,40%);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-list .ln span{color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-list .ac{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.c-one .hd>b{font-size:20px;font-weight:650;letter-spacing:-.01em}.c-one p{margin:4px 0 2px;color:var(--text-muted)}.c-one p b{color:var(--text);font-weight:600}
+.c-today{display:flex;flex-direction:column;justify-content:space-between;gap:8px}.vwc .nums{display:flex;gap:4px}.vwc .nums button{flex:1;min-width:0;padding:6px 10px;border-radius:var(--radius-sm)}.vwc .nums button:hover{background:var(--overlay-light)}.vwc .nums b{display:block;font-size:32px;line-height:1.15;font-weight:620;color:var(--accent-ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}.vwc .nums span{color:var(--text-muted);font-size:var(--ui-font-meta)}
+.c-today .wk{display:flex;align-items:center;gap:5px;padding:0 10px 4px;color:var(--text-muted);font-size:var(--ui-font-meta)}.c-today .wk i{width:8px;height:8px;border-radius:50%;background:var(--overlay-medium)}.c-today .wk i[data-d]{background:var(--accent-ink)}.c-today .wk span{margin-left:auto}
+.c-word{display:flex;gap:14px}.c-word .tx{position:relative;flex:1;min-width:0;padding:2px 4px;display:flex;flex-direction:column}.c-word .hd b{font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.015em}.c-word .mn{margin-top:auto;padding:6px 28px 4px 0;line-height:1.5}.c-word .mn[data-new]{animation:vw-up var(--duration-base,.2s) var(--ease-calm,cubic-bezier(.33,1,.68,1))}.c-word .mn p{margin:3px 0 0;color:var(--text-muted);font-size:var(--ui-font-meta);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.c-word .nx{position:absolute;right:0;bottom:2px}
+.c-word img{flex:none;width:42%;height:100%;object-fit:cover;border-radius:var(--radius-sm)}@container vwc (max-width:300px){.c-word img{display:none}}
+.c-books{display:flex;flex-direction:column;gap:2px;overflow:auto;scrollbar-width:none}.vwc.c-books button{display:grid;grid-template-columns:1fr auto;gap:5px 10px;width:100%;padding:6px 8px;border-radius:var(--radius-sm)}.vwc.c-books button:hover{background:var(--overlay-light)}.vwc .vw-bar{grid-column:1/-1}
 /* 动画：关键帧在这里，什么时候挂由 motion.js 定。只写 from，终点就是元素本来的样子；每次变的量用自定义属性传 */
 @property --vw-mix{syntax:'<percentage>';inherits:false;initial-value:0%}
 @property --vw-ov{syntax:'<color>';inherits:false;initial-value:transparent}
@@ -2449,6 +2485,284 @@ function mountMotion(main) {
   }
 }
 
+// ── 单词模式：对话里出词单 ────────────────────────────────────────────────
+// 词单由引擎半存（tangu-plugins/vocab，一条对话一份），这里只读它、勾选、改名，和把它存成词书。对话本身是 Forsion 的。
+const MODE = 'words'
+const canWords = () => !!(ctx.tangu?.request && (ctx.tangu.chatModeLock || ctx.tangu.startChatMode))
+async function eng(path, body) {
+  const r = await ctx.tangu.request('vocab', path, body ? { method: 'POST', body } : undefined)
+  if (r?.error) throw Object.assign(new Error(String(r.error)), { code: String(r.error) })
+  return r
+}
+/** 等词书和词典读好；没有笔记库、版本太旧就说原因。 */
+async function booksReady() {
+  wake(); for (let i = 0; i < 100 && S.phase === 'loading'; i++) await wait(100)
+  if (S.phase !== 'ready') throw S.error || core.fail(S.phase === 'novault' ? 'novault' : 'notready')
+  await loadDict()
+}
+
+// 会话 → 它的词单。有人看着才去读：Agent 在忙时一秒一次，停下来时再读一次。
+const WL = new Map()
+const wl = (sid) => { if (!WL.has(sid)) WL.set(sid, { sid, list: null, err: '', asked: false, busy: false, saving: false, subs: new Set(), seq: 0, got: 0, stop: null }); return WL.get(sid) }
+const paintWl = (w) => { for (const f of [...w.subs]) f() }
+/** 晚发的先回来就以晚发的为准：正在勾选时，之前那次读到的旧样子不能盖回来。 */
+async function fetchWl(w, job) {
+  const n = ++w.seq
+  try { const { list } = await job(); if (n < w.got) return false; w.got = n; w.list = list; w.err = '' } catch (e) { if (n < w.got) return false; w.err = e?.code || 'unavailable'; if (!w.asked) w.list = null }
+  w.asked = true; paintWl(w); return !w.err
+}
+const pullWl = (w) => fetchWl(w, () => eng(`/list/${encodeURIComponent(w.sid)}`))
+const postWl = (w, what, body) => fetchWl(w, () => eng(`/list/${encodeURIComponent(w.sid)}/${what}`, body))
+function followWl(sid, f) {
+  const w = wl(sid); w.subs.add(f)
+  if (w.subs.size === 1) {
+    let timer = 0
+    const at = (s) => { const b = !!s && !['idle', 'done', 'error'].includes(s.phase); if (b === w.busy) return; w.busy = b; clearInterval(timer); if (b) timer = setInterval(() => void pullWl(w), 1000); void pullWl(w) }
+    const off = ctx.tangu.subscribeAgentStatus?.(at, sid); w.stop = () => { off?.(); clearInterval(timer); w.busy = false }
+    at(ctx.tangu.agentStatus?.(sid)); void pullWl(w)
+  } else if (w.asked) queueMicrotask(f)
+  void loadDict().then(() => { if (w.subs.has(f)) f() })
+  return () => { if (w.subs.delete(f) && !w.subs.size) { w.stop?.(); w.stop = null } }
+}
+
+/** 英语音标以词典为准；词典里没有的标出来。 */
+const rowOf = (l, r) => { const d = l.lang === 'en' ? dict(r.id) : null; return { ...r, lang: l.lang, ph: d?.ph || r.ph, ai: l.lang === 'en' && !!dictMap?.size && !d } }
+const ticked = (l) => l.rows.filter((r) => !r.off)
+const senseOf = (r) => `${r.pos} ${r.m}`.trim()
+const asWord = (r) => ({ w: r.w, mean: senseOf(r), ph: r.ph, ex: r.ex })
+const phOf = (r) => (r.ph ? (r.lang === 'ja' ? r.ph : `/${r.ph}/`) : '')
+const markEx = (r) => { const [a, w, z] = core.splitEx(r.ex, core.splitArt(r.lang, r.w).w); return `${esc(a)}${w ? `<b>${esc(w)}</b>` : ''}${esc(z || '')}` }
+/** 这份词单存成过的那本，还在才算。 */
+const savedIn = (l) => (l?.saved && l.saved.root === root() && S.phase === 'ready' ? book(l.saved.path) : null)
+
+/** 往已有的词书后面加词，书里有的跳过。 */
+async function addTo(b, rows) {
+  const home = S.home, more = rows.filter((x) => !b.byId.has(core.kid(b.lang, x.w))).map((x) => ({ ...x, row: core.rid(Math.random) })), ids = more.map((x) => core.kid(b.lang, x.w)); if (!more.length) return 0
+  await navigator.locks.request(LOCK, async () => {
+    if (root() !== home) throw core.fail('vault')
+    // 回调只看给它的表：落盘时宿主可能在新内容上重放一遍
+    if (!ctx.databases.mutate(b.path, (d) => core.addRows(d, b.map, more, [], uiLang())) && !ids.every((id) => book(b.path)?.byId.has(id))) throw core.fail('write')
+    if (!(await wordsOnDisk(b, ids, home))) throw core.fail('write')
+  })
+  return more.length
+}
+async function saveWl(w) {
+  if (w.saving || !w.list) return
+  w.saving = true; paintWl(w)
+  try {
+    await booksReady()
+    const l = w.list, rows = ticked(l).map((r) => asWord(rowOf(l, r))), b = savedIn(l); if (!rows.length) return
+    if (b) { const n = await addTo(b, rows); say(t('w_added', { n, b: b.name }), { key: 'vocab' }) }
+    else {
+      const path = await createBook({ name: l.name || t('w_name'), lang: l.lang, words: rows })
+      if (!(await postWl(w, 'saved', { path, root: root() }))) w.list = { ...w.list, saved: { path, root: root() } }
+      say(t('w_saved', { b: book(path)?.name || l.name }), { key: 'vocab' })
+    }
+  } catch (e) { say(errText(e), { level: 'warning', key: 'vocab' }) } finally { w.saving = false; paintWl(w) }
+}
+
+// ── 词单的样子：单词 Space 里、Tangu 右侧、对话里的卡片，都从同一份读 ──
+/** 一份能勾选的词单，画进 box。返回收尾函数。 */
+function mountWl(box, sid) {
+  const w = wl(sid), rows = new Map(); let shape = '', fresh = true, dead = false // fresh：第一次画，行不做进场；dead：收掉了，排在后面的重画不许再动 box
+  const doneLine = (l) => `<span class="vw-num">${t('w_on', { n: ticked(l).length })}${l.known.length ? `<i>${t('w_known', { n: l.known.length })}</i>` : ''}</span>`
+  const button = (l) => {
+    const b = savedIn(l), more = b ? ticked(l).filter((r) => !b.byId.has(r.id)).length : 0
+    if (b && !more) return `<button class="vw-btn fill lg" data-wl="book">${t('w_open')}</button>`
+    return `<button class="vw-pri" data-wl="save" ${w.saving || w.busy || !ticked(l).length ? 'disabled' : ''}>${w.saving ? t('w_saving') : b ? t('w_more', { n: more }) : t('saveBook')}</button>`
+  }
+  const rowHtml = (r) => { return `<input type="checkbox" data-tick="${esc(r.id)}" aria-label="${esc(r.w)}"><u>${ic('check', 12)}</u><span class="w"><b lang="${r.lang}">${esc(r.w)}</b><small>${esc(phOf(r))}</small></span><span class="m">${esc(senseOf(r))}${r.ai ? `<small>${t('w_ai')}</small>` : ''}</span><span class="e" lang="${r.lang}">${markEx(r)}</span>` }
+  /** 一行一个节点，认词不认位置：别的行加进来、去掉、改了意思，这一行都不重画，勾选的动画也不断。 */
+  function drawRows(list, l) {
+    const now = new Set(l.rows.map((r) => r.id)); let at = null
+    for (const [id, n] of rows) if (!now.has(id)) { rows.delete(id); n.dataset.out = ''; setTimeout(() => n.remove(), 160) }
+    for (const r0 of l.rows) {
+      const r = rowOf(l, r0), html = rowHtml(r); let n = rows.get(r.id)
+      if (!n) { n = document.createElement('label'); n.className = 'vw-wl'; if (!fresh) n.dataset.new = ''; rows.set(r.id, n) }
+      if (n._was !== html) { n.innerHTML = html; n._was = html; icons(n) }
+      n.firstChild.checked = !r.off
+      if ((at ? at.nextSibling : list.firstChild) !== n && !n.isConnected) list.insertBefore(n, at ? at.nextSibling : list.firstChild)
+      at = n
+    }
+    fresh = false
+  }
+  function draw() {
+    if (dead) return
+    const l = w.list
+    if (!l || !l.rows.length) {
+      const [head, line] = w.err ? [t('w_errT'), t(TEXT.zh[`w_e_${w.err}`] ? `w_e_${w.err}` : 'w_e_unavailable')] : !w.asked ? ['', ''] : [t('w_noneT'), t('w_noneD')]
+      if (shape !== 'none') { box.innerHTML = '<div class="vw-mid2"><div class="vw-wl0"><b></b><p class="vw-mut"></p></div></div>'; shape = 'none'; rows.clear(); fresh = false }
+      box.querySelector('.vw-wl0 b').textContent = head; box.querySelector('.vw-wl0 p').textContent = line; return
+    }
+    if (shape !== 'list') { box.innerHTML = `<div class="vw-wlt"><input class="vw-wln" data-wln spellcheck="false" aria-label="${esc(t('name'))}" placeholder="${esc(t('w_name'))}"></div><div class="vw-wls"></div><div class="vw-wlf"><span class="st"></span><span class="sp"></span><span class="bt"></span></div>`; shape = 'list' }
+    const name = box.querySelector('[data-wln]'); if (document.activeElement !== name) name.value = l.name
+    drawRows(box.querySelector('.vw-wls'), l)
+    box.querySelector('.st').innerHTML = w.err ? esc(t('w_stale')) : w.busy ? `<span class="vw-num">${t('w_busy', { n: l.rows.length })}</span>` : doneLine(l)
+    const bt = box.querySelector('.bt'), b = button(l); if (bt._was !== b) { bt.innerHTML = b; bt._was = b }
+  }
+  const onChange = (e) => {
+    const id = e.target.dataset?.tick
+    if (id) { const on = e.target.checked, r = w.list?.rows.find((x) => x.id === id); if (!r) return; w.list = { ...w.list, rows: w.list.rows.map((x) => (x === r ? { ...x, off: on ? undefined : true } : x)) }; paintWl(w); void postWl(w, 'tick', { id, on }).then((ok) => { if (!ok) { say(t('w_notSaved'), { level: 'warning', key: 'vocab' }); void pullWl(w) } }) }
+    if (e.target.matches?.('[data-wln]')) { const v = core.clean(e.target.value); if (!v) { e.target.value = w.list?.name || ''; return } if (v !== w.list?.name) void postWl(w, 'rename', { name: v }).then((ok) => { if (!ok) { say(t('w_notSaved'), { level: 'warning', key: 'vocab' }); void pullWl(w) } }) }
+  }
+  const onClick = (e) => { const a = e.target.closest('[data-wl]')?.dataset.wl; if (a === 'save') void saveWl(w); if (a === 'book') openSaved(w) }
+  const onKey = (e) => { if (e.target.matches?.('[data-wln]') && e.key === 'Enter' && !e.isComposing) e.target.blur() }
+  box.addEventListener('change', onChange); box.addEventListener('click', onClick); box.addEventListener('keydown', onKey)
+  const off = followWl(sid, draw); listeners.add(draw); wake(); draw()
+  return () => { dead = true; off(); listeners.delete(draw); for (const [k, f] of [['change', onChange], ['click', onClick], ['keydown', onKey]]) box.removeEventListener(k, f); box.replaceChildren() }
+}
+const openSaved = (w) => { const b = savedIn(w.list); if (b) openIn('words', b.path) }
+/** 去单词 Space 的某一页。 */
+const openIn = (page, path) => void whenReady(() => { if (page === 'learn') return void begin('new'); if (page === 'review') return void begin('review'); if (path) Object.assign(W, { path, q: '', f: 'all', adding: false }); goto(page) })
+
+// ── 单词 Space 里的「让 AI 出一本」：左边对话，右边词单 ──
+const Make = { sid: '', tab: 'chat', live: null }
+/** 对话挂在 .vw 外面的 dock 里：.vw 里给按钮、输入框定的样式不能落到 Forsion 的对话上。 */
+function mountMake(wrap, main) {
+  const dock = document.createElement('div'); dock.className = 'vw-dockchat'; wrap.append(dock)
+  let off = null, on = null, sid = ''
+  const side = () => main.querySelector('.vw-mk')
+  const draw = () => {
+    const has = !!(sid && wl(sid).list?.rows.length); wrap.dataset.mk = has ? 'list' : 'ask'; wrap.dataset.mt = has ? Make.tab : 'chat'
+    for (const b of main.querySelectorAll('[data-mt]')) b.toggleAttribute('data-on', b.dataset.mt === wrap.dataset.mt)
+  }
+  const attach = (id) => { if (id === sid) return; off?.(); on?.(); sid = Make.sid = id; Make.tab = 'chat'; const n = side(); if (n) off = mountWl(n, id); on = followWl(id, draw); draw() }
+  const chat = ctx.tangu.mountChat(dock, { mode: MODE, onSession: attach })
+  draw()
+  return (Make.live = { draw, renew: () => void chat.renew?.(), dispose() { Make.live = null; Make.sid = ''; off?.(); on?.(); chat.dispose(); dock.remove(); delete wrap.dataset.mk; delete wrap.dataset.mt } })
+}
+async function openMaker() {
+  if (ctx.tangu.chatModeLock) { ctx.openView('main'); return goto('make') }
+  const r = await ctx.tangu.startChatMode(MODE).catch(() => null); if (!r?.ok) say(t('w_off'), { level: 'warning', key: 'vocab' }) // 还不能锁定模式的版本：去 Tangu 里开一条
+}
+/** 从对话里的卡片打开整份词单：已经在单词 Space 里并排着就不另开。 */
+function showWl(sid) { if (Make.live && Make.sid === sid) { Make.tab = 'list'; Make.live.draw(); return } ctx.openView('list', { location: 'right', params: { sessionId: sid } }) }
+
+// ── 词卡和小组件 ──
+const SIDOK = /^[A-Za-z0-9_-]{1,128}$/, IDOK = /^[a-z]{2}:[^\n]{1,80}$/
+/** 生词本：每种语言一本，按名字认。 */
+const nbNames = (lang) => ['zh', 'en'].map((u) => `${TEXT[u].w_nb}${lang === 'en' ? '' : ` · ${L(lang)[u]}`}`)
+const holding = (id) => S.books.find((b) => b.byId.has(id)) || null
+async function keepWord(r) {
+  await booksReady(); const had = holding(r.id); if (had) return had
+  const names = nbNames(r.lang), b = S.books.find((x) => x.lang === r.lang && names.includes(x.name)), row = asWord(rowOf({ lang: r.lang }, r))
+  if (b) { await addTo(b, [row]); return b }
+  return book(await createBook({ name: names[uiLang() === 'en' ? 1 : 0], lang: r.lang, words: [row] }))
+}
+/** 卡片的盒子：在对话里按内容高，在主页和仪表盘里占满给它的格子。 */
+function cardBox(el, surface, cls, paint) {
+  const box = document.createElement('div'); box.className = `vw vwc ${cls}`; const full = ['home', 'dashboard'].includes(surface); if (full) el.style.height = '100%'; box.toggleAttribute('data-full', full); el.append(box)
+  const draw = () => { box.innerHTML = paint(); icons(box) }
+  return [box, draw]
+}
+const needBooks = (f) => () => (S.phase === 'ready' && S.books.length ? f() : `<p class="vw-mut vwc-no">${S.phase === 'loading' ? '' : t('w_noBooks')}</p>`)
+/** 今日一词：正在背的那本里，记错过的先来，每天换一个；点「换一个」往后翻。 */
+const Day = { shift: 0 }
+function dayWord() {
+  const b = book(); if (!b) return null
+  const l = b.words.filter((x) => core.usable(x)), k = l.filter((x) => (S.cards.get(x.id)?.miss || 0) > 0).sort((x, y) => S.cards.get(y.id).miss - S.cards.get(x.id).miss), list = k.length ? k : l
+  return list.length ? list[([...today()].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) + Day.shift) % list.length] : null
+}
+const CARD = {
+  list: {
+    title: ['词单', 'Word list'], sizes: ['md', 'wide', 'lg'], tool: ['word_list', (r) => (SIDOK.test(r.list) ? { list: r.list } : null)],
+    mount(el, w) {
+      const sid = w.params.list; if (!SIDOK.test(sid)) throw new Error('bad params')
+      const x = wl(sid), [box, draw] = cardBox(el, w.surface, 'c-list', () => {
+        const l = x.list; if (!l) return `<p class="vw-mut vwc-no">${!x.asked ? '' : t(x.err ? 'w_cant' : 'w_gone')}</p>`
+        const on = ticked(l), b = savedIn(l), more = b ? on.filter((r) => !b.byId.has(r.id)).length : on.length
+        return `<div class="tt"><b>${esc(l.name || t('w_name'))}</b><small class="vw-num">${t('words', { n: on.length })}</small></div>${on.slice(0, 3).map((r) => `<div class="ln"><b lang="${l.lang}">${esc(r.w)}</b><span>${esc(senseOf(r))}</span></div>`).join('')}${on.length > 3 ? `<div class="ln"><span>${t('w_rest', { n: on.length - 3 })}</span></div>` : ''}<div class="ac"><button class="vw-btn fill" data-c="open">${t('w_list')}</button>${b && !more ? `<button class="vw-btn fill" data-c="book">${t('w_open')}</button>` : `<button class="vw-btn fill" data-c="save" ${x.saving || x.busy || !on.length ? 'disabled' : ''}>${x.saving ? t('w_saving') : b ? t('w_more', { n: more }) : t('saveBook')}</button>`}</div>`
+      })
+      box.addEventListener('click', (e) => { const c = e.target.closest('[data-c]')?.dataset.c; if (c === 'open') showWl(sid); if (c === 'save') void saveWl(x); if (c === 'book') openSaved(x) })
+      const off = followWl(sid, draw); listeners.add(draw); wake(); draw()
+      return () => { off(); listeners.delete(draw); box.remove() }
+    },
+  },
+  word: {
+    title: ['词卡', 'Word card'], sizes: ['md', 'wide'], tool: ['word_card', (r) => (IDOK.test(r.id) ? { id: r.id } : null)],
+    mount(el, w) {
+      const id = w.params.id; if (!IDOK.test(id)) throw new Error('bad params')
+      let x = null, busy = false, asked = false, gone = false; try { const r = JSON.parse(w.call.result); if (r.id === id) x = r } catch { /* 钉在别处的没有这次调用，下面去读 */ }
+      const [box, draw] = cardBox(el, w.surface, 'c-one', () => {
+        if (!x) return `<p class="vw-mut vwc-no">${asked ? t('w_cant') : ''}</p>`
+        const r = rowOf(x, x), b = S.phase === 'ready' ? holding(id) : null
+        return `<div class="hd"><b lang="${r.lang}">${esc(r.w)}</b>${env.voice(r.lang) ? `<button class="vw-btn sq" data-c="say" aria-label="${t('play')}">${ic('volume', 15)}</button>` : ''}<small>${esc(phOf(r))}</small><span class="sp"></span>${b ? `<small class="in">${t('w_in', { b: esc(b.name) })}</small>` : `<button class="vw-btn fill" data-c="keep" ${busy ? 'disabled' : ''}>${t('w_keep')}</button>`}</div><div>${esc(senseOf(r))}</div>${r.ex ? `<p lang="${r.lang}">${markEx(r)}</p>` : ''}`
+      })
+      box.addEventListener('click', async (e) => {
+        const c = e.target.closest('[data-c]')?.dataset.c
+        if (c === 'say') speak(x.w, L(x.lang).tag)
+        if (c === 'keep' && !busy) { busy = true; draw(); try { const b = await keepWord(x); say(t('w_kept', { w: x.w, b: b?.name || '' }), { key: 'vocab' }) } catch (err) { say(errText(err), { level: 'warning', key: 'vocab' }) } busy = false; if (!gone) draw() }
+      })
+      listeners.add(draw); wake(); draw(); void loadDict().then(() => { if (!gone) draw() })
+      eng(`/word/${encodeURIComponent(id)}`).then((r) => { if (r.word) x = r.word }, () => {}).then(() => { asked = true; if (!gone) draw() })
+      return () => { gone = true; listeners.delete(draw); box.remove() }
+    },
+  },
+  today: {
+    title: ['单词 · 今天', 'Words · Today'], sizes: ['sm', 'md', 'wide'], lib: true,
+    mount: (el, w) => liveCard(el, w, 'c-today', () => { const c = counts(), week = Array.from({ length: 7 }, (_, i) => core.addDays(today(), i - 6)); return `<div class="nums"><button data-go="learn"><b>${fmt(c.new)}</b><span>${t('learn')}</span></button><button data-go="review"><b>${fmt(c.review)}</b><span>${t('review')}</span></button></div><div class="wk">${week.map((d) => `<i ${S.days.has(d) ? 'data-d' : ''}></i>`).join('')}<span>${c.streak ? t('w_streak', { n: c.streak }) : t('w_start')}</span></div>` }),
+    data() { const c = counts(); return { layout: 'stat', value: fmt(c.new + c.review), unit: t('todo'), label: t('w_todo'), delta: `${t('learn')} ${fmt(c.new)} · ${t('review')} ${fmt(c.review)}`, tone: 'muted' } },
+  },
+  daily: {
+    title: ['今日一词', 'Word of the day'], sizes: ['md', 'wide', 'lg'], lib: true,
+    mount(el, w) {
+      let open = false
+      return liveCard(el, w, 'c-word', () => { const x = dayWord(); if (!x) return `<p class="vw-mut vwc-no">${t('w_noUse')}</p>`; const f = picFor(x), src = f && picSrc(f); return `<div class="tx"><div class="hd"><b lang="${x.lang}">${esc(disp(x))}</b>${env.voice(x.lang) ? `<button class="vw-btn sq" data-c="say" aria-label="${t('play')}">${ic('volume', 15)}</button>` : ''}</div><small>${esc(x.ph ? (x.lang === 'ja' ? x.ph : `/${x.ph}/`) : '')}</small>${open ? `<div class="mn" data-new><div>${esc(x.m.slice(0, 2).map(sense).join('；'))}</div><p lang="${x.lang}">${exMark(x)}</p></div>` : `<div class="mn"><button class="vw-btn fill" data-c="open">${t('w_see')}</button></div>`}<button class="vw-btn sq nx" data-c="next" title="${t('w_next')}" aria-label="${t('w_next')}">${ic('refresh', 14)}</button></div>${src ? `<img src="${esc(src)}" alt="" draggable="false">` : ''}` },
+        (c, draw) => { const x = dayWord(); if (!x) return; if (c === 'say') speak(disp(x), L(x.lang).tag); if (c === 'open') { open = true; draw() } if (c === 'next') { Day.shift++; open = false; draw() } })
+    },
+    data() { const x = dayWord(); if (!x) return { layout: 'list', rows: [], empty: t('w_noUse') }; return { layout: 'item', title: disp(x), text: [x.m.slice(0, 2).map(sense).join('；'), x.ex].filter(Boolean).join('\n'), source: book().name } },
+  },
+  books: {
+    title: ['词书进度', 'Word book progress'], sizes: ['md', 'wide', 'lg'], lib: true,
+    mount: (el, w) => liveCard(el, w, 'c-books', () => S.books.slice(0, 6).map((b) => { const n = b.words.length, a = learnedOf(b); return `<button data-book="${esc(b.path)}"><span>${esc(b.name)}</span><small class="vw-num">${fmt(a)} / ${fmt(n)}</small>${bar(n ? a / n : 0)}</button>` }).join('')),
+    data: () => ({ layout: 'list', rows: S.books.slice(0, 6).map((b) => ({ id: b.path, title: b.name, meta: `${fmt(learnedOf(b))} / ${fmt(b.words.length)}` })) }),
+  },
+}
+const exMark = (x) => { const [a, w, z] = core.splitEx(x.ex || '', x.w); return `${esc(a)}${w ? `<b>${esc(w)}</b>` : ''}${esc(z || '')}` }
+/** 主页和仪表盘上的三张：跟着词书和进度走，点了去单词 Space。 */
+function liveCard(el, w, cls, paint, act) {
+  const [box, draw] = cardBox(el, w.surface, cls, needBooks(paint))
+  box.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.go) openIn(d.go); if (d.book) openIn('words', d.book); if (d.c) act?.(d.c, draw) })
+  box.addEventListener('error', picBroken, true)
+  listeners.add(draw); wake(); draw(); return () => { listeners.delete(draw); box.remove() }
+}
+function installWords() {
+  if (canWords()) {
+    ctx.tangu.registerChatMode?.({ id: MODE, icon: 'languages', process: 'folded', composer: { placeholder: { zh: TEXT.zh.w_ask, en: TEXT.en.w_ask } }, surround: { side: { view: 'list' } } })
+    ctx.registerView({
+      id: 'list', title: { zh: '词单', en: 'Word list' }, icon: 'languages', layout: { minWidth: 300, preferredWidth: 430 },
+      mount(el, view) {
+        const box = document.createElement('div'); box.className = 'vw vw-side'; el.append(box); let off = null, sid = null
+        const follow = () => { const id = view?.getParams?.()?.sessionId, next = SIDOK.test(id) ? id : ''; if (next === sid) return; off?.(); off = null; sid = next; if (sid) off = mountWl(box, sid); else box.innerHTML = `<div class="vw-mid2"><div class="vw-wl0"><b>${t('w_noneT')}</b><p class="vw-mut">${t('w_noChat')}</p></div></div>` }
+        const un = view?.onParamsChanged?.(follow); follow()
+        return () => { un?.(); off?.(); box.remove() }
+      },
+    })
+    ctx.registerToolLabel?.({
+      tool: ['word_list', 'word_card'],
+      describe({ tool, args, result, phase, locale }) {
+        const T = (k, v) => (TEXT[locale] || TEXT.zh)[k].replace(/\{(\w+)\}/g, (_, x) => String(v?.[x] ?? '')), run = phase === 'running'
+        if (tool === 'word_card') return typeof args?.word === 'string' ? { text: T(run ? 'w_l_card1' : 'w_l_card', { w: args.word.slice(0, 60) }) } : null
+        let r = {}; try { r = JSON.parse(result) } catch { /* 还没有结果，或者没成 */ }
+        const bits = [r.added && T('w_l_add', { n: r.added }), r.removed && T('w_l_del', { n: r.removed })].filter(Boolean)
+        return { text: run || !bits.length ? T('w_l_list') : bits.join(locale === 'en' ? ', ' : '，') }
+      },
+    })
+    ctx.registerCommand({ id: 'vocab-make', title: () => t('w_make'), keywords: 'words ai generate list 单词 词书 出词 生成', run: () => void (ctx.tangu.chatModeLock ? whenReady(openMaker) : openMaker()) })
+  }
+  for (const [id, c] of Object.entries(CARD)) {
+    if (c.tool && !canWords()) continue
+    ctx.registerWidget?.({
+      id, title: { zh: c.title[0], en: c.title[1] }, sizes: c.sizes, mount: (el, w) => c.mount(el, w), ...(c.lib ? { library: { params: {} } } : {}),
+      ...(c.tool ? { tools: [{ tool: c.tool[0], params: (call) => c.tool[1](JSON.parse(call.result)) }] } : {}),
+      ...(c.data ? { async data() { await booksReady().catch((e) => { if (S.phase !== 'novault') throw e }); return S.phase === 'ready' && S.books.length ? c.data() : { layout: 'list', rows: [], empty: t('w_noBooks') } } } : {}),
+    })
+  }
+  // 只交数据的那几处不会自己更新：数变了告诉宿主再来取一次
+  let was = '', timer = 0
+  listeners.add(() => { clearTimeout(timer); timer = setTimeout(() => { if (S.gone || S.phase !== 'ready') return; const c = counts(), now = JSON.stringify([c.new, c.review, c.streak, S.cur, today(), S.books.map((b) => [b.name, learnedOf(b), b.words.length])]); if (now === was) return; if (was) for (const k of ['today', 'daily', 'books']) ctx.widgets?.invalidate?.(k); was = now }, 1500) })
+}
+
 // ── 画面 ──────────────────────────────────────────────────────────────────
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
@@ -2631,6 +2945,7 @@ const PAGE = {
       ${box(`<h3>${t('week')}</h3><div class="vw-bars">${week.map((x, i) => `<div>${fmt(x)}<i style="--h:${x / most}"></i><span>${name(core.addDays(day, i + 1), { weekday: 'short' })}</span></div>`).join('')}</div>`, 'col')}</div>`)
   },
   modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = kindOff(k), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute || `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
+  make: () => `<div class="vw-in">${top(`<div class="vw-seg vw-mt">${[['chat', 'w_chat'], ['list', 'w_list']].map(([k, s]) => `<button data-mt="${k}">${t(s)}</button>`).join('')}</div>`, `<button class="vw-btn" data-a="renew">${ic('new-page')}${t('w_renew')}</button>`, 'books')}<div class="vw-mk vw-card"></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
     <div class="vw-books">${S.books.map((b) => { const n = b.words.length, a = learnedOf(b), cur = b === book(); return `<div class="vw-bk"><button class="vw-cover ${shade(b)}" data-open="${esc(b.path)}"><b>${esc(b.name)}</b><i>${t('words', { n: fmt(n) })}</i><u>${langMark(b.lang)}</u></button><h4><span style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</span>${cur ? `<span class="vw-tag">${t('current')}</span>` : ''}</h4>${bar(n ? a / n : 0)}<div class="r vw-num"><span>${fmt(a)} / ${fmt(n)}</span><span style="display:flex;margin-right:-6px">${cur ? '' : `<button class="vw-btn" data-use="${esc(b.path)}">${t('use')}</button>`}<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button></span></div></div>` }).join('')}</div>
     ${packsHtml()}<p class="vw-mut" style="margin:40px 0 0">${t('booksNote')}</p></div></div></div>`,
@@ -2751,6 +3066,7 @@ async function linkDialog() {
   } }] })
 }
 const addMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [
+  ...(canWords() ? [{ icon: 'sparkles', label: t('w_make'), run: () => void openMaker() }] : []),
   { icon: 'upload', label: t('sFile'), run: () => goto('imp') }, ...(DATA.dict ? [{ icon: 'graduation-cap', label: t('sExam'), run: () => void examDialog() }] : []),
   { icon: 'database', label: t('sLink'), run: () => void linkDialog() }, { icon: 'new-page', label: t('sBlank'), run: blankDialog },
 ])
@@ -2795,11 +3111,11 @@ function mountSettings(page) {
 // ── 主视图 ──
 function mountMain(el, view) {
   mainView = view || null
-  const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
+  const wrap = document.createElement('div'), box = document.createElement('div'); wrap.className = 'vw-wrapv'; box.className = 'vw'; box.tabIndex = 0
   box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg,.json,.zip" hidden>'
-  el.append(box); mainBox = box
+  wrap.append(box); el.append(wrap); mainBox = box
   const [bg, main, file] = box.children, motion = mountMotion(main)
-  let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
+  let ctl = [], empty = null, make = null, composing = false, late = false, lastKey = '', rawTimer = 0
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
   const mid = (o) => { main.innerHTML = '<div class="vw-mid2"><div></div></div>'; empty = ctx.ui.mountEmptyState(main.firstChild.firstChild, o) }
   function draw() {
@@ -2808,20 +3124,23 @@ function mountMain(el, view) {
     if (S.phase === 'ready' && S.set.left && !study.g) queueMicrotask(leftBack)
     ctl.forEach((c) => c.dispose()); ctl = []; empty?.dispose(); empty = null
     if (S.page === 'learn' && !study.q) S.page = 'home'
-    const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary', 'exam', 'examdone'].includes(pg) ? DATA.bg[S.set.bg] : ''
+    const none = S.phase === 'ready' && !S.books.length && !['imp', 'make'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary', 'exam', 'examdone'].includes(pg) ? DATA.bg[S.set.bg] : ''
     bg.hidden = !src; if (src && bg.getAttribute('src') !== src) bg.src = src; bg.dataset.bg = S.set.bg; box.toggleAttribute('data-dim', pg !== 'home'); box.dataset.page = pg
+    if (pg !== 'make' && make) { make.dispose(); make = null }
+    if (pg === 'make' && make) return make.draw() // 对话挂在旁边，这一页只画一次，词单自己更新
     if (pg === 'state') {
       if (S.phase === 'loading') return mid({ icon: 'languages', title: t('loading') })
       if (S.phase === 'novault') return mid({ icon: 'languages', title: t('noVaultT'), line: t('noVaultD') })
       if (S.phase === 'unsupported') return mid({ icon: 'languages', title: t('oldT'), line: t('oldD') })
       if (S.phase === 'error') return mid({ icon: 'warning', title: t('errT'), line: errText(S.error), action: { label: t('retry'), run: () => { S.phase = 'loading'; void load() } } })
-      mid({ icon: 'languages', title: t('emptyT'), line: t(DATA.dict ? 'emptyD' : 'emptyD0'), action: { label: t('sFile'), icon: 'upload', run: () => goto('imp') }, secondary: DATA.dict ? { label: t('sExam'), run: () => void examDialog() } : { label: t('sBlank'), run: blankDialog } })
+      mid({ icon: 'languages', title: t('emptyT'), line: t(canWords() ? 'w_emptyD' : DATA.dict ? 'emptyD' : 'emptyD0'), action: { label: t('sFile'), icon: 'upload', run: () => goto('imp') }, secondary: DATA.dict ? { label: t('sExam'), run: () => void examDialog() } : { label: t('sBlank'), run: blankDialog } })
       return
     }
     // 重画前后守住光标、选区和滚动位置
     const a = document.activeElement, k = box.contains(a) && a.dataset?.k, sel = k && [a.selectionStart, a.selectionEnd], key = pg + (study.q ? study.q.id + study.q.phase + study.q.kind : '') + (pg === 'words' ? W.path : ''), keep = key === lastKey ? main.querySelector('[data-keep]')?.scrollTop || 0 : 0
     const was = motion.look()
     main.innerHTML = PAGE[pg](); icons(main); controls(); lastKey = key
+    if (pg === 'make') make = mountMake(wrap, main)
     const kp = main.querySelector('[data-keep]'); if (kp && keep) kp.scrollTop = keep
     if (pg === 'words') { W.rows = rowsOf(); drawList() }
     const again = k && main.querySelector(`[data-k="${k}"]:not([readonly])`), typing = pg === 'learn' && main.querySelector('.vw-key:not([readonly])')
@@ -2866,7 +3185,7 @@ function mountMain(el, view) {
   }
 
   const ACT = {
-    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), exam: () => goto('exam'), progress: () => goto('progress'), drill: () => begin('drill', '', scopeWords('miss').slice(0, 5)), xstart: () => begin('exam'), redo: () => { const e = study.exam; if (e) void begin('drill', '', [...new Set(e.ans.filter((a) => !a.ok).map((a) => a.id))].map((id) => e.words.get(id))) }, quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
+    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), exam: () => goto('exam'), progress: () => goto('progress'), make: () => void openMaker(), renew: () => make?.renew(), drill: () => begin('drill', '', scopeWords('miss').slice(0, 5)), xstart: () => begin('exam'), redo: () => { const e = study.exam; if (e) void begin('drill', '', [...new Set(e.ans.filter((a) => !a.ok).map((a) => a.id))].map((id) => e.words.get(id))) }, quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
     say: (d) => study.say(d.l), speak: () => void speakGo(), pass: study.pass, mine: speakMine, auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
@@ -2888,6 +3207,7 @@ function mountMain(el, view) {
     if (d.xk) { X.kinds = { ...X.kinds, [d.xk]: !X.kinds[d.xk] }; return redraw() }
     if (d.xn) { X.n = +d.xn; return redraw() }
     if (d.try) return begin('try', d.try)
+    if (d.mt) { Make.tab = d.mt; return make?.draw() }
     if (d.a) ACT[d.a]?.(d, n)
   })
   const onIn = (n) => {
@@ -2930,10 +3250,10 @@ function mountMain(el, view) {
     else if (/^[1-4]$/.test(k) && q.phase === 'ask') { e.preventDefault(); study.pick(+k - 1) } // 不拦的话，下一题是打字时这个数字会落进输入框
     else if (k === ' ' || (k === 'enter' && !onBtn)) { e.preventDefault(); if (q.phase === 'ask') { if (k === ' ') study.pick(-1) } else if (q.phase === 'card') study.advance(); else study.go() }
   })
-  let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
+  let was = null; const ro = new ResizeObserver(() => { const s = small(); wrap.toggleAttribute('data-narrow', main.clientWidth > 0 && main.clientWidth <= 760); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; micStop(); hush() } box.remove() }
+  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; micStop(); hush() } make?.dispose(); wrap.remove() }
 }
 
 // ── 左栏 ──
@@ -2997,6 +3317,7 @@ ctx.registerCommand({ id: 'vocab-learn', title: () => t('cmdLearn'), keywords: '
 ctx.registerCommand({ id: 'vocab-review', title: () => t('cmdReview'), keywords: 'words review 单词 复习', run: () => void whenReady(() => begin('review')) })
 ctx.registerCommand({ id: 'vocab-import', title: () => t('cmdImport'), keywords: 'words import csv anki txt excel 导入 词书', run: () => void whenReady(() => goto('imp')) })
 
+installWords()
 const offs = []
 offs.push(ctx.subscribeLocale?.(redraw))
 let rescan = 0, refind = 0

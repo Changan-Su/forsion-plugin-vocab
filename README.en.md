@@ -1,12 +1,12 @@
 # Words
 
-Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Eight question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default, and nothing else goes online.
+Learn vocabulary in Forsion. A word book is a database in your vault. English, Japanese, French, German, Spanish, Italian, Portuguese, Korean and Russian are supported. Eight question types are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one; that is off by default. AI word lists use the model you chose in Forsion. Nothing else goes online.
 
 [中文](README.md)
 
 ## How to use it
 
-1. Click Words on the left, then "Add word book": import a list, pick an exam list, point to a database you already have, or start a blank one.
+1. Click Words on the left, then "Add word book": import a list, pick an exam list, have AI make one, point to a database you already have, or start a blank one.
 2. Click New. A group is 10 words. Each word has to be answered correctly twice, with other words in between, and you type the whole group once at the end.
 3. Due words show up under Review, collected from all your word books.
 
@@ -60,6 +60,23 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 - To bring back a "Too easy" word, change only its Status. If status and date change together, the row is treated as an older copy of the table and ignored.
 - If sync or a backup restores an older table, your progress does not go back with it. Those cells are updated the next time you answer the word.
 - If you send a word book to someone, the progress in those three columns goes with it.
+
+## Have AI make a word book
+
+"Add word book → Have AI make one" opens a page with a chat on the left and the word list on the right. Say what the words are for, how many and how hard. You can attach a PDF, a Word file or a note, and it picks words from there.
+
+- The list is not in a word book yet. Untick words, change the title, or go on talking ("too easy", "more verbs"), then press "Save as word book". Words added after that go into the same book with one click.
+- A word you unticked stays unticked, even when the AI brings it up again. Words you already learned are left out unless you ask for them.
+- English phonetics come from the bundled dictionary, and words it does not have are marked so you can check them. Meanings and examples are written by the model and can be wrong.
+- Ask about a word and a word card appears under the answer. You can pin it to Home or add it to your "My words" book, which is created the first time.
+- This chat can only pick words, change the list and explain words. It cannot change your files or run commands.
+- "New list" starts another chat. The old one stays in the Tangu chat list.
+
+It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right. This needs 2.15.5 or later. The chat inside the plugin's own page needs a Forsion newer than 2.15.16; in older versions "Have AI make one" opens a chat in Tangu instead.
+
+## Home widgets
+
+"Add widget" on Home has three: "Words · today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress".
 
 ## Word packs
 
@@ -181,6 +198,7 @@ If there is no voice for that language, the speaker buttons, sound to meaning an
 ## Known limits
 
 - Desktop only.
+- Long AI lists take a while: about a minute for 50 words, which arrive in batches.
 - Opening a book with thousands of words as a table is slow (about 4 seconds for 5,500 words). Browsing words inside the plugin uses its own list and is not affected.
 
 ## Development
@@ -193,7 +211,9 @@ python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild th
 ./install.sh                    # installs into the Forsion on this computer
 ```
 
-The walk-through in a real window is `test/ui.cjs`, and `test/live.mjs` checks the two picture prompts with a real model; run both inside the Forsion workspace.
+The walk-throughs in a real window are `test/ui.cjs` (studying, word books) and `test/words.cjs` (Words mode, word list, Home). With a real model, `test/live.mjs` checks the two picture prompts and `test/live-words.mjs` checks Words mode. Run them inside the Forsion workspace.
+
+Words mode has two halves. `tangu-plugins/vocab/` runs in the engine: the rules for the model are in `modes/words.md`, the tools in `index.mjs`, the storage of lists in `list.mjs`. `src/words.js` is the interface. `tangu-plugins/vocab/core.mjs` is generated from `src/core.js` by `tools/build.mjs`, so do not edit it. When any file of the engine half changes, existing chats become read-only; click the mode name to start another.
 
 Question types are rows in the `KINDS` table in `src/core.js`. To add one, add a row there and its drawing in `BODY` in `src/ui.js`.
 

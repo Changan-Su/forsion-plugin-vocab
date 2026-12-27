@@ -22,7 +22,7 @@ mkdir -p "$HOME_DIR/plugins"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 for f in manifest.json main.js icon.svg README.md README.en.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md; do cp "$HERE/$f" "$DEST/"; done
-cp -R "$HERE/spaces" "$DEST/"
+cp -R "$HERE/spaces" "$HERE/tangu-plugins" "$DEST/"
 
 echo "✅ 已安装 → $DEST"
 echo "重启 Forsion 后：点左侧的「单词」。"

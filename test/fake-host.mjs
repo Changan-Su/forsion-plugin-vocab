@@ -6,7 +6,7 @@ const real = globalThis.setTimeout, SPEED = 60
 export const sleep = (ms) => new Promise((r) => real(r, ms))
 const END = '\nreturn () => { S.gone = true'
 if (SRC.split(END).length !== 2) throw new Error('main.js 的结尾变了，测试钩子插不进去')
-const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, picSwitched, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics, mic, MIC, speakGo, micStop, X, scopeWords, examWords, kindWords, weekAhead, readAnswers, A })${END}`)
+const HOOKED = SRC.replace(END, `\nctx.test({ DATA, I, impSave, impSum, impRead, loadDict, S, study, load, wake, flush, begin, goto, counts, createBook, linkBook, addWord, setMean, setStatus, saveSet, book, useBook, isFlushing: () => !!flushing, P, picFor, picSrc, picAhead, picSetKey, picDropKey, picClear, picUsage, picNone, picAuto, picOwn, picCands, picChoose, picTrial, picStop, picSwitched, loadPics, makePack, packPics, addPack, mergePack, findPacks, packState, fromVault, moved, impFile, askPics, mic, MIC, speakGo, micStop, X, scopeWords, examWords, kindWords, weekAhead, readAnswers, A, wl, pullWl, postWl, saveWl, savedIn, keepWord })${END}`)
 
 function makeLocks() { // 够用的排他锁：同名的一个个来
   const tail = new Map()
@@ -53,7 +53,7 @@ export function makeHost() {
       test: (x) => { t = x }, getLocale: () => h.locale, notify: (m, o) => h.notes.push([m, o]), registerView() {}, registerCommand() {}, registerSettingsPage() {}, addStyle() {}, openView() {}, closeView() {}, viewLocations: ['left', 'main', 'right', 'bottom'],
       loadData: async () => { const was = structuredClone(h.settings); if (h.slowSet) await sleep(h.slowSet); if (h.setFails) throw new Error('EIO'); return was }, saveData: async (d) => { h.settings = structuredClone(d) },
       net: { request: (u) => h.request(u) }, secrets: { get: secret((k) => h.secrets.get(k) ?? null), set: secret((k, v) => void h.secrets.set(k, v)), delete: async (k) => void h.secrets.delete(k), has: async (k) => h.secrets.has(k) },
-      tangu: { complete: async (r) => { h.asks.push(r); await sleep(1); if (h.modelFails) throw new Error('no model'); return { text: h.model(r) } } },
+      tangu: { request: (...x) => (h.engine ? h.engine(...x) : Promise.reject(new Error('no engine'))), complete: async (r) => { h.asks.push(r); await sleep(1); if (h.modelFails) throw new Error('no model'); return { text: h.model(r) } } },
       ui: { contextMenu() {}, openDialog() {}, icon: () => null },
       storage: { ...store(() => h.data, ''), vault: () => { const r = h.root; return r ? store(() => { if (h.root !== r) throw new Error('库已经换了'); return (root0[r] ||= r === '/v' ? h.vdata : new Map()) }, 'v:') : null } },
       app: {

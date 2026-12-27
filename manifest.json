@@ -2,7 +2,7 @@
   "id": "vocab",
   "name": "单词",
   "nameEn": "Words",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": 1,
   "minAppVersion": "2.15.0",
   "isDesktopOnly": true,
@@ -15,14 +15,14 @@
   "capabilities": [
     "databases"
   ],
-  "description": "背单词。一本词书就是智库里的一张数据库，可以从 TXT、CSV、Excel 和 Anki 文本导入，也可以挑一份考试词表，或者指定一张已有的。选意思、选单词、看图、打字、填空、听写、跟读几种题混着出，按记得牢不牢安排下次复习。没有图的词可以联网搜一张配上，缺省关着；发给图库的只有一句画面描述。",
-  "descriptionEn": "Learn vocabulary. Each word book is a database in your vault: import one from TXT, CSV, Excel or Anki text, start from an exam list, or use a database you already have. Choosing, typing, picture, fill-the-blank, dictation and read-aloud questions are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one. That is off by default, and the photo library only receives a short description of a scene.",
+  "description": "背单词。一本词书就是智库里的一张数据库，可以从 TXT、CSV、Excel 和 Anki 文本导入，也可以挑一份考试词表，说一句让 AI 出一本，或者指定一张已有的。选意思、选单词、看图、打字、填空、听写、跟读几种题混着出，按记得牢不牢安排下次复习。没有图的词可以联网搜一张配上，缺省关着；发给图库的只有一句画面描述。",
+  "descriptionEn": "Learn vocabulary. Each word book is a database in your vault: import one from TXT, CSV, Excel or Anki text, start from an exam list, have AI make one, or use a database you already have. Choosing, typing, picture, fill-the-blank, dictation and read-aloud questions are mixed, and reviews are scheduled by how well you remember. It can find a picture online for words without one. That is off by default, and the photo library only receives a short description of a scene.",
   "onboarding": {
     "intro": "加一本词书就能开始背，每天一组新词，到期的词会自己回来。",
     "steps": [
       {
         "title": "加一本词书",
-        "description": "点左侧的「单词」图标，再点「加词书」。导入一份词表、挑一份考试词表，或者指定一张已有的数据库。"
+        "description": "点左侧的「单词」图标，再点「加词书」。导入一份词表、挑一份考试词表、说一句让 AI 出一本，或者指定一张已有的数据库。"
       },
       {
         "title": "背一组",
@@ -38,7 +38,7 @@
       "steps": [
         {
           "title": "Add a word book",
-          "description": "Click the Words icon on the left, then \"Add word book\". Import a list, pick an exam list, or point to a database you already have."
+          "description": "Click the Words icon on the left, then \"Add word book\". Import a list, pick an exam list, have AI make one, or point to a database you already have."
         },
         {
           "title": "Learn a group",

@@ -180,6 +180,7 @@ const PAGE = {
       ${box(`<h3>${t('week')}</h3><div class="vw-bars">${week.map((x, i) => `<div>${fmt(x)}<i style="--h:${x / most}"></i><span>${name(core.addDays(day, i + 1), { weekday: 'short' })}</span></div>`).join('')}</div>`, 'col')}</div>`)
   },
   modes: () => `<div class="vw-in">${top()}<div class="vw-page"><div class="vw-wrap" style="max-width:720px"><h1 class="vw-h">${t('modes')}</h1><p class="vw-mut" style="margin:6px 0 20px">${t('modesNote')}</p><div class="vw-card vw-rows">${Object.entries(core.KINDS).map(([k, d]) => { const mute = kindOff(k), on = d.always || S.set.on[k]; return `<div class="vw-row">${ic(d.icon, 18)}<span><b>${t(`t_${k}`)}</b><small>${t(mute || `d_${k}`)}</small></span>${mute ? '' : `<button class="vw-btn" data-try="${k}">${t('try1')}</button>`}<button class="vw-sw" role="switch" aria-checked="${!!on}" aria-label="${t(`t_${k}`)}" data-kd="${k}" ${on ? 'data-on' : ''} ${d.always ? `disabled title="${t('always')}"` : ''}></button></div>` }).join('')}</div></div></div></div>`,
+  make: () => `<div class="vw-in">${top(`<div class="vw-seg vw-mt">${[['chat', 'w_chat'], ['list', 'w_list']].map(([k, s]) => `<button data-mt="${k}">${t(s)}</button>`).join('')}</div>`, `<button class="vw-btn" data-a="renew">${ic('new-page')}${t('w_renew')}</button>`, 'books')}<div class="vw-mk vw-card"></div></div>`,
   books: () => `<div class="vw-in">${top()}<div class="vw-page" data-keep="books"><div class="vw-wrap"><div class="vw-ph1"><h1 class="vw-h">${t('books')}</h1><button class="vw-pri" data-a="add" style="min-width:0;padding:0 14px!important">${ic('plus')}${t('addBook')}</button></div>
     <div class="vw-books">${S.books.map((b) => { const n = b.words.length, a = learnedOf(b), cur = b === book(); return `<div class="vw-bk"><button class="vw-cover ${shade(b)}" data-open="${esc(b.path)}"><b>${esc(b.name)}</b><i>${t('words', { n: fmt(n) })}</i><u>${langMark(b.lang)}</u></button><h4><span style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</span>${cur ? `<span class="vw-tag">${t('current')}</span>` : ''}</h4>${bar(n ? a / n : 0)}<div class="r vw-num"><span>${fmt(a)} / ${fmt(n)}</span><span style="display:flex;margin-right:-6px">${cur ? '' : `<button class="vw-btn" data-use="${esc(b.path)}">${t('use')}</button>`}<button class="vw-btn sq" data-bm="${esc(b.path)}" aria-label="${t('more')}">${ic('more')}</button></span></div></div>` }).join('')}</div>
     ${packsHtml()}<p class="vw-mut" style="margin:40px 0 0">${t('booksNote')}</p></div></div></div>`,
@@ -300,6 +301,7 @@ async function linkDialog() {
   } }] })
 }
 const addMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [
+  ...(canWords() ? [{ icon: 'sparkles', label: t('w_make'), run: () => void openMaker() }] : []),
   { icon: 'upload', label: t('sFile'), run: () => goto('imp') }, ...(DATA.dict ? [{ icon: 'graduation-cap', label: t('sExam'), run: () => void examDialog() }] : []),
   { icon: 'database', label: t('sLink'), run: () => void linkDialog() }, { icon: 'new-page', label: t('sBlank'), run: blankDialog },
 ])
@@ -344,11 +346,11 @@ function mountSettings(page) {
 // ── 主视图 ──
 function mountMain(el, view) {
   mainView = view || null
-  const box = document.createElement('div'); box.className = 'vw'; box.tabIndex = 0
+  const wrap = document.createElement('div'), box = document.createElement('div'); wrap.className = 'vw-wrapv'; box.className = 'vw'; box.tabIndex = 0
   box.innerHTML = '<img class="vw-bg" alt="" draggable="false" hidden><div class="vw-main" style="position:absolute;inset:0"></div><input type="file" accept=".txt,.csv,.tsv,.xlsx,.xls,.apkg,.json,.zip" hidden>'
-  el.append(box); mainBox = box
+  wrap.append(box); el.append(wrap); mainBox = box
   const [bg, main, file] = box.children, motion = mountMotion(main)
-  let ctl = [], empty = null, composing = false, late = false, lastKey = '', rawTimer = 0
+  let ctl = [], empty = null, make = null, composing = false, late = false, lastKey = '', rawTimer = 0
   const small = () => main.clientWidth > 0 && main.clientWidth <= 620; narrow = small
   const mid = (o) => { main.innerHTML = '<div class="vw-mid2"><div></div></div>'; empty = ctx.ui.mountEmptyState(main.firstChild.firstChild, o) }
   function draw() {
@@ -357,20 +359,23 @@ function mountMain(el, view) {
     if (S.phase === 'ready' && S.set.left && !study.g) queueMicrotask(leftBack)
     ctl.forEach((c) => c.dispose()); ctl = []; empty?.dispose(); empty = null
     if (S.page === 'learn' && !study.q) S.page = 'home'
-    const none = S.phase === 'ready' && !S.books.length && !['imp'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary', 'exam', 'examdone'].includes(pg) ? DATA.bg[S.set.bg] : ''
+    const none = S.phase === 'ready' && !S.books.length && !['imp', 'make'].includes(S.page), pg = S.phase === 'ready' && !none ? S.page : 'state', src = ['home', 'learn', 'summary', 'exam', 'examdone'].includes(pg) ? DATA.bg[S.set.bg] : ''
     bg.hidden = !src; if (src && bg.getAttribute('src') !== src) bg.src = src; bg.dataset.bg = S.set.bg; box.toggleAttribute('data-dim', pg !== 'home'); box.dataset.page = pg
+    if (pg !== 'make' && make) { make.dispose(); make = null }
+    if (pg === 'make' && make) return make.draw() // 对话挂在旁边，这一页只画一次，词单自己更新
     if (pg === 'state') {
       if (S.phase === 'loading') return mid({ icon: 'languages', title: t('loading') })
       if (S.phase === 'novault') return mid({ icon: 'languages', title: t('noVaultT'), line: t('noVaultD') })
       if (S.phase === 'unsupported') return mid({ icon: 'languages', title: t('oldT'), line: t('oldD') })
       if (S.phase === 'error') return mid({ icon: 'warning', title: t('errT'), line: errText(S.error), action: { label: t('retry'), run: () => { S.phase = 'loading'; void load() } } })
-      mid({ icon: 'languages', title: t('emptyT'), line: t(DATA.dict ? 'emptyD' : 'emptyD0'), action: { label: t('sFile'), icon: 'upload', run: () => goto('imp') }, secondary: DATA.dict ? { label: t('sExam'), run: () => void examDialog() } : { label: t('sBlank'), run: blankDialog } })
+      mid({ icon: 'languages', title: t('emptyT'), line: t(canWords() ? 'w_emptyD' : DATA.dict ? 'emptyD' : 'emptyD0'), action: { label: t('sFile'), icon: 'upload', run: () => goto('imp') }, secondary: DATA.dict ? { label: t('sExam'), run: () => void examDialog() } : { label: t('sBlank'), run: blankDialog } })
       return
     }
     // 重画前后守住光标、选区和滚动位置
     const a = document.activeElement, k = box.contains(a) && a.dataset?.k, sel = k && [a.selectionStart, a.selectionEnd], key = pg + (study.q ? study.q.id + study.q.phase + study.q.kind : '') + (pg === 'words' ? W.path : ''), keep = key === lastKey ? main.querySelector('[data-keep]')?.scrollTop || 0 : 0
     const was = motion.look()
     main.innerHTML = PAGE[pg](); icons(main); controls(); lastKey = key
+    if (pg === 'make') make = mountMake(wrap, main)
     const kp = main.querySelector('[data-keep]'); if (kp && keep) kp.scrollTop = keep
     if (pg === 'words') { W.rows = rowsOf(); drawList() }
     const again = k && main.querySelector(`[data-k="${k}"]:not([readonly])`), typing = pg === 'learn' && main.querySelector('.vw-key:not([readonly])')
@@ -415,7 +420,7 @@ function mountMain(el, view) {
   }
 
   const ACT = {
-    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), exam: () => goto('exam'), progress: () => goto('progress'), drill: () => begin('drill', '', scopeWords('miss').slice(0, 5)), xstart: () => begin('exam'), redo: () => { const e = study.exam; if (e) void begin('drill', '', [...new Set(e.ans.filter((a) => !a.ok).map((a) => a.id))].map((id) => e.words.get(id))) }, quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
+    home: () => goto('home'), books: () => goto('books'), modes: () => goto('modes'), exam: () => goto('exam'), progress: () => goto('progress'), make: () => void openMaker(), renew: () => make?.renew(), drill: () => begin('drill', '', scopeWords('miss').slice(0, 5)), xstart: () => begin('exam'), redo: () => { const e = study.exam; if (e) void begin('drill', '', [...new Set(e.ans.filter((a) => !a.ok).map((a) => a.id))].map((id) => e.words.get(id))) }, quit: () => (study.g?.kind === 'try' ? study.finish() : study.finish(true)), learn: () => begin('new'), review: () => begin('review'), again: () => begin(study.last?.kind || 'new'),
     say: (d) => study.say(d.l), speak: () => void speakGo(), pass: study.pass, mine: speakMine, auto: study.toggleAuto, hint: study.hint, reveal: () => (core.KINDS[study.q.kind].typed ? study.submit(true) : study.pick(-1)), submit: () => study.submit(), go: study.go, next: study.advance, easy: study.easy, info: toggleInfo,
     swap: (d) => { const x = study.word()?.id === d.id ? study.word() : null; if (x) picDialog(x) }, nopics: () => saveSet({ pics: false }), yespics: () => picGuide(),
     skip: () => { study.q.phase = 'done'; study.q.redo = true; redraw() }, add: (d, n) => addMenu(n), look: (d, n) => lookMenu(n), cardmode: (d, n) => cardMenu(n), pickfile: () => { file.value = ''; file.click() }, impsave: impSave, adding: () => { W.adding = !W.adding; draw(); main.querySelector('[data-k="aw"]')?.focus() },
@@ -437,6 +442,7 @@ function mountMain(el, view) {
     if (d.xk) { X.kinds = { ...X.kinds, [d.xk]: !X.kinds[d.xk] }; return redraw() }
     if (d.xn) { X.n = +d.xn; return redraw() }
     if (d.try) return begin('try', d.try)
+    if (d.mt) { Make.tab = d.mt; return make?.draw() }
     if (d.a) ACT[d.a]?.(d, n)
   })
   const onIn = (n) => {
@@ -479,10 +485,10 @@ function mountMain(el, view) {
     else if (/^[1-4]$/.test(k) && q.phase === 'ask') { e.preventDefault(); study.pick(+k - 1) } // 不拦的话，下一题是打字时这个数字会落进输入框
     else if (k === ' ' || (k === 'enter' && !onBtn)) { e.preventDefault(); if (q.phase === 'ask') { if (k === ' ') study.pick(-1) } else if (q.phase === 'card') study.advance(); else study.go() }
   })
-  let was = null; const ro = new ResizeObserver(() => { const s = small(); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
+  let was = null; const ro = new ResizeObserver(() => { const s = small(); wrap.toggleAttribute('data-narrow', main.clientWidth > 0 && main.clientWidth <= 760); if (s !== was) { was = s; draw() } else drawList() }); ro.observe(main)
   listeners.add(draw); draw()
   wake()
-  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; micStop(); hush() } box.remove() }
+  return () => { listeners.delete(draw); motion.stop(); ro.disconnect(); clearTimeout(rawTimer); ctl.forEach((c) => c.dispose()); empty?.dispose(); if (mainView === view) { mainView = null; info = null } if (mainBox === box) { mainBox = null; micStop(); hush() } make?.dispose(); wrap.remove() }
 }
 
 // ── 左栏 ──
@@ -546,6 +552,7 @@ ctx.registerCommand({ id: 'vocab-learn', title: () => t('cmdLearn'), keywords: '
 ctx.registerCommand({ id: 'vocab-review', title: () => t('cmdReview'), keywords: 'words review 单词 复习', run: () => void whenReady(() => begin('review')) })
 ctx.registerCommand({ id: 'vocab-import', title: () => t('cmdImport'), keywords: 'words import csv anki txt excel 导入 词书', run: () => void whenReady(() => goto('imp')) })
 
+installWords()
 const offs = []
 offs.push(ctx.subscribeLocale?.(redraw))
 let rescan = 0, refind = 0
