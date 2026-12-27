@@ -76,7 +76,7 @@ It also works in Tangu: pick Words in the mode menu of the message box and the l
 
 ## Home widgets
 
-"Add widget" on Home has three: "Words · today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress".
+"Add widget" on Home has three: "Words · Today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress".
 
 ## Word packs
 

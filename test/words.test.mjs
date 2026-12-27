@@ -40,15 +40,23 @@ test('用户勾掉的、让去掉的，之后不会再加回来；点名要才�
 })
 test('回给模型的顺序和用户看到的一样，长词单只给头尾', async () => {
   const { l } = fresh(); let r
-  for (let i = 0; i < 7; i++) r = await l.edit('s', { language: 'en', add: Array.from({ length: 10 }, (_, k) => row(`w${i * 10 + k + 1}`)) })
-  const o = r.order.split(', '); eq([o.length, o[0], o[39], o[40], o[41], o[60]], [61, '1 w1', '40 w40', '…', '51 w51', '70 w70'])
+  for (let i = 0; i < 7; i++) r = await l.edit('s', { language: 'en', add: Array.from({ length: 10 }, (_, k) => row(`w${70 - i * 10 - k}`)) })
+  const o = r.order.split(', '); eq([o.length, o[0], o[39], o[40], o[41], o[60]], [61, '1 w70', '40 w31', '…', '51 w20', '70 w1'])
 })
-test('一批词按字母排就提醒换个挑法；按用处排的、零星几个不提醒', async () => {
-  const { l } = fresh(), go = async (sid, lang, ws) => 'order_hint' in await l.edit(sid, { language: lang, add: ws.map((w) => (Array.isArray(w) ? [w[0], w[1], 'v.', '意思', ''] : row(w))) })
-  const az = ['assume', 'baseline', 'capture', 'derive', 'empirical', 'induce', 'notably', 'prior', 'robust']
-  eq([await go('a', 'en', az), await go('b', 'en', az.slice(0, 5)), await go('c', 'en', ['robust', 'assume', 'prior', 'derive', 'notably', 'baseline', 'induce', 'capture', 'empirical'])], [true, false, false])
-  eq(await go('d', 'fr', ['le billet', "l'addition", 'la carte', 'le départ', "l'entrée", 'la gare', 'le quai', 'la rue', 'la sortie', 'le vol']), true) // 冠词不算
-  eq(await go('e', 'ja', [['諦める', 'あきらめる'], ['預ける', 'あずける'], ['現れる', 'あらわれる'], ['祝う', 'いわう'], ['植える', 'うえる'], ['受け取る', 'うけとる'], ['埋める', 'うめる'], ['選ぶ', 'えらぶ']]), true)
+test('一批词按字母排来的就打散，相邻的词不再挨着；按用处排的、零星几个不动', async () => {
+  const { l } = fresh(), go = async (sid, lang, ws) => { await l.edit(sid, { language: lang, add: ws.map((w) => (Array.isArray(w) ? [w[0], w[1], 'v.', '意思', ''] : row(w))) }); return words(l.read(sid)) }
+  const az = ['assume', 'baseline', 'capture', 'derive', 'empirical', 'induce', 'notably', 'prior', 'robust', 'salient'], few = az.slice(0, 5), own = ['robust', 'assume', 'prior', 'derive', 'notably', 'baseline', 'induce', 'capture', 'empirical']
+  const r = await go('a', 'en', az), at = r.map((w) => az.indexOf(w)); eq([...at].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); assert.ok(at.slice(1).every((x, i) => Math.abs(x - at[i]) > 1), r.join())
+  eq([await go('b', 'en', few), await go('c', 'en', own)], [few, own])
+  const fr = ['le billet', "l'addition", 'la carte', 'le départ', "l'entrée", 'la gare', 'le quai', 'la rue', 'la sortie', 'le vol'], ja = [['諦める', 'あきらめる'], ['預ける', 'あずける'], ['現れる', 'あらわれる'], ['祝う', 'いわう'], ['植える', 'うえる'], ['受け取る', 'うけとる'], ['埋める', 'うめる'], ['選ぶ', 'えらぶ']]
+  assert.notDeepEqual(await go('d', 'fr', fr), fr); assert.notDeepEqual(await go('e', 'ja', ja), ja.map((x) => x[0])) // 冠词不算，日语看假名
+  for (let n = 8; n <= MAX_ADD; n++) { const ws = Array.from({ length: n }, (_, i) => `w${String(i).padStart(2, '0')}x`); eq((await go(`n${n}`, 'en', ws)).sort(), ws) } // 不管一批几个，都不丢不重
+  await l.edit('a', { add: ['x1', 'x2'].map((w) => row(w)) }); eq(words(l.read('a')).slice(0, 10), r) // 前面几批的位置不变
+})
+test('日语的读音不是假名就退回，报出是哪几个；词本身是假名的不用写', async () => {
+  const { l } = fresh(), r = await l.edit('s', { language: 'ja', add: [['慣れる', 'naɾeɾɯ', 'v.', '习惯', ''], ['走る', 'はしる', 'v.', '跑', ''], ['コーヒー', '', 'n.', '咖啡', ''], ['増える', '', 'v.', '增加', '']] })
+  eq(r.left_out_reading_must_be_kana, ['慣れる', '増える']); eq(words(l.read('s')), ['走る', 'コーヒー'])
+  await assert.rejects(async () => l.look({ word: '慣れる', language: 'ja', reading: 'nareru', meaning: '习惯' }), code('kana'))
 })
 test('学过的词跳过并数出来；进度读不出来就说不知道，不当成都没学过', async () => {
   const { l, dir } = fresh(), cards = join(dir, 'cards.jsonl')
@@ -63,8 +71,8 @@ test('换语言要另起一份；另起一份就全换掉', async () => {
   const { l } = fresh()
   await assert.rejects(l.edit('s', { add: [row('a')] }), code('no_language')); await assert.rejects(l.edit('s', { language: 'xx' }), code('language'))
   await l.edit('s', { language: 'en', name: 'A', add: [row('a1')] }); await l.tick('s', { id: 'en:a1', on: false })
-  await assert.rejects(l.edit('s', { language: 'ja', add: [row('走る')] }), code('other_language')); eq(words(l.read('s')), ['a1'])
-  await l.edit('s', { start_over: true, language: 'ja', name: 'B', add: [row('走る')] })
+  await assert.rejects(l.edit('s', { language: 'ja', add: [['走る', 'はしる', 'v.', '跑', '']] }), code('other_language')); eq(words(l.read('s')), ['a1'])
+  await l.edit('s', { start_over: true, language: 'ja', name: 'B', add: [['走る', 'はしる', 'v.', '跑', '']] })
   const x = l.read('s'); eq([x.name, x.lang, words(x), x.gone], ['B', 'ja', ['走る'], []])
   await assert.rejects(l.edit('s', { add: Array.from({ length: MAX_ADD + 1 }, (_, i) => row(`w${i}`)) }), code('many'))
 })
@@ -110,7 +118,7 @@ test('工具只在单词模式里出现；出错时说清楚，不抛', async ()
   assert.match(await a.execute({ language: 'ja' }, { sessionId: 's' }), /^Error: This list is in another language/); assert.match(await a.execute(null, {}), /^Error: /); assert.match(await b.execute({}, {}), /^Error: /)
   eq((await call('GET /list/:sid', { sid: 's' }))[1].list.rows.length, 1); eq(await call('GET /list/:sid', { sid: 'none' }), [200, { list: null }]); eq(await call('GET /list/:sid', { sid: '../x' }), [409, { error: 'session' }])
   eq((await call('POST /list/:sid/tick', { sid: 's' }, { id: 'en:a', on: false }))[1].list.rows[0].off, true); eq(await call('POST /list/:sid/tick', { sid: 's' }, {}), [409, { error: 'args' }]); eq(await call('POST /list/:sid/rename', { sid: 'none' }, { name: 'x' }), [409, { error: 'args' }])
-  eq((await call('POST /list/:sid/saved', { sid: 's' }, { path: 'p.db', root: '/v' }))[1].list.saved, { path: 'p.db', root: '/v' }); eq((await call('GET /word/:id', { id: 'en:b' }))[1].word.w, 'b'); eq(await call('GET /word/:id', { id: 'en:zz' }), [200, { word: null }])
+  eq((await call('POST /list/:sid/saved', { sid: 's' }, { path: 'p.db', root: '/v' }))[1].list.saved, { path: 'p.db', root: '/v' }); eq((await call('POST /word', {}, { id: 'en:b' }))[1].word.w, 'b'); eq(await call('POST /word', {}, { id: 'en:zz' }), [200, { word: null }])
   on = false; assert.match(await a.execute({ add: [row('c')] }, { sessionId: 's' }), /turned off/); eq(await call('GET /list/:sid', { sid: 's' }), [409, { error: 'disabled' }])
 })
 

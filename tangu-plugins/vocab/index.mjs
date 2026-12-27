@@ -12,6 +12,7 @@ const SAY = {
   other_language: 'This list is in another language. Nothing was changed. Use start_over if the user wants a new list, otherwise keep the language of this list.',
   many: `At most ${MAX_ADD} words per call. Nothing was changed. Send them in smaller batches.`,
   args: 'Some arguments are missing or have the wrong type. Nothing was changed.',
+  kana: 'For Japanese, `reading` must be kana. No card was shown. Call again with the kana reading.',
   write: 'The word list could not be written to disk. Nothing was changed. Tell the user; do not retry more than once.',
   disabled: 'The Words plugin is turned off.',
   unavailable: 'The word list is unavailable right now. Nothing was changed.',
@@ -63,7 +64,7 @@ export default {
       const on = (fn) => async (req, res) => { try { if (!enabled()) return res.status(409).json({ error: 'disabled' }); res.json(await fn(req)) } catch (e) { res.status(e instanceof ListError ? 409 : 500).json({ error: code(e) }) } }
       router.get('/list/:sid', on((r) => ({ list: lists.read(r.params.sid) })))
       for (const k of ['tick', 'rename', 'saved']) router.post(`/list/:sid/${k}`, on(async (r) => ({ list: await lists[k](r.params.sid, r.body || {}) })))
-      router.get('/word/:id', on((r) => ({ word: lists.card(r.params.id) })))
+      router.post('/word', on((r) => ({ word: lists.card(r.body?.id) })))
     })
   },
 }

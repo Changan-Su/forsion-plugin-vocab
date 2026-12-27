@@ -2489,6 +2489,7 @@ function mountMotion(main) {
 // 词单由引擎半存（tangu-plugins/vocab，一条对话一份），这里只读它、勾选、改名，和把它存成词书。对话本身是 Forsion 的。
 const MODE = 'words'
 const canWords = () => !!(ctx.tangu?.request && (ctx.tangu.chatModeLock || ctx.tangu.startChatMode))
+/** 路径里只能有字母、数字、`_`、`-`，别的宿主会拒；词的编号带冒号，走请求体。 */
 async function eng(path, body) {
   const r = await ctx.tangu.request('vocab', path, body ? { method: 'POST', body } : undefined)
   if (r?.error) throw Object.assign(new Error(String(r.error)), { code: String(r.error) })
@@ -2511,8 +2512,8 @@ async function fetchWl(w, job) {
   try { const { list } = await job(); if (n < w.got) return false; w.got = n; w.list = list; w.err = '' } catch (e) { if (n < w.got) return false; w.err = e?.code || 'unavailable'; if (!w.asked) w.list = null }
   w.asked = true; paintWl(w); return !w.err
 }
-const pullWl = (w) => fetchWl(w, () => eng(`/list/${encodeURIComponent(w.sid)}`))
-const postWl = (w, what, body) => fetchWl(w, () => eng(`/list/${encodeURIComponent(w.sid)}/${what}`, body))
+const pullWl = (w) => fetchWl(w, () => eng(`/list/${w.sid}`))
+const postWl = (w, what, body) => fetchWl(w, () => eng(`/list/${w.sid}/${what}`, body))
 function followWl(sid, f) {
   const w = wl(sid); w.subs.add(f)
   if (w.subs.size === 1) {
@@ -2694,7 +2695,7 @@ const CARD = {
         if (c === 'keep' && !busy) { busy = true; draw(); try { const b = await keepWord(x); say(t('w_kept', { w: x.w, b: b?.name || '' }), { key: 'vocab' }) } catch (err) { say(errText(err), { level: 'warning', key: 'vocab' }) } busy = false; if (!gone) draw() }
       })
       listeners.add(draw); wake(); draw(); void loadDict().then(() => { if (!gone) draw() })
-      eng(`/word/${encodeURIComponent(id)}`).then((r) => { if (r.word) x = r.word }, () => {}).then(() => { asked = true; if (!gone) draw() })
+      eng('/word', { id }).then((r) => { if (r.word) x = r.word }, () => {}).then(() => { asked = true; if (!gone) draw() })
       return () => { gone = true; listeners.delete(draw); box.remove() }
     },
   },

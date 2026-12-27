@@ -2,16 +2,18 @@
 /**
  * 单词模式的真窗口测试：真 Electron、真引擎、装上真插件，隔离的家目录和智库。
  *   GENESIS_DESKTOP=<已构建的 Genesis 检出>/desktop node test/words.cjs          假模型，按固定的几步走
+ *   … node test/words.cjs --en                                                    英文界面，只拍图
+ *   … node test/words.cjs --stale                                                 只查插件更新以后那一段
  *   … node test/words.cjs --live                                                  真模型 codex/gpt-6-luna，只走出词、改词、问一个词（会用订阅额度）
  * 检出里要先构建好 desktop 和 tangu-agent。宿主还不能锁定模式时（ctx.tangu.chatModeLock 没有），自动改测「去 Tangu 里开一条」那条路。
  * 截图写进 .raw/words/。要占 GUI 锁，在 Forsion 仓里用 .claude/skills/forsion-demo/scripts/locked-run.cjs 跑。
  */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http')
-const REPO = path.join(__dirname, '..'), DESK = path.resolve(process.env.GENESIS_DESKTOP || path.join(REPO, '../../Forsion-Genesis/desktop')), LIVE = process.argv.includes('--live')
+const REPO = path.join(__dirname, '..'), DESK = path.resolve(process.env.GENESIS_DESKTOP || path.join(REPO, '../../Forsion-Genesis/desktop')), LIVE = process.argv.includes('--live'), EN = process.argv.includes('--en'), STALE = process.argv.includes('--stale')
 const electron = require(path.join(DESK, 'scripts/lib/launch-electron.cjs')), { skipOnboarding } = require(path.join(DESK, 'scripts/lib/skip-onboarding.cjs')), { enterSpace } = require(path.join(DESK, 'scripts/lib/uiux-electron.cjs'))
-const SHOTS = path.join(REPO, `.raw/words${LIVE ? '-live' : ''}`), PROVIDER = 'stubwords', MODEL = 'chat-model', sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const SHOTS = path.join(REPO, `.raw/words${LIVE ? '-live' : EN ? '-en' : STALE ? '-stale' : ''}${process.env.TAG ? `-${process.env.TAG}` : ''}`), PROVIDER = 'stubwords', MODEL = 'chat-model', sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function until(fn, ms = 10000, every = 100) { const end = Date.now() + ms; for (;;) { const v = await Promise.resolve().then(fn).catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(every) } }
-let failed = 0; const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d === '' ? '' : `  | ${String(d).replace(/\s+/g, ' ').slice(0, 240)}`}`) }
+let failed = 0; const check = (n, ok, d = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d === '' ? '' : `  | ${String(d).replace(/\s+/g, ' ').slice(0, 900)}`}`) }
 
 // ── 假模型：看最后一句用户的话走 ──
 const W = 'leverage,利用 conventional,传统的 robust,稳健的 objective,目标函数 inference,推理 propagate,传播 converge,收敛 diverge,发散 collapse,坍缩 scale,缩放 calibrate,校准 aggregate,聚合 pool,池化 mask,遮盖 attention,注意力 head,注意力头 backbone,主干网络 downstream,下游的 upstream,上游的 marginal,微小的'.split(' ').map((x) => x.split(','))
@@ -50,6 +52,19 @@ function prepare() {
   fs.writeFileSync(path.join(PLUG, 'main.js'), `window.__ctx = ctx;\n${fs.readFileSync(path.join(REPO, 'main.js'), 'utf8')}`)
   if (LIVE) fs.symlinkSync(path.join(os.homedir(), '.forsion-dev/provider-auth.json'), auth)
 }
+/** 一张摆了三张小组件的仪表盘；文件由宿主自己的代码生成。 */
+function board() {
+  const gen = path.join(home, 'gen.ts'), sh = path.join(DESK, 'shared/amadeus'), at = (n) => JSON.stringify(path.join(sh, n)); fs.mkdirSync(path.join(vault, 'Dashboards'), { recursive: true })
+  fs.writeFileSync(gen, `import { writeFileSync } from 'node:fs'
+import { addWidgetToBoard } from ${at('widgetBoard')}
+import { componentKey } from ${at('componentRef')}
+import { compileDashboardRecipe } from ${at('dashboardRecipe')}
+const f = compileDashboardRecipe({ cards: [{ kind: 'view', id: 'welcome', type: 'home-welcome', w: 12, h: 2 }] } as any, { pageId: undefined } as any) as any; if (!f.ok) throw new Error(f.error); let text = f.text
+for (const id of ['today', 'daily', 'books']) { const r = addWidgetToBoard(text, 'x.dashboard.md', '单词', { id: componentKey('vocab', id, {})! }) as any; if (!r.ok) throw new Error(r.error); text = r.text }
+writeFileSync(process.argv[2], text)`)
+  require('child_process').execFileSync(process.execPath, [path.join(DESK, 'node_modules/vite-node/vite-node.mjs'), gen, path.join(vault, BOARD)], { cwd: DESK, stdio: 'inherit' })
+}
+const BOARD = 'Dashboards/单词.dashboard.md'
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])) : []), books = () => walk(vault).filter((f) => f.endsWith('.db')), bookAt = (n) => { const f = books().find((x) => path.basename(x) === `${n}.db`); return f && JSON.parse(fs.readFileSync(f, 'utf8')) }
 const dataAt = () => walk(home).find((f) => /plugin-data\/vocab\/lists\/[^/]+\.json$/.test(f)), listFiles = () => walk(home).filter((f) => /plugin-data\/vocab\/lists\/[^/]+\.json$/.test(f)).map((f) => ({ id: path.basename(f, '.json'), ...JSON.parse(fs.readFileSync(f, 'utf8')) }))
 
@@ -59,7 +74,7 @@ async function main() {
   let app, win
   const ev = (f, a) => win.evaluate(f, a), $ = (s) => win.locator(s).filter({ visible: true }), shot = async (n, park = true) => { if (park) await win.mouse.move(760, 5); await sleep(350); await win.screenshot({ path: path.join(SHOTS, `${n}.png`) }) }
   const start = async () => {
-    app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--use-mock-keychain', '--lang=zh-CN', DESK], cwd: DESK, env, timeout: 60000 }); win = await app.firstWindow({ timeout: 60000 }); win.setDefaultTimeout(12000)
+    app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--use-mock-keychain', `--lang=${EN ? 'en-US' : 'zh-CN'}`, DESK], cwd: DESK, env, timeout: 60000 }); win = await app.firstWindow({ timeout: 60000 }); win.setDefaultTimeout(12000)
     win.on('pageerror', (e) => errors.push(`${e?.message || e} @ ${(e?.stack || '').split('\n').slice(1, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(.*[/](.*)\)/, '($1)')).join(' < ')}`.slice(0, 600))); win.on('console', (m) => { if (m.type() === 'error' && /vocab|mountChat/i.test(m.text())) errors.push(m.text().slice(0, 200)) })
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1512, 950)).catch(() => {}); await win.waitForSelector('#root', { timeout: 40000 }); await skipOnboarding(win, 15000).catch(() => {}); await ready()
     if (!await until(async () => (await ev(() => window.tangu.backendStatus())).state === 'ready', 120000, 250)) throw new Error('引擎没有就绪')
@@ -73,7 +88,12 @@ async function main() {
     await start(); const lock = await ev(() => window.__ctx.tangu.chatModeLock === true); console.log(`宿主${lock ? '能' : '还不能'}锁定模式`)
     check('引擎登记了单词模式', await until(async () => (await ev(() => window.__ctx.tangu.request('vocab', '/list/none')))?.list === null, 30000))
 
-    if (lock) {
+    if (EN) { // 英文界面只看样子：空页、菜单、对话和词单、三张小组件
+      await openVocab(); await until(async () => (await M().innerText()).includes('AI')); await shot('01-empty'); await $('.vw [data-a="add"]').first().click(); await sleep(300); await shot('02-addmenu', false); await win.getByText('Have AI make one', { exact: true }).last().click(); await page('make'); const ta = chat('textarea').last(); await ta.waitFor({ timeout: 40000 }); await shot('03-ask'); await send(ta, SAY.make)
+      check('英文界面出词单', await until(async () => (await rows('.vw-mk').count()) === 20 && !(await $('.vw-wlf').innerText()).includes('…'), 90000), await $('.vw-wlf').innerText()); await sleep(1500); await shot('05-list'); await $('.vw-mk [data-wl="save"]').click(); await until(() => books().length); await send(ta, SAY.ask); await until(() => chat('.c-one').count(), 40000); await sleep(1500); await shot('07-card'); const all = await ev(() => [...document.querySelectorAll('.vw, .vwc')].map((n) => n.innerText).join('\n').replace(/[^\n]*[\u4e00-\u9fff][^\n]*/g, (x) => `〔${x}〕`)); console.log('界面里的中文：', [...new Set(all.match(/〔[^〕]*〕/g) || [])].join(' ').slice(0, 400)); return
+    }
+    if (STALE) { await openVocab(); await $('.vw [data-a="add"]').first().click(); await win.getByText('让 AI 出一本', { exact: true }).last().click(); await page('make'); const ta = chat('textarea').last(); await ta.waitFor({ timeout: 40000 }); await send(ta, SAY.fr); await until(async () => (await rows('.vw-mk').count()) === 3, 60000); await settled(); await $('.vw-mk [data-wl="save"]').click(); await until(() => books().length) }
+    if (lock && !STALE) {
       await openVocab(); check('没有词书时提到可以让 AI 出', await until(async () => (await M().innerText()).includes('让 AI 出一本'))); await shot('01-empty')
       await $('.vw [data-a="add"]').first().click(); await sleep(300); await shot('02-addmenu', false); await win.getByText('让 AI 出一本', { exact: true }).last().click()
       check('打开「让 AI 出一本」，一本词书都没有也能用', await page('make')); const ta = chat('textarea').last(); await ta.waitFor({ timeout: 40000 })
@@ -97,6 +117,7 @@ async function main() {
     }
 
     // Tangu 里
+    if (!STALE) {
     if (!lock) { await openVocab(); await $('.vw [data-a="add"]').first().click(); await win.getByText('让 AI 出一本', { exact: true }).last().click() } else { await enterSpace(win, 'tangu'); await sleep(600); await win.getByText('新会话', { exact: true }).first().click(); await $('.mode-pill-btn').last().click(); const it = $('.composer-menu--mode').getByText('单词', { exact: true }); check('模式菜单里有「单词」', await until(() => it.count())); await shot('20-menu', false); await it.click() }
     check('在 Tangu 里开了一条单词模式的对话', await until(async () => (await $('.mode-pill-btn').last().getAttribute('title') || '').includes('单词') || (await $('.mode-pill-btn').last().innerText()).trim() === '单词', 30000), await $('.mode-pill-btn').last().getAttribute('title')); check('右边是词单，说明词会出在哪', await until(async () => (await $('.vw-side').innerText()).includes('还没有词单'), 20000)); await shot('21-tangu-empty')
     const ta = $('.t2c-ta').last(); await send(ta, SAY.make); check('词单在右边', await until(async () => (await rows('.vw-side').count()) === 20, 90000), await rows('.vw-side').count()); await settled(); const card = $('.c-list').last(); check('回答下面有词单卡', await until(async () => (await card.innerText()).includes('还有 17 个'), 20000), await card.innerText().catch(() => '')); await shot('22-tangu-list')
@@ -104,9 +125,16 @@ async function main() {
     await send(ta, SAY.ask); check('Tangu 里也出词卡', await until(async () => (await $('.c-one').count()) >= 1, 40000)); await settled(); await sleep(500); await shot('23-tangu-card')
     const box = await $('.c-one').last().boundingBox(), put = win.getByText('放到主页', { exact: true }).filter({ visible: true }).last(); if (!(await put.count())) await win.mouse.click(box.x + box.width - 14, box.y - 18); await put.click().catch((e) => check('点「放到主页」', false, e.message)); await sleep(800); await enterSpace(win, 'home').catch(() => {}); await sleep(1500); await shot('24-home'); check('主页上有这张词卡，读得到内容', await until(async () => (await $('.c-one').innerText()).includes('荒废的'), 12000))
 
+    // 三张小组件
+    board(); await sleep(1200); await ev((p) => window.__ctx.app.openFile(p), BOARD); const w3 = ['.c-today', '.c-word', '.c-books']
+    check('三张小组件都画出来了', await until(async () => { for (const c of w3) if (!(await $(c).count())) return false; return true }, 20000)); check('今天要学的、今日一词、每本的进度都对得上', /[1-9]/.test(await $('.c-today').innerText()) && (await $('.c-word b').first().innerText()).length > 1 && (await $('.c-books').innerText()).includes('论文'), await $('.c-books').innerText().catch(() => '')); await sleep(400); await shot('25-widgets')
+    await $('.c-word [data-c="open"]').click().catch(() => {}); await sleep(300); await shot('26-word-open'); await $('.c-books [data-book]').first().click(); check('点一本，去单词 Space 翻这本', await page('words')); await ev((p) => window.__ctx.app.openFile(p), BOARD); await until(() => $('.c-today').count()); await $('.c-today [data-go="learn"]').click(); check('点「新学」直接开始', await page('learn')); await shot('27-learn'); await ev(() => window.__ctx.app.openSpace('tangu')).catch(() => {})
+
+    }
+
     if (lock) { // 插件更新以后
       await app.close(); fs.appendFileSync(path.join(PLUG, 'tangu-plugins/vocab/index.mjs'), '\n// 新版本\n'); await start(); await openVocab(); await until(async () => !(await M().innerText()).includes('正在读')); await ev(() => window.__ctx.app.openSpace('vocab')); await $('.vw [data-a="add"]').first().click(); await win.getByText('让 AI 出一本', { exact: true }).last().click(); await page('make')
-      check('插件更新后，旧对话和词单还看得到', await until(async () => (await words('.vw-mk')).includes('le billet'), 40000)); const p = chat('.mode-pill-btn'); check('模式名变成「模式已更新 · 另开」', await until(async () => (await p.innerText()).includes('模式已更新'), 15000), await p.innerText().catch(() => '')); const fit = await ev(() => { const c = document.querySelector('.vw-dockchat .t2c-row'); return [c.scrollWidth <= c.clientWidth + 1, c.scrollWidth, c.clientWidth] }); check('这行字在窄栏里也放得下', fit[0], fit.join()); await shot('30-updated'); await p.click(); check('点了在原地另开一条，还能接着用', await until(async () => !(await $('.vw-mk').count()) && (await chat('[data-mode-fixed]').count()) === 1, 20000)); await send(chat('textarea').last(), SAY.fr); check('新开的能出词', await until(async () => (await words('.vw-mk')).length === 3, 40000)); await shot('31-renewed')
+      check('插件更新后，旧对话和词单还看得到', await until(async () => (await words('.vw-mk')).includes('le billet'), 40000)); const p = chat('.mode-pill-btn'); check('模式名变成「模式已更新 · 另开」', await until(async () => (await p.innerText()).includes('模式已更新'), 15000), await p.innerText().catch(() => '')); const fit = await ev(() => { const c = document.querySelector('.vw-dockchat .t2c-row'); const l = c.querySelector('.t2c-pill-label'), r = document.createRange(); r.selectNodeContents(l); const w = (n) => Math.round(n.getBoundingClientRect().width * 10) / 10, need = w(r); return [c.scrollWidth <= c.clientWidth + 1 && l.scrollWidth <= l.clientWidth && need <= w(l) + 0.1, `一行 ${c.clientWidth}`, `字 ${need}`, ...[l, l.parentNode, l.closest('button'), l.closest('.mode-pill-wrap'), ...c.children].map((n) => `${n.className?.baseVal ?? n.className}=${w(n)}`), getComputedStyle(l).fontFamily.slice(0, 40), getComputedStyle(l).letterSpacing] }); check('这行字在窄栏里也放得下', fit[0], fit.join(' | ')); await shot('30-updated'); await p.click(); check('点了在原地另开一条，还能接着用', await until(async () => !(await $('.vw-mk').count()) && (await chat('[data-mode-fixed]').count()) === 1, 20000)); await send(chat('textarea').last(), SAY.fr); check('新开的能出词', await until(async () => (await words('.vw-mk')).length === 3, 40000)); await shot('31-renewed')
     }
   } catch (e) { check('脚本走完', false, e.stack || e); if (win) await shot('x-fail').catch(() => {}) } finally {
     check('没有页面报错', !errors.length, ''); for (const x of errors.slice(0, 4)) console.log('   ', x); await app?.close().catch(() => {}); model.close(); fs.rmSync(auth, { force: true })

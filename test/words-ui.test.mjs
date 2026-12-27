@@ -12,7 +12,9 @@ const dbs = (h) => [...h.vault.keys()].filter((p) => p.endsWith('.db'))
 async function host() {
   const h = makeHost(), lists = createLists(mkdtempSync(join(tmpdir(), 'vocab-ui-')))
   h.engine = async (id, path, { method = 'GET', body } = {}) => {
-    assert.equal(id, 'vocab'); const [, kind, sid, what] = path.split('/')
+    assert.equal(id, 'vocab'); assert.match(path, /^\/[a-zA-Z0-9/_-]*$/, '宿主会拒的路径') // 同宿主 engineRequest.ts 的 pluginRequestPath
+    if (path === '/word') return { word: lists.card(body.id) }
+    const [, kind, sid, what] = path.split('/')
     if (h.engineFails?.(path)) throw Object.assign(new Error('down'), { code: 'unavailable' })
     assert.equal(kind, 'list'); return { list: what ? await lists[what](decodeURIComponent(sid), body) : lists.read(decodeURIComponent(sid)) }
   }
