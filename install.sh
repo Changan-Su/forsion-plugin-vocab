@@ -21,7 +21,7 @@ fi
 mkdir -p "$HOME_DIR/plugins"
 rm -rf "$DEST"
 mkdir -p "$DEST"
-for f in manifest.json main.js icon.svg README.md README.en.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md; do cp "$HERE/$f" "$DEST/"; done
+for f in manifest.json main.js icon.png icon.svg README.md README.en.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md; do cp "$HERE/$f" "$DEST/"; done
 cp -R "$HERE/spaces" "$HERE/tangu-plugins" "$DEST/"
 
 echo "✅ 已安装 → $DEST"

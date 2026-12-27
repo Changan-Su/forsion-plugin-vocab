@@ -33,7 +33,7 @@ function picDialog(x) {
   file.onchange = () => { const f = file.files[0]; if (f) void run(() => picOwn(x, f)) }
   box.addEventListener('click', (e) => {
     const k = e.target.closest('[data-p]')?.dataset.p; if (!k) return
-    if (k === 'own') { file.value = ''; file.click() } else if (k === 'none') void run(() => picNone(x)); else if (k === 'auto') void run(() => picAuto(x)); else { dlg.close(); ctx.app.openSettings?.('fplugin:vocab') }
+    if (k === 'own') { file.value = ''; file.click() } else if (k === 'none') void run(() => picNone(x)); else if (k === 'auto') void run(() => picAuto(x)); else { dlg.close(); goSettings() }
   })
   const dlg = ctx.ui.openDialog({ title: t(now ? 'swapT' : 'addT', { w: disp(x) }), width: 'md', actions: [{ label: t('done') }], mount(el) { el.append(box); if (find) void search(find.querySelector('input').value); else tell(t(P.ok === false ? 'e.pics' : 'picOff')); return () => { shut = true; urls.forEach((u) => URL.revokeObjectURL(u)) } } })
 }

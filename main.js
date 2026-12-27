@@ -1638,7 +1638,9 @@ function picFail(e) {
   if (c === 'pic_model') { P.asked.clear(); picTell('model') } else if (c === 'pic_key') picTell('key')
 }
 /** 每种原因只提示一次。「当天用完」和「key 不对」记在索引里，重开也不再提。 */
-function picTell(k) { if (P.told.has(k)) return; P.told.add(k); say(t(`pt_${k}`), { key: 'vocab-pic', action: { label: t('toSet'), run: () => ctx.app.openSettings?.('fplugin:vocab') } }) }
+/** 插件设置的列表页。从商店装时插件的编号是 market-…，插件自己拿不到，写 fplugin:vocab 会落空。 */
+const goSettings = () => ctx.app.openSettings?.('plugin-settings')
+function picTell(k) { if (P.told.has(k)) return; P.told.add(k); say(t(`pt_${k}`), { key: 'vocab-pic', action: { label: t('toSet'), run: () => goSettings() } }) }
 
 // ── 用户自己定 ──
 async function picCands(x, q) {
@@ -2191,7 +2193,7 @@ function picDialog(x) {
   file.onchange = () => { const f = file.files[0]; if (f) void run(() => picOwn(x, f)) }
   box.addEventListener('click', (e) => {
     const k = e.target.closest('[data-p]')?.dataset.p; if (!k) return
-    if (k === 'own') { file.value = ''; file.click() } else if (k === 'none') void run(() => picNone(x)); else if (k === 'auto') void run(() => picAuto(x)); else { dlg.close(); ctx.app.openSettings?.('fplugin:vocab') }
+    if (k === 'own') { file.value = ''; file.click() } else if (k === 'none') void run(() => picNone(x)); else if (k === 'auto') void run(() => picAuto(x)); else { dlg.close(); goSettings() }
   })
   const dlg = ctx.ui.openDialog({ title: t(now ? 'swapT' : 'addT', { w: disp(x) }), width: 'md', actions: [{ label: t('done') }], mount(el) { el.append(box); if (find) void search(find.querySelector('input').value); else tell(t(P.ok === false ? 'e.pics' : 'picOff')); return () => { shut = true; urls.forEach((u) => URL.revokeObjectURL(u)) } } })
 }

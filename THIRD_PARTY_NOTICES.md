@@ -48,3 +48,7 @@ The `back`, `ear` and `keyboard` icons in `src/ui.js` are drawn from [Lucide](ht
 ## FSRS
 
 Review intervals follow the published FSRS-4.5 formulas and default parameters by the [Open Spaced Repetition](https://github.com/open-spaced-repetition) project. No FSRS source code is included.
+
+## Forsion
+
+The two background pictures, `src/assets/paper-light.webp` and `src/assets/ink-tide.webp`, are smaller copies of the ones in [Forsion](https://github.com/Changan-Su/Forsion), Apache License 2.0.

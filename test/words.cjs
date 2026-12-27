@@ -5,6 +5,7 @@
  *   … node test/words.cjs --en                                                    英文界面，只拍图
  *   … node test/words.cjs --stale                                                 只查插件更新以后那一段
  *   … node test/words.cjs --live                                                  真模型 codex/gpt-6-luna，只走出词、改词、问一个词（会用订阅额度）
+ *   PLUGIN_DIR=market-<uuid> … node test/words.cjs                                按商店装的文件夹名装，查身份和数据文件夹跟着换以后还能用（test/ui.cjs 也认）
  * 检出里要先构建好 desktop 和 tangu-agent。宿主还不能锁定模式时（ctx.tangu.chatModeLock 没有），自动改测「去 Tangu 里开一条」那条路。
  * 截图写进 .raw/words/。要占 GUI 锁，在 Forsion 仓里用 .claude/skills/forsion-demo/scripts/locked-run.cjs 跑。
  */
@@ -43,7 +44,7 @@ const model = http.createServer((req, res) => {
 })
 
 // ── 应用 ──
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'forsion-words-')), userData = path.join(home, 'userdata'), ws = path.join(home, 'workspace'), vault = path.join(home, 'vault'), PLUG = path.join(home, 'plugins/vocab'), DATA = path.join(home, 'tangu/plugin-data/vocab'), auth = path.join(home, 'provider-auth.json')
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'forsion-words-')), userData = path.join(home, 'userdata'), ws = path.join(home, 'workspace'), vault = path.join(home, 'vault'), DIR = process.env.PLUGIN_DIR || 'vocab', PLUG = path.join(home, 'plugins', DIR), DATA = path.join(home, 'tangu/plugin-data', DIR), auth = path.join(home, 'provider-auth.json')
 function prepare() {
   for (const d of [`${userData}-dev`, ws, vault, PLUG]) fs.mkdirSync(d, { recursive: true })
   fs.writeFileSync(path.join(vault, 'welcome.md'), '# words\n'); fs.writeFileSync(path.join(`${userData}-dev`, 'amadeus-config.dev.json'), JSON.stringify({ lastVault: vault, localVault: vault }))
@@ -60,13 +61,13 @@ import { addWidgetToBoard } from ${at('widgetBoard')}
 import { componentKey } from ${at('componentRef')}
 import { compileDashboardRecipe } from ${at('dashboardRecipe')}
 const f = compileDashboardRecipe({ cards: [{ kind: 'view', id: 'welcome', type: 'home-welcome', w: 12, h: 2 }] } as any, { pageId: undefined } as any) as any; if (!f.ok) throw new Error(f.error); let text = f.text
-for (const id of ['today', 'daily', 'books']) { const r = addWidgetToBoard(text, 'x.dashboard.md', '单词', { id: componentKey('vocab', id, {})! }) as any; if (!r.ok) throw new Error(r.error); text = r.text }
+for (const id of ['today', 'daily', 'books']) { const r = addWidgetToBoard(text, 'x.dashboard.md', '单词', { id: componentKey('${DIR}', id, {})! }) as any; if (!r.ok) throw new Error(r.error); text = r.text }
 writeFileSync(process.argv[2], text)`)
   require('child_process').execFileSync(process.execPath, [path.join(DESK, 'node_modules/vite-node/vite-node.mjs'), gen, path.join(vault, BOARD)], { cwd: DESK, stdio: 'inherit' })
 }
 const BOARD = 'Dashboards/单词.dashboard.md'
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])) : []), books = () => walk(vault).filter((f) => f.endsWith('.db')), bookAt = (n) => { const f = books().find((x) => path.basename(x) === `${n}.db`); return f && JSON.parse(fs.readFileSync(f, 'utf8')) }
-const dataAt = () => walk(home).find((f) => /plugin-data\/vocab\/lists\/[^/]+\.json$/.test(f)), listFiles = () => walk(home).filter((f) => /plugin-data\/vocab\/lists\/[^/]+\.json$/.test(f)).map((f) => ({ id: path.basename(f, '.json'), ...JSON.parse(fs.readFileSync(f, 'utf8')) }))
+const isList = (f) => f.includes(`plugin-data/${DIR}/lists/`) && f.endsWith('.json'), dataAt = () => walk(home).find((f) => isList(f)), listFiles = () => walk(home).filter((f) => isList(f)).map((f) => ({ id: path.basename(f, '.json'), ...JSON.parse(fs.readFileSync(f, 'utf8')) }))
 
 async function main() {
   fs.rmSync(SHOTS, { recursive: true, force: true }); fs.mkdirSync(SHOTS, { recursive: true }); await new Promise((r) => model.listen(0, '127.0.0.1', r)); prepare()
@@ -116,8 +117,9 @@ async function main() {
       await ev(() => { document.documentElement.dataset.mode = 'dark'; document.documentElement.classList.add('dark') }); await shot('12-dark'); await ev(() => { document.documentElement.dataset.mode = 'light'; document.documentElement.classList.remove('dark') })
     }
 
-    // Tangu 里
+    // Tangu 里。先去一次主页：从没打开过主页时，宿主还没定下主页放哪，「放到主页」会说还在准备
     if (!STALE) {
+    await enterSpace(win, 'home').catch(() => {}); await sleep(1200)
     if (!lock) { await openVocab(); await $('.vw [data-a="add"]').first().click(); await win.getByText('让 AI 出一本', { exact: true }).last().click() } else { await enterSpace(win, 'tangu'); await sleep(600); await win.getByText('新会话', { exact: true }).first().click(); await $('.mode-pill-btn').last().click(); const it = $('.composer-menu--mode').getByText('单词', { exact: true }); check('模式菜单里有「单词」', await until(() => it.count())); await shot('20-menu', false); await it.click() }
     check('在 Tangu 里开了一条单词模式的对话', await until(async () => (await $('.mode-pill-btn').last().getAttribute('title') || '').includes('单词') || (await $('.mode-pill-btn').last().innerText()).trim() === '单词', 30000), await $('.mode-pill-btn').last().getAttribute('title')); check('右边是词单，说明词会出在哪', await until(async () => (await $('.vw-side').innerText()).includes('还没有词单'), 20000)); await shot('21-tangu-empty')
     const ta = $('.t2c-ta').last(); await send(ta, SAY.make); check('词单在右边', await until(async () => (await rows('.vw-side').count()) === 20, 90000), await rows('.vw-side').count()); await settled(); const card = $('.c-list').last(); check('回答下面有词单卡', await until(async () => (await card.innerText()).includes('还有 17 个'), 20000), await card.innerText().catch(() => '')); await shot('22-tangu-list')

@@ -146,7 +146,9 @@ function picFail(e) {
   if (c === 'pic_model') { P.asked.clear(); picTell('model') } else if (c === 'pic_key') picTell('key')
 }
 /** 每种原因只提示一次。「当天用完」和「key 不对」记在索引里，重开也不再提。 */
-function picTell(k) { if (P.told.has(k)) return; P.told.add(k); say(t(`pt_${k}`), { key: 'vocab-pic', action: { label: t('toSet'), run: () => ctx.app.openSettings?.('fplugin:vocab') } }) }
+/** 插件设置的列表页。从商店装时插件的编号是 market-…，插件自己拿不到，写 fplugin:vocab 会落空。 */
+const goSettings = () => ctx.app.openSettings?.('plugin-settings')
+function picTell(k) { if (P.told.has(k)) return; P.told.add(k); say(t(`pt_${k}`), { key: 'vocab-pic', action: { label: t('toSet'), run: () => goSettings() } }) }
 
 // ── 用户自己定 ──
 async function picCands(x, q) {

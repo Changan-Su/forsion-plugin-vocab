@@ -21,7 +21,7 @@ The left panel closes while you study and comes back when you leave. New questio
 | P | Play the word |
 | I | Open the details panel, where you can write notes (only after answering) |
 
-Requires Forsion Desktop 2.15.0 or later and a local vault.
+Requires Forsion Desktop 2.15.16 or later and a local vault.
 
 ## Importing
 
@@ -53,7 +53,7 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 
 ## Word books
 
-- Books made by the plugin live in `Plugins/vocab/` in your vault by default, or in the plugin folder you chose in Forsion. They are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
+- Books made by the plugin live in `Plugins/<plugin folder>/` in your vault by default. When installed from the Store that folder name starts with `market-`; to use another name, change Working folder in the plugin settings. Books are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
 - When you point to an existing database, only three columns are added: Status, Next review and Missed.
 - Those three columns are written once, when you finish or leave a group. If you close the window halfway, they are written the next time you open Words. Marking a word "Too easy" or "Learn again from the start" in the word list writes them right away. They stay empty for words you have not learned.
 - Changing Status in the table counts: "Too easy" retires a word, "New" starts it over. Clearing the cell or using an option of your own does not change your progress, and the plugin will not overwrite it.
@@ -72,11 +72,11 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 - This chat can read files and search the web. Beyond that it only picks words, changes the list and explains words. It cannot change your files or run commands.
 - "New list" starts another chat. The old one stays in the Tangu chat list.
 
-It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right (2.15.15 and earlier do not open it by themselves; press "Word list" on the card). This needs 2.15.5 or later. The chat inside the plugin's own page needs a Forsion newer than 2.15.16; in older versions "Have AI make one" opens a chat in Tangu instead.
+It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right. The chat inside the plugin's own page needs a Forsion newer than 2.15.16; in 2.15.16 "Have AI make one" opens a chat in Tangu instead.
 
 ## Home widgets
 
-"Add widget" on Home has three: "Words · Today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress". This needs Forsion 2.15.3 or later.
+"Add widget" on Home has three: "Words · Today" (how many to review and to learn, click to start), "Word of the day" and "Word book progress".
 
 ## Word packs
 
@@ -89,9 +89,9 @@ It also works in Tangu: pick Words in the mode menu of the message box and the l
 
 To use a pack, choose the whole zip under Add word book → Import. Choosing only the `.vocab.json` inside also works, but without the pictures. Learning status and web picture addresses in a pack are ignored. A column of the author's own that is named like Status, Next review or Missed gets a 2 after its name and is treated as plain text.
 
-The zip uses Forsion's content add-on format. Packs you subscribe to in the Workshop (or a `.vocab.json` you put in the vault yourself) are listed at the bottom of the Word books page. "Add" makes your own copy, pictures included, so unsubscribing later doesn't affect it. When the author publishes a new version, only the new words are listed and you decide whether to add them. Existing words, your changes and words you deleted are left alone. If a `.vocab.json` in the vault can't be read, the reason is shown in the same place.
+The zip uses Forsion's content add-on format. Packs you subscribe to in the Workshop (not open yet) and any `.vocab.json` you put in the vault yourself are listed at the bottom of the Word books page. "Add" makes your own copy, pictures included, so unsubscribing later doesn't affect it. When the author publishes a new version, only the new words are listed and you decide whether to add them. Existing words, your changes and words you deleted are left alone. If a `.vocab.json` in the vault can't be read, the reason is shown in the same place.
 
-Which books you packed and which packs you added is recorded in `packs.json`, one file per vault, at `~/.forsion/tangu/plugin-data/vocab/vaults/<vault ID>/packs.json`. If that file is damaged, the plugin leaves it alone and stops making and adding packs. Rename or delete it and reload the plugin to start over: new packs then get new IDs, and packs you already added show up as not added.
+Which books you packed and which packs you added is recorded in `packs.json`, one file per vault, at `~/.forsion/tangu/plugin-data/<plugin folder>/vaults/<vault ID>/packs.json`. The plugin folder is `vocab` when installed with `install.sh`. If that file is damaged, the plugin leaves it alone and stops making and adding packs. Rename or delete it and reload the plugin to start over: new packs then get new IDs, and packs you already added show up as not added.
 
 A `.vocab.json` looks like this:
 
