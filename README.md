@@ -213,7 +213,7 @@ python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # 重做词�
 ./install.sh                    # 装进本机的 Forsion
 ```
 
-真窗口走查在 `test/ui.cjs`（学习、词书）和 `test/words.cjs`（单词模式、词单、主页），真模型检查在 `test/live.mjs`（写画面、挑图两段提示词）和 `test/live-words.mjs`（单词模式），都要放在 Forsion 总仓里跑。
+真窗口走查在 `test/ui.cjs`（学习、词书）和 `test/words.cjs`（单词模式、词单、主页），加 `PLUGIN_DIR=market-<uuid>` 就按商店的文件夹名装；`test/store.cjs` 从线上商店真的装一次；真模型检查在 `test/live.mjs`（写画面、挑图两段提示词）和 `test/live-words.mjs`（单词模式），都要放在 Forsion 总仓里跑。
 
 单词模式分两半：`tangu-plugins/vocab/` 跑在引擎里（规矩在 `modes/words.md`，工具在 `index.mjs`，词单的存法在 `list.mjs`），`src/words.js` 是界面。`tangu-plugins/vocab/core.mjs` 由 `tools/build.mjs` 从 `src/core.js` 生成，不要手改。引擎这半的文件一变，旧对话就只能看、不能接着说，点模式名「另开」一条。
 

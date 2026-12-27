@@ -211,7 +211,7 @@ python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild th
 ./install.sh                    # installs into the Forsion on this computer
 ```
 
-The walk-throughs in a real window are `test/ui.cjs` (studying, word books) and `test/words.cjs` (Words mode, word list, Home). With a real model, `test/live.mjs` checks the two picture prompts and `test/live-words.mjs` checks Words mode. Run them inside the Forsion workspace.
+The walk-throughs in a real window are `test/ui.cjs` (studying, word books) and `test/words.cjs` (Words mode, word list, Home). Set `PLUGIN_DIR=market-<uuid>` to install under a Store folder name. `test/store.cjs` installs the published version from the live Store. With a real model, `test/live.mjs` checks the two picture prompts and `test/live-words.mjs` checks Words mode. Run them inside the Forsion workspace.
 
 Words mode has two halves. `tangu-plugins/vocab/` runs in the engine: the rules for the model are in `modes/words.md`, the tools in `index.mjs`, the storage of lists in `list.mjs`. `src/words.js` is the interface. `tangu-plugins/vocab/core.mjs` is generated from `src/core.js` by `tools/build.mjs`, so do not edit it. When any file of the engine half changes, existing chats become read-only; click the mode name to start another.
 
