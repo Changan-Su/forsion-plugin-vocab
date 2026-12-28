@@ -15,7 +15,9 @@ const words = (l) => l.rows.map((r) => r.w)
 test('引擎半用的 core.mjs 和 src/core.js 是同一份；模式声明合规矩', () => {
   assert.equal(text('tangu-plugins/vocab/core.mjs'), buildCore())
   const m = JSON.parse(text('tangu-plugins/vocab/tangu-plugin.json')), run = m.modes[0].run
-  assert.equal(m.version, JSON.parse(text('manifest.json')).version)
+  // 引擎半的版本号算进对话的指纹，一变，旧对话就只能看：引擎半有改动时才跟着 manifest.json 升，没改就留着旧号
+  const num = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0)
+  assert.ok(num(m.version) <= num(JSON.parse(text('manifest.json')).version), m.version)
   assert.ok(Buffer.byteLength(text(`tangu-plugins/vocab/${run.contract}`)) <= 8192)
   eq([run.approvalCeiling, run.entry, run.memory.write, run.tools.own], ['readonly', ['local'], 'none', ['word_list', 'word_card']])
   for (const k of ['write_file', 'run_shell', 'web_fetch']) assert.ok(!run.tools.host.includes(k))
