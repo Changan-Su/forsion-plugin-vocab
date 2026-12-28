@@ -2685,16 +2685,17 @@ const CARD = {
     title: ['词单', 'Word list'], sizes: ['md', 'wide', 'lg'], tool: ['word_list', (r) => (SIDOK.test(r.list) ? { list: r.list } : null)],
     mount(el, w) {
       const sid = w.params.list; if (!SIDOK.test(sid)) throw new Error('bad params')
-      let told = false
+      // 「没有了」只认这张卡出现以后读到的：对话刚开时先读过一次，那时词单还没出，而报过「已删除」就收不回来
+      let told = false, read = false, dead = false
       const x = wl(sid), [box, draw] = cardBox(el, w.surface, 'c-list', () => {
-        const l = x.list; if (!l && x.asked && !x.err && !told) { told = true; w.markDeleted?.() }
-        if (!l) return `<p class="vw-mut vwc-no">${!x.asked ? '' : t(x.err ? 'w_cant' : 'w_gone')}</p>`
+        const l = x.list; if (!l && !told && read && !x.wait && !x.err) { told = true; w.markDeleted?.() }
+        if (!l) return `<p class="vw-mut vwc-no">${x.err ? t('w_cant') : told ? t('w_gone') : ''}</p>`
         const on = ticked(l), b = savedIn(x), more = b ? on.filter((r) => !b.byId.has(r.id)).length : on.length
         return `<div class="tt"><b>${esc(l.name || t('w_name'))}</b><small class="vw-num">${t('words', { n: on.length })}</small></div>${on.slice(0, 3).map((r) => `<div class="ln"><b lang="${l.lang}">${esc(r.w)}</b><span>${esc(senseOf(r))}</span></div>`).join('')}${on.length > 3 ? `<div class="ln"><span>${t('w_rest', { n: on.length - 3 })}</span></div>` : ''}<div class="ac"><button class="vw-btn fill" data-c="open">${t('w_list')}</button>${b && !more ? `<button class="vw-btn fill" data-c="book">${t('w_open')}</button>` : `<button class="vw-btn fill" data-c="save" ${x.saving || x.busy || !on.length ? 'disabled' : ''}>${x.saving ? t('w_saving') : b ? t('w_more', { n: more }) : t('saveBook')}</button>`}</div>`
       })
       box.addEventListener('click', (e) => { const c = e.target.closest('[data-c]')?.dataset.c; if (c === 'open') showWl(sid); if (c === 'save') void saveWl(x); if (c === 'book') openSaved(x) })
-      const off = followWl(sid, draw); listeners.add(draw); wake(); draw()
-      return () => { off(); listeners.delete(draw); box.remove() }
+      const off = followWl(sid, draw); listeners.add(draw); wake(); draw(); void pullWl(x).then(() => { read = true; if (!dead) draw() })
+      return () => { dead = true; off(); listeners.delete(draw); box.remove() }
     },
   },
   word: {

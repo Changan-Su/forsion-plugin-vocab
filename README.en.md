@@ -10,7 +10,7 @@ Learn vocabulary in Forsion. A word book is a database in your vault. English, J
 2. Click New. A group is 10 words. Each word has to be answered correctly twice, with other words in between, and you type the whole group once at the end.
 3. Due words show up under Review, collected from all your word books.
 
-The left panel closes while you study and comes back when you leave. New questions, right and wrong answers and the word card have short animations that never hold up your keys. They are all off when Fade only is on in Forsion or Reduce motion is on in your system. Things that move from one place to another, such as the word sliding from the question to its card or the content making room for a picture, need a Forsion newer than 2.15.16; older versions show them in place at once.
+The left panel closes while you study and comes back when you leave. New questions, right and wrong answers and the word card have short animations that never hold up your keys. They are all off when Fade only is on in Forsion or Reduce motion is on in your system. Things that move from one place to another, such as the word sliding from the question to its card or the content making room for a picture, need Forsion 2.15.17 or later; 2.15.16 shows them in place at once.
 
 | Key | What it does |
 |---|---|
@@ -53,7 +53,7 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 
 ## Word books
 
-- Books made by the plugin live in `Plugins/<plugin folder>/` in your vault by default. When installed from the Store that folder name starts with `market-`; to use another name, change Working folder in the plugin settings. Books are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
+- Books made by the plugin live in `Plugins/<plugin folder>/` in your vault by default. When installed from the Store that folder name starts with `market-`; to put new books somewhere else, change Working folder in the plugin settings. Existing books are not moved and keep working where they are. Books are ordinary databases: rename them, move them, add your own columns. Your columns show up in the details panel.
 - When you point to an existing database, only three columns are added: Status, Next review and Missed.
 - Those three columns are written once, when you finish or leave a group. If you close the window halfway, they are written the next time you open Words. Marking a word "Too easy" or "Learn again from the start" in the word list writes them right away. They stay empty for words you have not learned.
 - Changing Status in the table counts: "Too easy" retires a word, "New" starts it over. Clearing the cell or using an option of your own does not change your progress, and the plugin will not overwrite it.
@@ -72,7 +72,7 @@ Lists, phonetics and Chinese meanings come from the open dictionary [ECDICT](htt
 - This chat can read files and search the web. Beyond that it only picks words, changes the list and explains words. It cannot change your files or run commands.
 - "New list" starts another chat. The old one stays in the Tangu chat list.
 
-It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right. The chat inside the plugin's own page needs a Forsion newer than 2.15.16; in 2.15.16 "Have AI make one" opens a chat in Tangu instead.
+It also works in Tangu: pick Words in the mode menu of the message box and the list opens on the right. The chat inside the plugin's own page needs Forsion 2.15.17 or later; in 2.15.16 "Have AI make one" opens a chat in Tangu instead.
 
 ## Home widgets
 
@@ -206,7 +206,7 @@ If there is no voice for that language, the speaker buttons, sound to meaning an
 ```bash
 node tools/build.mjs            # joins src/ into main.js; commit the result
 node --test test/*.test.mjs     # unit tests
-GENESIS_DESKTOP=<desktop folder with dependencies installed> node test/motion.cjs   # animation checks in a headless browser; needs a desktop newer than 2.15.16; add --zoom=1.1 for interface zoom
+GENESIS_DESKTOP=<desktop folder with dependencies installed> node test/motion.cjs   # animation checks in a headless browser; needs desktop 2.15.17 or later; add --zoom=1.1 for interface zoom
 python3 -I tools/make-dict.py <ecdict.csv> src/assets/dict.tsv.gz   # rebuild the dictionary
 ./install.sh                    # installs into the Forsion on this computer
 ```
