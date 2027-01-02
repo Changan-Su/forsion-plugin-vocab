@@ -329,12 +329,14 @@ const BGS = ['paper', 'ink', 'none'], pickOf = (list, value, onChange) => ({ val
 const lookMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [{ section: t('bg') }, ...BGS.map((k) => ({ label: t(`bg_${k}`), checked: S.set.bg === k, run: () => saveSet({ bg: k }) })), { section: t('daily') }, ...[10, 20, 30, 50].map((n) => ({ label: t('words', { n }), checked: S.set.daily === n, run: () => saveSet({ daily: n }) }))])
 const cardMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [...(study.q?.phase === 'card' && study.word() ? [{ icon: 'image', label: t(picFor(study.word()) ? 'swap' : 'addPic'), run: () => picDialog(study.word()) }] : []), { section: t('mode') }, ...[false, true].map((r) => ({ label: t(r ? 'rich' : 'simple'), checked: S.set.rich === r, run: () => saveSet({ rich: r }) }))])
 function mountSettings(page) {
+  wake()
   let pic = null
   const draw = () => page.update({ groups: [
     { id: 'set', title: t('set'), items: [
       { type: 'segmented', id: 'daily', title: t('daily'), desc: t('dailyD'), ...pickOf([10, 20, 30, 50], S.set.daily, (n) => ({ daily: n })) }, { type: 'segmented', id: 'group', title: t('group'), ...pickOf([5, 10, 15, 20], S.set.group, (n) => ({ group: n })) },
       { type: 'segmented', id: 'cap', title: t('cap'), desc: t('capD'), ...pickOf([50, 100, 200], S.set.cap, (n) => ({ cap: n })) },
     ] },
+    collectionGroup(),
     { id: 'kinds', title: t('kinds'), items: Object.entries(core.KINDS).filter(([, d]) => !d.always).map(([k]) => ({ type: 'switch', id: k, title: t(`t_${k}`), desc: t(`d_${k}`), value: !!S.set.on[k], onChange: (v) => saveSet({ on: { ...S.set.on, [k]: v } }) })) },
     { id: 'sound', title: t('sound'), items: [{ type: 'switch', id: 'auto', title: t('auto'), desc: t('autoD'), value: !!S.set.auto, onChange: (v) => { if (!v) hush(); void saveSet({ auto: v }) } }] },
     { id: 'look', title: t('look'), items: [{ type: 'segmented', id: 'bg', title: t('bg'), value: S.set.bg, options: BGS.map((k) => ({ value: k, label: t(`bg_${k}`) })), onChange: (v) => saveSet({ bg: v }) }] },
@@ -496,14 +498,20 @@ function mountNav(el, view) {
   const box = document.createElement('div'); box.className = 'vw'; box.style.cssText = 'overflow:auto;padding:14px 8px;background:transparent;scrollbar-width:none'; el.append(box)
   const draw = () => {
     if (S.phase !== 'ready') { box.replaceChildren(); return }
+    const state = collectionState(), collections = collectionBooks(state)
     const c = counts(), g = study.g, li = (a, i, s, n, on) => `<button class="vw-li" data-a="${a}" ${on ? 'data-on' : ''}>${ic(i)}<span>${s}</span>${n != null ? `<small>${n}</small>` : ''}</button>`, some = S.books.length > 0
     box.innerHTML = `${some ? `<div class="vw-lg">${t('today')}</div>${li('learn', 'sparkles', t('learn'), c.new, g?.kind === 'new')}${li('review', 'refresh', t('review'), c.review, g?.kind === 'review')}<div class="vw-lg">${t('prac')}</div>${li('exam', 'search-check', t('exam'), null, g?.kind === 'exam' || ['exam', 'examdone'].includes(S.page))}${li('modes', 'list-checks', t('modes'), null, S.page === 'modes')}` : ''}
-      <button class="vw-lg" data-a="books">${t('books')}<span>${some ? t('all') : ''}</span></button>${S.books.map((b) => `<button class="vw-li" data-open="${esc(b.path)}" ${b === book() && ['home', 'books', 'words'].includes(S.page) ? 'data-on' : ''}><i class="cv ${shade(b)}"></i><span ${b === book() ? 'style="font-weight:600"' : ''}>${esc(b.name)}</span><small>${langMark(b.lang)}　${fmt(learnedOf(b))}/${fmt(b.words.length)}</small></button>`).join('')}${li('add', 'plus', t('addBook'))}${some ? `<div class="vw-gap"></div>${li('progress', 'activity', t('progress'), null, S.page === 'progress')}` : ''}`
+      ${collectionNav(collections, state)}
+      <button class="vw-lg" data-a="books">${t('books')}<span>${some ? t('all') : ''}</span></button>${S.books.filter((b) => !collections.includes(b)).map((b) => `<button class="vw-li" data-open="${esc(b.path)}" ${b === book() && ['home', 'books'].includes(S.page) || S.page === 'words' && W.path === b.path ? 'data-on' : ''}><i class="cv ${shade(b)}"></i><span ${b === book() ? 'style="font-weight:600"' : ''}>${esc(b.name)}</span><small>${langMark(b.lang)}　${fmt(learnedOf(b))}/${fmt(b.words.length)}</small></button>`).join('')}${li('add', 'plus', t('addBook'))}${some ? `<div class="vw-gap"></div>${li('progress', 'activity', t('progress'), null, S.page === 'progress')}` : ''}`
     icons(box)
   }
   box.addEventListener('click', (e) => {
     const n = e.target.closest('button'); if (!n) return
-    const d = n.dataset; if (d.a !== 'add') ctx.openView('main')
+    const d = n.dataset
+    if (d.a === 'clSettings') return collectionSettings()
+    if (d.a === 'clNew') return newCollectionDialog(S.home)
+    if (d.a !== 'add') ctx.openView('main')
+    if (d.cl) { Object.assign(W, { path: d.cl, q: '', f: 'all', adding: false }); return goto('words') }
     if (d.open) { if (study.g) study.finish(true); if (d.open !== book()?.path) { useBook(d.open); say(t('using', { b: book().name }), { key: 'vocab' }) } return goto('home') }
     if (d.a === 'add') return addMenu(n)
     if (d.a === 'learn' || d.a === 'review') { const k = d.a === 'learn' ? 'new' : 'review'; if (study.g?.kind === k) return; if (study.g) study.finish(true); return begin(k) }
@@ -553,6 +561,7 @@ ctx.registerCommand({ id: 'vocab-review', title: () => t('cmdReview'), keywords:
 ctx.registerCommand({ id: 'vocab-import', title: () => t('cmdImport'), keywords: 'words import csv anki txt excel 导入 词书', run: () => void whenReady(() => goto('imp')) })
 
 installWords()
+ctx.registerSelectionAction?.({ id: 'collect', title: () => t('clTitle'), secondaryTitle: () => t('clChoose'), icon: 'book-open', placement: 'bar', scope: 'all', output: 'none', run: captureWord })
 const offs = []
 offs.push(ctx.subscribeLocale?.(redraw))
 let rescan = 0, refind = 0

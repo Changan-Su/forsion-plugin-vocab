@@ -872,6 +872,10 @@ Return only a JSON array of photo numbers, best first, at most three, like [4,1]
 // ── 文案 ──────────────────────────────────────────────────────────────────
 const TEXT = {
   zh: {
+    clTitle: '生词本', clChoose: '选择生词本', clNew: '新建生词本', clDefault: '默认', clSaved: '已收录', clWhere: '已收录到{books}', clRead: '只读', clSet: '设置默认本', clAdd: '加入 {n} 本', clSave: '加入', clClose: '关闭', clSaving: '正在保存…',
+    clGroup: '划线收藏', clTarget: '默认生词本', clD: '在这个智库里划词收藏时，默认选中这本。', clAuto: '首次收藏时创建', clManage: '管理生词本', clChooseD: '选择一个默认本', clFailed: '未能保存到{books}。可重试或改选其他本。', clTry: '重试 {n} 本',
+    'e.collections': '生词本设置读不出来。原设置已保留，请重试。', 'e.collectionWrite': '生词本设置没有保存。新建的词书可在「管理生词本」里重新选取。', 'e.collectionGone': '请先选择一本可用的生词本。', 'e.collectionRead': '默认本只读，请另选一本。', 'e.collectionLang': '这个词和默认本的语言不匹配，请另选一本。', 'e.collectionName': '请填写一个未使用的生词本名称。', 'e.shorter': '请选一个单词或短语，最多 8 个词、80 个字符。',
+    clPromote: '把已有词书加入生词本', clNone: '请选择词书', clPick: '用作生词本', clUsed: '已加入生词本', clIn: '《{b}》',
     w_make: '让 AI 出一本', w_emptyD: '导入一份词表，从考试词表里挑一本，或者点「加词书」让 AI 出一本。', 'e.wlist': '词单现在读不到，没有存。等一会儿再试。', 'e.novault': '先打开一个笔记库，词书存在笔记库里。', 'e.notready': '词书还没读好，等一会儿再试。', w_ask: '想背什么？写一句就行，也可以附上笔记或 PDF', w_name: '新词单', w_renew: '新词单', w_chat: '对话', w_list: '词单', w_on: '已选 {n} 个', w_known: '跳过已经学过的 {n} 个', w_busy: '正在出，已经有 {n} 个', w_ai: '词典里没有，AI 写的',
     w_open: '打开词书', w_more: '把新的 {n} 个加进去', w_saving: '正在存…', w_saved: '存成《{b}》了', w_added: '往《{b}》里加了 {n} 个', w_notSaved: '没改成，再试一次。', w_stale: '词单暂时读不到，先显示刚才的。',
     w_noneT: '还没有词单', w_noneD: '说一句想背什么，词会出在这里。', w_noChat: '在 Tangu 里选「单词」模式，词单会出在这里。', w_errT: '词单打不开', w_e_unavailable: '引擎没有回应，等一会儿会再试。', w_e_damaged: '词单文件读不出来，已经原样留着。点「新词单」另开一份。', w_e_newer: '词单是更新版本的插件写的，先把插件更新到最新。', w_e_disabled: '「单词」插件的引擎部分关着，在插件设置里打开。',
@@ -921,6 +925,10 @@ const TEXT = {
     cmdOpen: '打开单词', cmdLearn: '单词：新学一组', cmdReview: '单词：复习', cmdImport: '单词：导入词书',
   },
   en: {
+    clTitle: 'Save word', clChoose: 'Choose word books', clNew: 'New word book', clDefault: 'Default', clSaved: 'Saved', clWhere: 'Saved to {books}', clRead: 'Read only', clSet: 'Set default', clAdd: 'Add to {n}', clSave: 'Add', clClose: 'Close', clSaving: 'Saving…',
+    clGroup: 'Save from selection', clTarget: 'Default word book', clD: 'Preselect this book when saving words in this vault.', clAuto: 'Create on first save', clManage: 'Manage word books', clChooseD: 'Choose a default', clFailed: 'Could not save to {books}. Retry or choose another book.', clTry: 'Retry ({n})',
+    'e.collections': 'Could not read your word book settings. Your settings were preserved. Please retry.', 'e.collectionWrite': 'Could not save settings. You can add a new book again in Manage word books.', 'e.collectionGone': 'Choose an available word book first.', 'e.collectionRead': 'The default is read-only. Choose another book.', 'e.collectionLang': 'This word does not match the default language. Choose another book.', 'e.collectionName': 'Enter an unused book name.', 'e.shorter': 'Select a word or short phrase of up to 8 words and 80 characters.',
+    clPromote: 'Add an existing book to My words', clNone: 'Choose a book', clPick: 'Add to My words', clUsed: 'Added to My words', clIn: '“{b}”',
     w_make: 'Have AI make one', w_emptyD: 'Import a list, pick an exam list, or choose "Add word book" and have AI make one.', 'e.wlist': "The word list can't be read right now, so nothing was saved. Try again in a moment.", 'e.novault': 'Open a vault first. Word books are kept in it.', 'e.notready': 'Your word books are still loading. Try again in a moment.', w_ask: 'What do you want to learn? Files work too', w_name: 'New word list', w_renew: 'New word list', w_chat: 'Chat', w_list: 'Word list', w_on: '{n} selected', w_known: '{n} already learned, skipped', w_busy: 'Adding words, {n} so far', w_ai: 'Not in the dictionary, written by AI',
     w_open: 'Open word book', w_more: 'Add {n} new words', w_saving: 'Saving…', w_saved: 'Saved as "{b}"', w_added: 'Added {n} words to "{b}"', w_notSaved: 'That change was not saved. Try again.', w_stale: "The word list can't be read right now; showing the last one.",
     w_noneT: 'No word list yet', w_noneD: 'Say what you want to learn and the words show up here.', w_noChat: 'Choose Words mode in Tangu and the word list shows up here.', w_errT: "Can't open the word list", w_e_unavailable: 'The engine is not answering. It will try again in a moment.', w_e_damaged: 'The word list file cannot be read. It was left as it is. Choose New word list to start another.', w_e_newer: 'This word list was written by a newer version of the plugin. Update the plugin first.', w_e_disabled: 'The engine part of the Words plugin is off. Turn it on in the plugin settings.',
@@ -1057,7 +1065,7 @@ function logAnswer(q, r, kind) {
   logged = ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'collections') { if (S.phase === 'ready') void refreshCollections() } else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的几份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的；keep 的那份不动它，也不写新的。 */
@@ -1071,18 +1079,20 @@ async function readSmall(name, keep) {
 }
 let writing = Promise.resolve() // 一份一份写；重读之前也等它写完，免得读回上一版
 /** key 那一层按词书的路径合并（join 可以换一种合法）：别的窗口记下、这个窗口还不知道的词书留着。读不出来就不写。写成了返回合好的那一层。 */
-function writeSmall(name, key, data, home, join = (was, now) => ({ ...was, ...now })) {
+function writeSmall(name, key, data, home, join = (was, now) => ({ ...was, ...now }), moveBook) {
   const mine = structuredClone(data), ok = () => S.readable[{ [BOOKS]: 'books', [SYNC]: 'sync', [PACKS]: 'packs' }[name]] && root() === home
   return (writing = writing.then(() => navigator.locks.request(`${LOCK}-${name}`, async () => {
     if (!ok()) return false
     try {
       const raw = await ctx.storage.vault().readText(name), was = raw === null ? { v: 1 } : JSON.parse(raw)
       if (!ok() || was?.v !== 1) return false
+      // 设置窗口可能仍缓存旧学习本。只有主动选本或移动当前词书时才改写盘上的选择。
+      if (name === BOOKS && was.cur) mine.cur = moveBook?.(was.cur) || was.cur
       const all = join(was[key], mine[key]); await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...mine, [key]: all })); return all
     } catch (e) { console.error('[vocab] 没存上', name, e); return false }
   })))
 }
-const saveBooks = () => writeSmall(BOOKS, 'links', { cur: S.cur, links: S.links }, S.home)
+const saveBooks = (move) => writeSmall(BOOKS, 'links', { cur: S.cur, links: S.links }, S.home, undefined, move)
 const saveSync = () => writeSmall(SYNC, 'books', { books: S.sync }, S.home)
 
 // ── 找词书、盯着它们 ──────────────────────────────────────────────────────
@@ -1102,7 +1112,7 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); study.exam = null; pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); study.exam = null; pending.clear(); moves.length = 0; S.collections = undefined; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
@@ -1120,6 +1130,7 @@ async function load() {
     for (const m of moves.splice(0)) void applyMove(...m)
     relink(tables)
     take(tables)
+    await readCollections(home); if (stale()) return
     S.phase = 'ready'; watch(); redraw(); void findPacks()
     if (!study.busy() && S.books.some((b) => b.map.status && core.editsFor(b, S.cards, S.sync[b.path]?.at, S.sync[b.path]?.hold).length)) void flush() // 上次学到一半关掉、或没落盘的，补写一次
   } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
@@ -1133,7 +1144,7 @@ function applyMove(from, to, folder) {
   if (at(S.cur)) S.cur = at(S.cur)
   const pk = {}; for (const [uid, e] of Object.entries(S.packs)) for (const k of ['path', 'made']) if (e[k] && at(e[k])) (pk[uid] ||= {})[k] = at(e[k])
   if (Object.keys(pk).length) { S.packs = core.joinPacks(S.packs, pk); void savePacks(pk).catch(() => {}) }
-  return Promise.all([saveBooks(), S.unsaved.length || flushing || S.late ? null : saveSync()])
+  return Promise.all([moveCollections(at), saveBooks(at), S.unsaved.length || flushing || S.late ? null : saveSync()])
 }
 /** Forsion 没开着的时候改的名：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。原来那条留着，表回来了照样认得。 */
 function relink(tables) {
@@ -1141,11 +1152,11 @@ function relink(tables) {
   for (const [p, l] of Object.entries(S.links)) {
     if (paths.has(p)) continue
     const c = tables.filter((d) => !S.links[d.path] && d.kind === 'table' && d.columns.some((k) => k.id === core.COL.status) && d.columns.some((k) => k.id === l.word) && !core.bookMap(d))
-    if (c.length === 1) { S.links[c[0].path] = l; if (S.cur === p) S.cur = c[0].path; void saveBooks() }
+    if (c.length === 1) { S.links[c[0].path] = l; if (S.cur === p) S.cur = c[0].path; void saveBooks((cur) => cur === p ? c[0].path : cur) }
   }
 }
 function take(tables) {
-  S.books = tables.map((d) => { const m = core.bookMap(d, S.links[d.path]); return m && core.readBook(d, m, dict) }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name))
+  S.books = tables.map((d) => { const m = core.bookMap(d, S.links[d.path]); return m && { ...core.readBook(d, m, dict), readonly: !!d.readonly } }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name))
   align()
 }
 function watch() {
@@ -1231,25 +1242,38 @@ async function onDisk(path, edits, home, map) {
 
 // ── 建词书、加词、改格子 ──────────────────────────────────────────────────
 /** 文件名撞了就在后面加数字，不覆盖。 */
-async function createBook({ name, lang, words, extra }) {
+async function createBook({ name, lang, words, extra, collection = false }) {
   const home = S.home, base = core.fileName(name) || t('blankName'), dir = ctx.app.workFolder()
   for (let i = 1; i < 100; i++) {
     const nm = i > 1 ? `${base} ${i}` : base, path = `${dir}/${nm}.db`
+    if (S.gone || root() !== home) throw core.fail('vault')
     if ((await ctx.app.readFile(path)) !== null) continue
     const table = core.newTable({ name: nm, lang, ui: uiLang(), words, extra })
     if (!(await ctx.app.writeFileScoped(path, JSON.stringify(table, null, 2), home, { create: true }))) continue
+    if (S.gone || root() !== home) throw core.fail('vault')
     S.cur ||= S.books[0]?.path || path // 没点过「背这本」时背的是第一本，新加的不顶掉它
-    await untilListed(path, home)
+    await untilListed(path, home, collection)
     return path
   }
   throw core.fail('exists')
 }
 /** 新文件要等宿主认出来。 */
-async function untilListed(path, home) {
+async function untilListed(path, home, collection) {
   for (let i = 0; i < 40; i++) {
-    if (root() !== home) throw core.fail('vault')
+    if (S.gone || root() !== home) throw core.fail('vault')
     const tables = await allTables(home)
-    if (tables.some((d) => d.path === path)) { relink(tables); take(tables); watch(); await saveBooks(); redraw(); return }
+    if (tables.some((d) => d.path === path)) {
+      relink(tables); take(tables); watch()
+      // 新建生词本可能来自设置窗口。保留另一窗口刚选的学习本。
+      if (collection) {
+        await navigator.locks.request(`${LOCK}-${BOOKS}`, async () => {
+          const prev = await readSmall(BOOKS, true)
+          if (!prev.ok || !S.readable.books || root() !== home || S.gone || prev.data?.cur) return
+          await ctx.storage.vault().write(BOOKS, JSON.stringify({ v: 1, ...prev.data, cur: S.cur }))
+        })
+      } else await saveBooks()
+      redraw(); return
+    }
     await wait(250)
   }
   throw core.fail('unlisted')
@@ -1267,7 +1291,7 @@ async function linkBook(path, link) {
   if (!(await saveBooks())) throw core.fail('books')
   await load()
 }
-const useBook = (path) => { S.cur = path; void saveBooks(); redraw() }
+const useBook = (path) => { S.cur = path; void saveBooks(() => path); redraw() }
 async function addWord(b, w, mean) {
   const id = core.kid(b.lang, w); if (!id) return false
   if (b.byId.has(id)) { say(t('hasWord', { w: core.clean(w) }), { key: 'vocab' }); return false }
@@ -2156,7 +2180,33 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw [data-live] svg path:nth-child(2){animation:vw-arc1 calc(var(--duration-slow,.25s)*3) linear var(--vw-ld,0s) infinite}
 .vw [data-live] svg path:nth-child(3){animation:vw-arc2 calc(var(--duration-slow,.25s)*3) linear var(--vw-ld,0s) infinite}
 .vw [data-rest] svg path{animation:vw-rest var(--duration-fast,.15s) var(--ease-calm,cubic-bezier(.33,1,.68,1))}
-@media (prefers-reduced-motion:reduce){.vw *{transition:none!important;animation:none!important}}`
+@media (prefers-reduced-motion:reduce){.vw *{transition:none!important;animation:none!important}}
+
+/* 划线收藏 */
+.vw .vw-cl-head{padding-right:4px}
+.vw-cl-head span,.vw-cl-line span{flex:1}
+.vw .vw-cl-head button{width:24px;height:24px}
+.vw-li .vw-cl-default{color:var(--accent-ink)}
+.vw-cl-list{max-height:190px;overflow:auto}
+.vw-cl-line,.vw-pick button,.vw-cl-foot{display:flex;align-items:center;gap:8px}
+.vw-cl-line{padding:5px 4px 6px 8px;overflow-wrap:anywhere}
+.vw-cl-line b{font-size:var(--ui-font-title);font-weight:600}
+.vw-cl-line small,.vw-pick small,.vw-pick p{font-size:var(--ui-font-meta);color:var(--text-muted);line-height:var(--ui-line-meta);font-weight:400}
+.vw-pick p{margin:4px 8px 8px;overflow-wrap:anywhere}
+.vw-pick{width:266px;max-width:100%;color:var(--text);font-size:var(--ui-font-body);line-height:var(--ui-line-body)}
+.vw-pick button{background:transparent;border:0;color:inherit;min-width:0;width:100%;padding:4px var(--menu-item-pad-inline);min-height:var(--menu-item-min-height);font:inherit;border-radius:var(--radius-sm);cursor:pointer;text-align:left}
+.vw-pick button:focus-visible{outline:1px solid var(--signal-line);outline-offset:-2px}
+.vw-pick button:disabled{opacity:.58;cursor:default}
+.vw-pick button[aria-checked=true]:enabled{background:var(--accent-soft)}
+.vw-pick button:not(:disabled):hover{background:var(--menu-hover)}
+.vw-pick button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vw-pick button svg{flex:none}
+.vw-pick button[aria-checked=true] svg:last-child{color:var(--accent-ink)}
+.vw-pick .vw-cl-line button{margin-left:auto;width:24px;height:24px;min-height:0;padding:0;justify-content:center;flex:none;color:var(--text-muted)}
+.vw-cl-foot{margin-top:4px;border-top:1px solid var(--border);padding:5px 3px 2px;justify-content:space-between}
+.vw-cl-foot button{width:auto;min-height:28px;color:var(--text-muted)}
+.vw-cl-foot button[data-k=save]{background:var(--action-fill);color:var(--on-action);font-weight:500;padding-inline:12px}
+.vw-cl-foot button[data-k=save]:enabled:hover{background:var(--action-fill-hover)}`
 
 // ── 配图的几处界面：换一张、三步引导、设置里的一组 ──
 /** 图打不开（文件没了、网址失效）：换下一个来源，都没有就不显示。 */
@@ -2784,6 +2834,389 @@ function installWords() {
   listeners.add(() => { clearTimeout(timer); timer = setTimeout(() => { if (S.gone || S.phase !== 'ready') return; const c = counts(), now = JSON.stringify([c.new, c.review, c.streak, S.cur, today(), S.books.map((b) => [b.name, learnedOf(b), b.words.length])]); if (now === was) return; if (was) for (const k of ['today', 'daily', 'books']) ctx.widgets?.invalidate?.(k); was = now }, 1500) })
 }
 
+// 一本生词本仍是普通词书。另存路径和语言，不把临时勾选或正在学习的词书写进这里。
+// preferred 为 '' 表示首次划词时建默认本，null 表示必须重新选择默认本。
+const COLLECTIONS = 'collections.json'
+const collectionLock = (fn) => navigator.locks.request(`${LOCK}-${COLLECTIONS}`, fn)
+const collectionRef = ({ path, lang }) => ({ path, lang })
+const legacyBook = (b) => !b.map.linked && nbNames(b.lang).includes(b.name)
+const sameBook = (a, b) => !!a && !!b && a.path === b.path && a.lang === b.lang
+const inferred = () => {
+  const books = S.books.filter(legacyBook).map(collectionRef)
+  return { v: 1, books, preferred: !books.length ? '' : books.length === 1 ? books[0].path : null }
+}
+function collectionHome(home) {
+  if (S.gone || !home || home !== S.home || home !== root()) throw core.fail('vault')
+}
+function validCollectionPath(path) {
+  return typeof path === 'string' && /\.db$/i.test(path) && !/[\\:\x00-\x1f]/.test(path)
+    && path.split('/').every((part) => part && part !== '.' && part !== '..')
+}
+function validCollections(c) {
+  return Array.isArray(c.books) && c.books.every((b) => validCollectionPath(b?.path) && typeof b.lang === 'string' && Object.hasOwn(core.LANGS, b.lang))
+    && new Set(c.books.map((b) => b.path)).size === c.books.length
+    && (c.preferred === null || c.preferred === '' || c.books.some((b) => b.path === c.preferred))
+}
+async function readCollections(home) {
+  collectionHome(home)
+  const r = await readSmall(COLLECTIONS, true)
+  collectionHome(home)
+  S.collections = !r.ok || (r.data && !validCollections(r.data)) ? null : r.data || undefined
+  return S.collections
+}
+// 旧版对话词卡仍可能在设置之后新增不同语言的生词本。
+function collectionState() {
+  if (S.collections === null) return { ...inferred(), preferred: null }
+  if (!S.collections) return inferred()
+  const c = structuredClone(S.collections)
+  for (const b of S.books) if (legacyBook(b) && !c.books.some((k) => k.path === b.path)) c.books.push(collectionRef(b))
+  return c
+}
+function collectionBooks(c = collectionState()) {
+  return c.books.map((ref) => book(ref.path)).filter((b, i) => sameBook(b, c.books[i]) && !b.map.linked)
+}
+async function refreshCollections() {
+  const home = S.home
+  try { await collectionLock(() => collectionsNow(home)); redraw() } catch (e) { if (home === root() && !S.gone) collectionError(e) }
+}
+async function saveCollections(home, c) {
+  collectionHome(home)
+  if (!validCollections(c) || S.collections === null) throw core.fail('collections')
+  try { await ctx.storage.vault().write(COLLECTIONS, JSON.stringify(c)) } catch { throw core.fail('collectionWrite') }
+  collectionHome(home)
+  S.collections = c; bus?.postMessage('collections'); redraw()
+}
+async function moveCollections(at) {
+  const home = S.home
+  try {
+    await collectionLock(async () => {
+      const c = structuredClone(await readCollections(home))
+      if (!c) return
+      let changed = false
+      for (const ref of c.books) {
+        const p = at(ref.path)
+        if (!p || c.books.some((b) => b.path === p)) continue
+        if (c.preferred === ref.path) c.preferred = p
+        ref.path = p; changed = true
+      }
+      if (changed) await saveCollections(home, c)
+    })
+  } catch (e) { if (root() === home && !S.gone) say(errText(e), { level: 'warning' }) }
+}
+// 改动前在锁里重读，不用设置窗打开时的旧值。加载失败不推断、不覆盖。
+async function collectionsNow(home) {
+  collectionHome(home)
+  const current = await readCollections(home)
+  if (current === null) { redraw(); throw core.fail('collections') }
+  // 空库的窗口此前没有订阅任何表。另一窗口刚建好词书，不能只同步设置。
+  if (current?.books.some((b) => !book(b.path))) {
+    const tables = await allTables(home)
+    collectionHome(home)
+    take(tables); watch()
+  }
+  return collectionState()
+}
+function preferCollection(ref, home) {
+  return collectionLock(async () => {
+    const c = await collectionsNow(home)
+    if (!collectionBooks(c).some((b) => sameBook(b, ref) && !b.readonly)) throw core.fail('collectionGone')
+    c.preferred = ref.path
+    await saveCollections(home, c)
+  })
+}
+function availableCollections(c) {
+  return S.books.filter((b) => !b.map.linked && !b.readonly && !c.books.some((x) => sameBook(x, b)))
+}
+function includeCollection(home, ref) {
+  return collectionLock(async () => {
+    const c = await collectionsNow(home), b = book(ref.path)
+    if (!sameBook(b, ref) || !availableCollections(c).includes(b)) throw core.fail('collectionGone')
+    // 用户明确加入同路径的新语种后才替换旧记录，原默认本不自动转给新语种。
+    c.books = c.books.filter((x) => x.path !== b.path)
+    if (c.preferred === b.path) c.preferred = null
+    c.books.push(collectionRef(b))
+    await saveCollections(home, c)
+  })
+}
+const defaultName = (lang) => nbNames(lang)[uiLang() === 'en' ? 1 : 0]
+const pendingBook = (lang) => ({ name: defaultName(lang), path: '', lang, byId: new Map() })
+async function makeCollection(home, c, name, lang, first) {
+  const clean = core.fileName(name)
+  if (!clean || typeof lang !== 'string' || !Object.hasOwn(core.LANGS, lang)) throw core.fail('collectionName')
+  if (!first && S.books.some((b) => b.name.toLowerCase() === clean.toLowerCase())) throw core.fail('collectionName')
+  collectionHome(home)
+  const path = await createBook({ name: clean, lang, words: [], collection: true })
+  collectionHome(home)
+  const b = book(path)
+  if (!b || b.lang !== lang || c.books.some((x) => x.path === path)) throw core.fail('collectionGone')
+  c.books.push(collectionRef(b))
+  if (first) c.preferred = path
+  await saveCollections(home, c)
+  return b
+}
+const newCollection = (home, name, lang) => collectionLock(async () => makeCollection(home, await collectionsNow(home), name, lang, false))
+
+function selectedWord(text) {
+  const w = core.clean(text).replace(/^[^\p{L}\p{N}+#]+|[^\p{L}\p{M}\p{N}+#]+$/gu, '').trim()
+  if (!/\p{L}/u.test(w) || w.length > 80 || w.split(' ').length > 8 || /[\r\n]/.test(text.trim()) || /[。！？!?]|[.;；]\s/.test(w)) throw core.fail('shorter')
+  return w
+}
+// 只拦文字体系明显不同的情况，不把同用拉丁字母的语言硬判成英语。
+function scriptOf(w) {
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(w)) return 'ja'
+  if (/\p{Script=Hangul}/u.test(w)) return 'ko'
+  if (/\p{Script=Cyrillic}/u.test(w)) return 'ru'
+  return /\p{Script=Latin}/u.test(w) ? 'latin' : ''
+}
+const fitsBook = (b, w) => scriptOf(w) === (['ru', 'ja', 'ko'].includes(b.lang) ? b.lang : 'latin')
+function collectionChoices(w, c = collectionState()) {
+  const list = collectionBooks(c)
+  let preferred = list.find((b) => b.path === c.preferred)
+  if (c.preferred === '') {
+    const next = pendingBook(core.guessLang([w]))
+    const matches = list.filter((b) => b.lang === next.lang && legacyBook(b))
+    if (!matches.length) list.unshift(next)
+    preferred = matches.length > 1 ? undefined : matches[0] || next
+  }
+  const reason = !preferred ? 'collectionGone' : preferred.readonly ? 'collectionRead' : !fitsBook(preferred, w) ? 'collectionLang' : ''
+  return { list, preferred, reason }
+}
+async function readCollectionTable(b) {
+  const raw = await ctx.app.readFile(b.path), db = raw && JSON.parse(raw)
+  if (!db || core.bookMap(db)?.word !== b.map.word) throw core.fail('collectionGone')
+  return db
+}
+// 只核对缓存中命中的本。写入超时或读不到词书时，保留用户重试的入口。
+async function confirmedCollections(list, w) {
+  const confirmed = new Set()
+  await Promise.all(list.map(async (b) => {
+    const id = core.kid(b.lang, w)
+    if (!b.byId.has(id)) return
+    try {
+      if (core.hasWords(await readCollectionTable(b), b.map, [id])) confirmed.add(b)
+    } catch { /* 保存时再校验并提示具体错误 */ }
+  }))
+  return confirmed
+}
+async function storeSelected(home, b, w) {
+  collectionHome(home)
+  const id = core.kid(b.lang, w), d = b.lang === 'en' && dict(id)
+  if (!id || !fitsBook(b, w) || b.readonly) throw core.fail('write')
+  // 先核对盘上仍是这一语言的词书，不能拿刚加完、还没落盘的缓存报成功。
+  const db = await readCollectionTable(b)
+  collectionHome(home)
+  const wasOnDisk = core.hasWords(db, b.map, [id]), inMemory = book(b.path)?.byId.has(id)
+  if (inMemory && wasOnDisk) return
+  const row = { w, row: core.rid(Math.random), mean: d?.m, ph: d?.ph }, ui = uiLang()
+  const ok = ctx.databases.mutate(b.path, (table) => {
+    const map = core.bookMap(table)
+    if (map?.word !== b.map.word) return null
+    // 缓存中已有但尚未落盘，再次提交现有行，不重复添加或覆盖用户填写的释义。
+    return core.addRows(table, map, [row], [], ui) || (inMemory && !wasOnDisk ? table : null)
+  })
+  if (!ok && !book(b.path)?.byId.has(id)) throw core.fail('write')
+  // 若表里刚删了这个词，旧文件还带着它。此时等新行本身落盘，不能只按单词认。
+  if (wasOnDisk && ok) {
+    for (let i = 0; i < 20; i++) {
+      await wait(i ? 500 : 300)
+      collectionHome(home)
+      const fresh = JSON.parse(await ctx.app.readFile(b.path))
+      if (fresh?.rows.some((r) => r.id === row.row && core.kid(b.lang, r.cells[b.map.word]) === id)) return
+    }
+    throw core.fail('write')
+  }
+  if (!(await wordsOnDisk(b, [id], home))) throw core.fail('write')
+}
+// 同一窗口连点、跨窗口同时首次收藏都串行。未指定目标时只在锁内解析一次默认本。
+function collect(home, w, targets) {
+  return collectionLock(async () => {
+    const c = await collectionsNow(home)
+    const { list, preferred, reason } = collectionChoices(w, c)
+    if (!targets && reason) return { reason, saved: [], failed: [] }
+    if (!targets && preferred.path && c.preferred === '') {
+      c.preferred = preferred.path
+      await saveCollections(home, c)
+    } else if (!S.collections && c.books.length) await saveCollections(home, c)
+    const saved = [], failed = []
+    for (const target of targets || [preferred]) {
+      collectionHome(home)
+      let b = list.find((x) => sameBook(x, target))
+      try {
+        if (!b || b.readonly || !fitsBook(b, w)) throw core.fail('collectionGone')
+        if (!b.path) b = await makeCollection(home, c, b.name, b.lang, true)
+        await navigator.locks.request(LOCK, () => storeSelected(home, b, w))
+        saved.push(b)
+      } catch (e) {
+        collectionHome(home)
+        if (e.code === 'collectionWrite') throw e
+        failed.push(b || target)
+      }
+    }
+    return { saved, failed }
+  })
+}
+
+// 设置和侧栏沿用宿主的表单、对话框与图标。生词本和学习本是两份选择。
+const collectionError = (e) => say(errText(e), { level: 'warning', key: 'vocab-collect' })
+const collectionSettings = () => ctx.app.openPluginSettings ? ctx.app.openPluginSettings() : ctx.app.openSettings?.('fplugin:vocab')
+const bookNames = (books) => books.map((b) => t('clIn', { b: b.name })).join(uiLang() === 'en' ? ', ' : '、')
+const collectionLabel = (b, books) => `${books.some((x) => x !== b && x.name === b.name) ? b.path : b.name} · ${langMark(b.lang)}`
+
+function newCollectionDialog(home, lang = 'en', after) {
+  let name = '', busy = false
+  ctx.ui.openDialog({ title: t('clNew'), mount(el) {
+    const box = document.createElement('div'); box.className = 'vwd'; el.append(box)
+    const inp = document.createElement('input'); inp.className = 'vw-name'; inp.maxLength = 32
+    inp.setAttribute('aria-label', t('name')); inp.oninput = () => { name = inp.value }
+    const [s, ctl] = slot({ value: lang, label: t('lang'), options: langOpts(), onChange(v) { lang = v; ctl.update({ value: v }) } })
+    field(box, t('name'), inp); field(box, t('lang'), s)
+    const timer = setTimeout(() => inp.focus(), 30)
+    return () => { clearTimeout(timer); ctl.dispose() }
+  }, actions: [{ label: t('cancel') }, { label: t('create'), primary: true, async run() {
+    if (busy) return false
+    busy = true
+    try {
+      const b = await newCollection(home, name, lang)
+      if (after) setTimeout(() => { if (!S.gone && root() === home) after(b) }, 0)
+    } catch (e) { busy = false; collectionError(e); return false }
+  } }] })
+}
+function manageCollections(home) {
+  const c = collectionState(), books = collectionBooks(c)
+  const other = availableCollections(c)
+  let selected = ''
+  ctx.ui.openDialog({ title: t('clManage'), mount(el) {
+    const box = document.createElement('div'); box.className = 'vwd'; el.append(box)
+    box.innerHTML = `<div class="vw-cl-list">${books.map((b) => `<div class="vw-cl-line"><span>${esc(collectionLabel(b, books))}</span><small>${b.readonly ? t('clRead') : b.path === c.preferred ? t('clDefault') : fmt(b.words.length)}</small></div>`).join('')}</div>`
+    if (!other.length) return
+    const [s, ctl] = slot({ value: '', label: t('clPromote'), options: [{ value: '', label: t('clNone') }, ...other.map((b) => ({ value: b.path, label: collectionLabel(b, other) }))], onChange(v) { selected = v; ctl.update({ value: v }) } })
+    field(box, t('clPromote'), s); return () => ctl.dispose()
+  }, actions: [{ label: t('done') }, ...(other.length ? [{ label: t('clPick'), async run() {
+    if (!selected) return false
+    try { await includeCollection(home, other.find((b) => b.path === selected)); say(t('clUsed')) } catch (e) { collectionError(e); return false }
+  } }] : []), { label: t('clNew'), primary: true, run() { setTimeout(() => { if (!S.gone && root() === home) newCollectionDialog(home) }, 0) } }] })
+}
+function collectionGroup() {
+  const home = S.home, c = collectionState(), books = collectionBooks(c).filter((b) => !b.readonly)
+  const group = { id: 'capture', title: t('clGroup'), items: [] }
+  if (S.phase !== 'ready' || S.collections === null) {
+    const desc = S.phase === 'loading' ? t('loading') : S.phase === 'novault' ? t('e.novault') : S.error ? errText(S.error) : t('e.collections')
+    group.items.push({ type: 'button', id: 'retryBooks', title: t('clTarget'), desc, buttons: [{ label: t('retry'), onClick: () => void load() }] })
+    return group
+  }
+  const value = books.find((b) => b.path === c.preferred)?.path || ''
+  const options = books.map((b) => ({ value: b.path, label: collectionLabel(b, books) }))
+  if (!value) options.unshift({ value: '', label: t(c.preferred === '' ? 'clAuto' : 'clChooseD') })
+  group.items.push({ type: 'select', id: 'target', title: t('clTarget'), desc: t('clD'), value, options, onChange(path) {
+    const b = books.find((x) => x.path === path)
+    if (b) void preferCollection(b, home).catch((e) => { collectionError(e); redraw() })
+  } }, { type: 'button', id: 'manage', title: t('w_nb'), buttons: [{ label: t('clManage'), onClick: () => manageCollections(home) }] })
+  return group
+}
+function collectionNav(books, c) {
+  const icon = (key, i, label) => `<button class="vw-btn sq" data-a="${key}" aria-label="${t(label)}" title="${t(label)}">${ic(i, 14)}</button>`
+  return `<div class="vw-lg vw-cl-head"><span>${t('w_nb')}</span>${icon('clSettings', 'settings', 'clSet')}${icon('clNew', 'plus', 'clNew')}</div>
+    ${books.map((b) => `<button class="vw-li" data-cl="${esc(b.path)}" title="${esc(b.path)}" ${S.page === 'words' && W.path === b.path ? 'data-on' : ''}>${ic('book-open', 15)}<span>${esc(b.name)}</span>${b.path === c.preferred ? `<small class="vw-cl-default">${t('clDefault')}</small>` : ''}<small>${langMark(b.lang)}　${fmt(b.words.length)}</small></button>`).join('')}`
+}
+function collectionFeedback(trigger, saved) {
+  const title = t('clWhere', { books: bookNames(saved) })
+  if (trigger && !trigger.signal.aborted) trigger.confirm(t('clSaved'), title)
+  else if (!S.gone) say(title, { key: 'vocab-collect' })
+}
+async function collectionPicker(home, w, trigger, initial = {}, previous) {
+  if (S.gone || root() !== home) return
+  const { list, preferred, reason } = collectionChoices(w)
+  const chosen = new Set(previous || (initial.failed?.length ? initial.failed.map((b) => b.path) : !reason ? [preferred.path] : []))
+  const active = trigger && !trigger.signal.aborted
+  const confirmed = await confirmedCollections(list, w)
+  if (S.gone || root() !== home || (active && trigger.signal.aborted)) return
+  const held = (b) => !initial.failed?.some((x) => sameBook(x, b)) && (confirmed.has(b) || initial.saved?.some((x) => sameBook(x, b)))
+  const blocked = (b) => b.readonly || !fitsBook(b, w) || held(b)
+  for (const b of list) if (blocked(b)) chosen.delete(b.path)
+  const anchored = trigger?.anchor.isConnected && !trigger.signal.aborted && ctx.ui.popover
+  let handle, busy = false, closed = false
+  const close = () => handle?.dispose()
+  const cleanup = () => { closed = true; trigger?.signal.removeEventListener('abort', close) }
+  const mount = (el) => {
+    const box = document.createElement('div')
+    box.className = 'vw-pick'; el.append(box)
+    const draw = (focus) => {
+      const selected = list.filter((b) => chosen.has(b.path) && !blocked(b))
+      const failed = initial.failed || [], notice = failed.length ? t('clFailed', { books: bookNames(failed) }) : reason ? t(`e.${reason}`) : ''
+      const retry = failed.length && selected.every((b) => failed.some((x) => sameBook(x, b)))
+      const d = dict(core.kid('en', w))
+      box.innerHTML = `<div class="vw-cl-line"><b>${esc(w)}</b>${d?.ph ? `<small>/${esc(d.ph)}/</small>` : ''}<button data-k="close" aria-label="${t('clClose')}">${ic('x', 14)}</button></div>
+        ${notice ? `<p role="alert">${esc(notice)}</p>` : ''}
+        <div class="vw-cl-list">${list.map((b, i) => {
+          const checked = chosen.has(b.path) || held(b)
+          const hint = held(b) ? t('clSaved') : b.readonly ? t('clRead') : b === preferred ? t('clDefault') : ''
+          return `<button data-k="${i}" role="checkbox" aria-checked="${!!checked}" ${busy || blocked(b) ? 'disabled' : ''} title="${esc(b.path || t('clAuto'))}">
+            ${ic('book-open', 15)}<span>${esc(collectionLabel(b, list))}</span><small>${hint}</small>${checked ? ic('check', 15) : ''}</button>`
+        }).join('')}</div>
+        <button data-k="new" ${busy ? 'disabled' : ''}>${ic('plus', 15)}${t('clNew')}</button>
+        <div class="vw-cl-foot"><button data-k="settings">${ic('settings', 14)}${t('clSet')}</button><button data-k="save" ${busy || !selected.length ? 'disabled' : ''}>${busy ? t('clSaving') : selected.length ? t(retry ? 'clTry' : 'clAdd', { n: selected.length }) : t('clSave')}</button></div>`
+      icons(box)
+      if (focus != null) box.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true })
+      handle?.update?.()
+    }
+    box.onmousedown = (e) => { if (e.target.closest('button')) e.preventDefault() }
+    box.onclick = async (e) => {
+      const k = e.target.closest('button')?.dataset.k
+      if (!k || closed) return
+      if (k === 'close') return close()
+      if (k === 'settings') { close(); return collectionSettings() }
+      if (busy) return
+      if (k === 'new') {
+        close()
+        return newCollectionDialog(home, preferred && fitsBook(preferred, w) ? preferred.lang : core.guessLang([w]), (b) => {
+          chosen.add(b.path); void collectionPicker(home, w, trigger, initial, chosen).catch(collectionError)
+        })
+      }
+      if (k !== 'save') {
+        const b = list[+k]; if (!b || blocked(b)) return
+        if (chosen.has(b.path)) chosen.delete(b.path); else chosen.add(b.path)
+        return draw(e.detail === 0 ? k : undefined)
+      }
+      const selected = list.filter((b) => chosen.has(b.path) && !blocked(b))
+      if (!selected.length) return
+      busy = true; draw()
+      try {
+        const result = await collect(home, w, selected)
+        if (!closed) close()
+        if (result.failed.length) {
+          if (trigger?.signal.aborted && anchored) return say(t('clFailed', { books: bookNames(result.failed) }), { level: 'warning' })
+          if (!S.gone && root() === home) await collectionPicker(home, w, trigger, result)
+        } else collectionFeedback(trigger, result.saved)
+      } catch (err) { close(); collectionError(err) }
+    }
+    draw()
+    if (anchored && document.activeElement === trigger.anchor) box.querySelector('[role=checkbox]:enabled, [data-k=new]')?.focus()
+    return cleanup
+  }
+  if (anchored) {
+    handle = ctx.ui.popover(trigger.anchor, { mount, label: t('clChoose'), side: 'top', align: 'end' })
+    trigger.signal.addEventListener('abort', close, { once: true })
+  } else handle = ctx.ui.openDialog({ title: t('clChoose'), mount, actions: [{ label: t('cancel') }] })
+}
+async function captureWord({ text, trigger }) {
+  const home = root()
+  try {
+    const w = selectedWord(text)
+    await booksReady(); collectionHome(home)
+    if (trigger?.secondary || (!trigger && collectionChoices(w).list.length > 1)) {
+      await collectionLock(() => collectionsNow(home))
+      if (!trigger?.signal.aborted) await collectionPicker(home, w, trigger)
+      return
+    }
+    const result = await collect(home, w)
+    if (result.reason || result.failed.length) {
+      if (trigger?.signal.aborted) return say(result.reason ? t(`e.${result.reason}`) : t('clFailed', { books: bookNames(result.failed) }), { level: 'warning' })
+      await collectionPicker(home, w, trigger, result)
+    }
+    else collectionFeedback(trigger, result.saved)
+  } catch (e) { if (!S.gone) collectionError(e) }
+}
+
 // ── 画面 ──────────────────────────────────────────────────────────────────
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
@@ -3115,12 +3548,14 @@ const BGS = ['paper', 'ink', 'none'], pickOf = (list, value, onChange) => ({ val
 const lookMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [{ section: t('bg') }, ...BGS.map((k) => ({ label: t(`bg_${k}`), checked: S.set.bg === k, run: () => saveSet({ bg: k }) })), { section: t('daily') }, ...[10, 20, 30, 50].map((n) => ({ label: t('words', { n }), checked: S.set.daily === n, run: () => saveSet({ daily: n }) }))])
 const cardMenu = (anchor) => ctx.ui.contextMenu({ anchor, align: 'end' }, [...(study.q?.phase === 'card' && study.word() ? [{ icon: 'image', label: t(picFor(study.word()) ? 'swap' : 'addPic'), run: () => picDialog(study.word()) }] : []), { section: t('mode') }, ...[false, true].map((r) => ({ label: t(r ? 'rich' : 'simple'), checked: S.set.rich === r, run: () => saveSet({ rich: r }) }))])
 function mountSettings(page) {
+  wake()
   let pic = null
   const draw = () => page.update({ groups: [
     { id: 'set', title: t('set'), items: [
       { type: 'segmented', id: 'daily', title: t('daily'), desc: t('dailyD'), ...pickOf([10, 20, 30, 50], S.set.daily, (n) => ({ daily: n })) }, { type: 'segmented', id: 'group', title: t('group'), ...pickOf([5, 10, 15, 20], S.set.group, (n) => ({ group: n })) },
       { type: 'segmented', id: 'cap', title: t('cap'), desc: t('capD'), ...pickOf([50, 100, 200], S.set.cap, (n) => ({ cap: n })) },
     ] },
+    collectionGroup(),
     { id: 'kinds', title: t('kinds'), items: Object.entries(core.KINDS).filter(([, d]) => !d.always).map(([k]) => ({ type: 'switch', id: k, title: t(`t_${k}`), desc: t(`d_${k}`), value: !!S.set.on[k], onChange: (v) => saveSet({ on: { ...S.set.on, [k]: v } }) })) },
     { id: 'sound', title: t('sound'), items: [{ type: 'switch', id: 'auto', title: t('auto'), desc: t('autoD'), value: !!S.set.auto, onChange: (v) => { if (!v) hush(); void saveSet({ auto: v }) } }] },
     { id: 'look', title: t('look'), items: [{ type: 'segmented', id: 'bg', title: t('bg'), value: S.set.bg, options: BGS.map((k) => ({ value: k, label: t(`bg_${k}`) })), onChange: (v) => saveSet({ bg: v }) }] },
@@ -3282,14 +3717,20 @@ function mountNav(el, view) {
   const box = document.createElement('div'); box.className = 'vw'; box.style.cssText = 'overflow:auto;padding:14px 8px;background:transparent;scrollbar-width:none'; el.append(box)
   const draw = () => {
     if (S.phase !== 'ready') { box.replaceChildren(); return }
+    const state = collectionState(), collections = collectionBooks(state)
     const c = counts(), g = study.g, li = (a, i, s, n, on) => `<button class="vw-li" data-a="${a}" ${on ? 'data-on' : ''}>${ic(i)}<span>${s}</span>${n != null ? `<small>${n}</small>` : ''}</button>`, some = S.books.length > 0
     box.innerHTML = `${some ? `<div class="vw-lg">${t('today')}</div>${li('learn', 'sparkles', t('learn'), c.new, g?.kind === 'new')}${li('review', 'refresh', t('review'), c.review, g?.kind === 'review')}<div class="vw-lg">${t('prac')}</div>${li('exam', 'search-check', t('exam'), null, g?.kind === 'exam' || ['exam', 'examdone'].includes(S.page))}${li('modes', 'list-checks', t('modes'), null, S.page === 'modes')}` : ''}
-      <button class="vw-lg" data-a="books">${t('books')}<span>${some ? t('all') : ''}</span></button>${S.books.map((b) => `<button class="vw-li" data-open="${esc(b.path)}" ${b === book() && ['home', 'books', 'words'].includes(S.page) ? 'data-on' : ''}><i class="cv ${shade(b)}"></i><span ${b === book() ? 'style="font-weight:600"' : ''}>${esc(b.name)}</span><small>${langMark(b.lang)}　${fmt(learnedOf(b))}/${fmt(b.words.length)}</small></button>`).join('')}${li('add', 'plus', t('addBook'))}${some ? `<div class="vw-gap"></div>${li('progress', 'activity', t('progress'), null, S.page === 'progress')}` : ''}`
+      ${collectionNav(collections, state)}
+      <button class="vw-lg" data-a="books">${t('books')}<span>${some ? t('all') : ''}</span></button>${S.books.filter((b) => !collections.includes(b)).map((b) => `<button class="vw-li" data-open="${esc(b.path)}" ${b === book() && ['home', 'books'].includes(S.page) || S.page === 'words' && W.path === b.path ? 'data-on' : ''}><i class="cv ${shade(b)}"></i><span ${b === book() ? 'style="font-weight:600"' : ''}>${esc(b.name)}</span><small>${langMark(b.lang)}　${fmt(learnedOf(b))}/${fmt(b.words.length)}</small></button>`).join('')}${li('add', 'plus', t('addBook'))}${some ? `<div class="vw-gap"></div>${li('progress', 'activity', t('progress'), null, S.page === 'progress')}` : ''}`
     icons(box)
   }
   box.addEventListener('click', (e) => {
     const n = e.target.closest('button'); if (!n) return
-    const d = n.dataset; if (d.a !== 'add') ctx.openView('main')
+    const d = n.dataset
+    if (d.a === 'clSettings') return collectionSettings()
+    if (d.a === 'clNew') return newCollectionDialog(S.home)
+    if (d.a !== 'add') ctx.openView('main')
+    if (d.cl) { Object.assign(W, { path: d.cl, q: '', f: 'all', adding: false }); return goto('words') }
     if (d.open) { if (study.g) study.finish(true); if (d.open !== book()?.path) { useBook(d.open); say(t('using', { b: book().name }), { key: 'vocab' }) } return goto('home') }
     if (d.a === 'add') return addMenu(n)
     if (d.a === 'learn' || d.a === 'review') { const k = d.a === 'learn' ? 'new' : 'review'; if (study.g?.kind === k) return; if (study.g) study.finish(true); return begin(k) }
@@ -3339,6 +3780,7 @@ ctx.registerCommand({ id: 'vocab-review', title: () => t('cmdReview'), keywords:
 ctx.registerCommand({ id: 'vocab-import', title: () => t('cmdImport'), keywords: 'words import csv anki txt excel 导入 词书', run: () => void whenReady(() => goto('imp')) })
 
 installWords()
+ctx.registerSelectionAction?.({ id: 'collect', title: () => t('clTitle'), secondaryTitle: () => t('clChoose'), icon: 'book-open', placement: 'bar', scope: 'all', output: 'none', run: captureWord })
 const offs = []
 offs.push(ctx.subscribeLocale?.(redraw))
 let rescan = 0, refind = 0
