@@ -21,7 +21,11 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'forsion-store-')), userData 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1512, 950)).catch(() => {}); await win.waitForSelector('#root', { timeout: 40000 }); await skipOnboarding(win, 15000).catch(() => {}); await win.waitForSelector('.rb', { timeout: 45000 })
     await win.evaluate((id) => window.tangu.openFloatingPanel({ id: 'market', title: 'Store', builtin: 'market', params: { itemId: id, nonce: Date.now() } }), ITEM)
     const sp = await until(async () => { for (const w of app.windows()) if (w.url().includes('window=floating') && (await w.locator(`[data-market-install="${ITEM}"]`).count())) return w }, 40000); if (!sp) throw new Error('商店里没有出现安装按钮')
-    await sleep(1200); await sp.screenshot({ path: path.join(SHOTS, '1-detail.png') }); check('商店里看得到名字和版本', /单词/.test(await sp.locator('body').innerText()) && /0\.2\.\d/.test(await sp.locator('body').innerText()))
+    await sleep(1200); await sp.screenshot({ path: path.join(SHOTS, '1-detail.png') })
+    const manifest = require('../manifest.json')
+    const title = await sp.locator('.mk-detail-intro h2').innerText()
+    const versions = await sp.locator('.mk-detail .mk-facts dd').allInnerTexts()
+    check('商店里看得到名字和版本', title.trim() === manifest.name && versions.some(v => v.trim() === 'v' + manifest.version))
     await sp.locator(`[data-market-install="${ITEM}"]`).first().click(); const yes = sp.locator('[data-store-source-install]').first(); if (await yes.waitFor({ timeout: 6000 }).then(() => true, () => false)) { await sp.screenshot({ path: path.join(SHOTS, '2-confirm.png') }); await yes.click() }
     check('装进了插件文件夹', await until(() => fs.existsSync(path.join(at, 'main.js')), 90000), at.split('/').pop())
     const files = ['manifest.json', 'main.js', 'icon.png', 'spaces/vocab/space.json', 'tangu-plugins/vocab/index.mjs', 'tangu-plugins/vocab/modes/words.md'], bad = files.filter((f) => !fs.existsSync(path.join(at, f)) || !fs.readFileSync(path.join(at, f)).equals(fs.readFileSync(path.join(REPO, f)))); check('装到的和本仓一致', !bad.length, bad.join())

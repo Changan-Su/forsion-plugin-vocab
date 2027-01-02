@@ -3058,7 +3058,7 @@ function collect(home, w, targets) {
 
 // 设置和侧栏沿用宿主的表单、对话框与图标。生词本和学习本是两份选择。
 const collectionError = (e) => say(errText(e), { level: 'warning', key: 'vocab-collect' })
-const collectionSettings = () => ctx.app.openPluginSettings ? ctx.app.openPluginSettings() : ctx.app.openSettings?.('fplugin:vocab')
+const collectionSettings = () => ctx.app.openPluginSettings ? ctx.app.openPluginSettings() : goSettings()
 const bookNames = (books) => books.map((b) => t('clIn', { b: b.name })).join(uiLang() === 'en' ? ', ' : '、')
 const collectionLabel = (b, books) => `${books.some((x) => x !== b && x.name === b.name) ? b.path : b.name} · ${langMark(b.lang)}`
 

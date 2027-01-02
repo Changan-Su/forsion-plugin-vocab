@@ -220,6 +220,16 @@ test('箭头面板不把未写入的缓存标成已收录，重试会保留原�
   await h.action.run({text:'tree'})
   assert.match(box.innerHTML,/已收录/)
   assert.deepEqual(ids(h,'B.db'),[])
+  // 商店安装的文件夹名不等于 manifest.id。旧接口要进插件设置目录。
+  const opened = []
+  v.ctx.app.openSettings = target => opened.push(target)
+  const settings = {target:{closest:()=>({dataset:{k:'settings'}})}}
+  await box.onclick(settings)
+  assert.deepEqual(opened,['plugin-settings'])
+  v.ctx.app.openPluginSettings = () => opened.push('own')
+  await h.action.run({text:'tree',trigger})
+  await box.onclick(settings)
+  assert.deepEqual(opened,['plugin-settings','own'])
   box = null
   const read = v.ctx.app.readFile
   v.ctx.app.readFile = async path => { controller.abort(); return read(path) }
