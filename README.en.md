@@ -25,7 +25,9 @@ Requires Forsion Desktop 2.15.16 or later and a local vault.
 
 ## Save from selection
 
-Select a word or short phrase in a desktop note, a chat, or a reader that supports the selection bar. Click **Save word** to add it to your default book. Use the arrow to select several books, skip the default this time, or create a book. If the button is hidden, check More and your selection menu settings. If the desktop selection API does not supply `trigger`, the arrow is absent. With several candidate books, clicking **Save word** then opens a chooser first.
+Select a word or short phrase in a desktop note, a chat, or a reader that supports the selection bar. Click **Save word**. In Forsion 2.15.19, a single book saves directly if it can accept the word. With several books, the chooser preselects an available default. Choose a book if the default is unset, missing, read-only, or in an incompatible language. Look for **Saved** to confirm the word was stored. Select more books, skip the default this time, or create a book. If the button is hidden, check More and your selection menu settings.
+
+If you see an arrow, click the label to save to an available default book or the arrow to choose books. Desktop clients without selection details (`trigger`) omit the arrow. If **Set default** opens the plugin settings list, click **Open** next to **Words**.
 
 In **Settings → Words → Save from selection**, choose a default for this vault. **Manage word books** lets you create a book or include an existing book made by the plugin. Click a book in the sidebar to browse it. Switching the book you study leaves the default unchanged.
 
