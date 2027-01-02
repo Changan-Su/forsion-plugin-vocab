@@ -84,7 +84,7 @@ function logAnswer(q, r, kind) {
   logged = ctx.storage.append(`answers/${core.dayOf(now).slice(0, 7)}.jsonl`, `\n${JSON.stringify(line)}\n`).catch((e) => console.warn('[vocab] 作答记录没存上', e))
 }
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('forsion-vocab') : null
-if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
+if (bus) bus.onmessage = ({ data }) => { if (S.gone) return; if (data === 'set') void loadSet(); else if (data === 'collections') { if (S.phase === 'ready') void refreshCollections() } else if (data === 'packs') { if (S.phase === 'ready') void readPacks().then(redraw) } else if (data === 'pics') loadPics().then(() => { for (const f of picPages) f(); study.picLost(); redraw() }); else if (data === 'key') { P.key = undefined; P.pause = 0; P.told.clear(); for (const f of picPages) f(); picAhead() } else if (S.phase === 'ready') refreshCards().then(redraw, () => {}) }
 
 // ── 智库里的几份小文件 ────────────────────────────────────────────────────
 /** 读不到（readable = false）：这次不写回，免得盖掉。内容坏了：原件改名留着，再写新的；keep 的那份不动它，也不写新的。 */
@@ -98,18 +98,20 @@ async function readSmall(name, keep) {
 }
 let writing = Promise.resolve() // 一份一份写；重读之前也等它写完，免得读回上一版
 /** key 那一层按词书的路径合并（join 可以换一种合法）：别的窗口记下、这个窗口还不知道的词书留着。读不出来就不写。写成了返回合好的那一层。 */
-function writeSmall(name, key, data, home, join = (was, now) => ({ ...was, ...now })) {
+function writeSmall(name, key, data, home, join = (was, now) => ({ ...was, ...now }), moveBook) {
   const mine = structuredClone(data), ok = () => S.readable[{ [BOOKS]: 'books', [SYNC]: 'sync', [PACKS]: 'packs' }[name]] && root() === home
   return (writing = writing.then(() => navigator.locks.request(`${LOCK}-${name}`, async () => {
     if (!ok()) return false
     try {
       const raw = await ctx.storage.vault().readText(name), was = raw === null ? { v: 1 } : JSON.parse(raw)
       if (!ok() || was?.v !== 1) return false
+      // 设置窗口可能仍缓存旧学习本。只有主动选本或移动当前词书时才改写盘上的选择。
+      if (name === BOOKS && was.cur) mine.cur = moveBook?.(was.cur) || was.cur
       const all = join(was[key], mine[key]); await ctx.storage.vault().write(name, JSON.stringify({ v: 1, ...mine, [key]: all })); return all
     } catch (e) { console.error('[vocab] 没存上', name, e); return false }
   })))
 }
-const saveBooks = () => writeSmall(BOOKS, 'links', { cur: S.cur, links: S.links }, S.home)
+const saveBooks = (move) => writeSmall(BOOKS, 'links', { cur: S.cur, links: S.links }, S.home, undefined, move)
 const saveSync = () => writeSmall(SYNC, 'books', { books: S.sync }, S.home)
 
 // ── 找词书、盯着它们 ──────────────────────────────────────────────────────
@@ -129,7 +131,7 @@ let turn = 0, offDb = null
 const unwatch = () => { offDb?.(); offDb = null }
 async function load() {
   const my = ++turn, home = root(), stale = () => S.gone || my !== turn || root() !== home
-  if (home !== S.home) { unwatch(); study.drop(); study.exam = null; pending.clear(); moves.length = 0; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
+  if (home !== S.home) { unwatch(); study.drop(); study.exam = null; pending.clear(); moves.length = 0; S.collections = undefined; Object.assign(S, { home, books: [], cur: '', links: {}, sync: {}, packs: {}, found: null, unread: [], error: null, phase: 'loading', note: '' }) }
   if (!home) { S.phase = 'novault'; return redraw() }
   if (!supported()) { S.phase = 'unsupported'; return redraw() }
   redraw()
@@ -147,6 +149,7 @@ async function load() {
     for (const m of moves.splice(0)) void applyMove(...m)
     relink(tables)
     take(tables)
+    await readCollections(home); if (stale()) return
     S.phase = 'ready'; watch(); redraw(); void findPacks()
     if (!study.busy() && S.books.some((b) => b.map.status && core.editsFor(b, S.cards, S.sync[b.path]?.at, S.sync[b.path]?.hold).length)) void flush() // 上次学到一半关掉、或没落盘的，补写一次
   } catch (e) { if (!stale()) { unwatch(); S.phase = 'error'; S.error = e; redraw() } }
@@ -160,7 +163,7 @@ function applyMove(from, to, folder) {
   if (at(S.cur)) S.cur = at(S.cur)
   const pk = {}; for (const [uid, e] of Object.entries(S.packs)) for (const k of ['path', 'made']) if (e[k] && at(e[k])) (pk[uid] ||= {})[k] = at(e[k])
   if (Object.keys(pk).length) { S.packs = core.joinPacks(S.packs, pk); void savePacks(pk).catch(() => {}) }
-  return Promise.all([saveBooks(), S.unsaved.length || flushing || S.late ? null : saveSync()])
+  return Promise.all([moveCollections(at), saveBooks(at), S.unsaved.length || flushing || S.late ? null : saveSync()])
 }
 /** Forsion 没开着的时候改的名：那条路径上没有表了，而别处恰好只有一张带着状态列、又有同一列的表。原来那条留着，表回来了照样认得。 */
 function relink(tables) {
@@ -168,11 +171,11 @@ function relink(tables) {
   for (const [p, l] of Object.entries(S.links)) {
     if (paths.has(p)) continue
     const c = tables.filter((d) => !S.links[d.path] && d.kind === 'table' && d.columns.some((k) => k.id === core.COL.status) && d.columns.some((k) => k.id === l.word) && !core.bookMap(d))
-    if (c.length === 1) { S.links[c[0].path] = l; if (S.cur === p) S.cur = c[0].path; void saveBooks() }
+    if (c.length === 1) { S.links[c[0].path] = l; if (S.cur === p) S.cur = c[0].path; void saveBooks((cur) => cur === p ? c[0].path : cur) }
   }
 }
 function take(tables) {
-  S.books = tables.map((d) => { const m = core.bookMap(d, S.links[d.path]); return m && core.readBook(d, m, dict) }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name))
+  S.books = tables.map((d) => { const m = core.bookMap(d, S.links[d.path]); return m && { ...core.readBook(d, m, dict), readonly: !!d.readonly } }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name))
   align()
 }
 function watch() {
@@ -258,25 +261,38 @@ async function onDisk(path, edits, home, map) {
 
 // ── 建词书、加词、改格子 ──────────────────────────────────────────────────
 /** 文件名撞了就在后面加数字，不覆盖。 */
-async function createBook({ name, lang, words, extra }) {
+async function createBook({ name, lang, words, extra, collection = false }) {
   const home = S.home, base = core.fileName(name) || t('blankName'), dir = ctx.app.workFolder()
   for (let i = 1; i < 100; i++) {
     const nm = i > 1 ? `${base} ${i}` : base, path = `${dir}/${nm}.db`
+    if (S.gone || root() !== home) throw core.fail('vault')
     if ((await ctx.app.readFile(path)) !== null) continue
     const table = core.newTable({ name: nm, lang, ui: uiLang(), words, extra })
     if (!(await ctx.app.writeFileScoped(path, JSON.stringify(table, null, 2), home, { create: true }))) continue
+    if (S.gone || root() !== home) throw core.fail('vault')
     S.cur ||= S.books[0]?.path || path // 没点过「背这本」时背的是第一本，新加的不顶掉它
-    await untilListed(path, home)
+    await untilListed(path, home, collection)
     return path
   }
   throw core.fail('exists')
 }
 /** 新文件要等宿主认出来。 */
-async function untilListed(path, home) {
+async function untilListed(path, home, collection) {
   for (let i = 0; i < 40; i++) {
-    if (root() !== home) throw core.fail('vault')
+    if (S.gone || root() !== home) throw core.fail('vault')
     const tables = await allTables(home)
-    if (tables.some((d) => d.path === path)) { relink(tables); take(tables); watch(); await saveBooks(); redraw(); return }
+    if (tables.some((d) => d.path === path)) {
+      relink(tables); take(tables); watch()
+      // 新建生词本可能来自设置窗口。保留另一窗口刚选的学习本。
+      if (collection) {
+        await navigator.locks.request(`${LOCK}-${BOOKS}`, async () => {
+          const prev = await readSmall(BOOKS, true)
+          if (!prev.ok || !S.readable.books || root() !== home || S.gone || prev.data?.cur) return
+          await ctx.storage.vault().write(BOOKS, JSON.stringify({ v: 1, ...prev.data, cur: S.cur }))
+        })
+      } else await saveBooks()
+      redraw(); return
+    }
     await wait(250)
   }
   throw core.fail('unlisted')
@@ -294,7 +310,7 @@ async function linkBook(path, link) {
   if (!(await saveBooks())) throw core.fail('books')
   await load()
 }
-const useBook = (path) => { S.cur = path; void saveBooks(); redraw() }
+const useBook = (path) => { S.cur = path; void saveBooks(() => path); redraw() }
 async function addWord(b, w, mean) {
   const id = core.kid(b.lang, w); if (!id) return false
   if (b.byId.has(id)) { say(t('hasWord', { w: core.clean(w) }), { key: 'vocab' }); return false }

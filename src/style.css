@@ -274,3 +274,29 @@ button.vw-opt:hover{background:linear-gradient(var(--overlay-light),var(--overla
 .vw [data-live] svg path:nth-child(3){animation:vw-arc2 calc(var(--duration-slow,.25s)*3) linear var(--vw-ld,0s) infinite}
 .vw [data-rest] svg path{animation:vw-rest var(--duration-fast,.15s) var(--ease-calm,cubic-bezier(.33,1,.68,1))}
 @media (prefers-reduced-motion:reduce){.vw *{transition:none!important;animation:none!important}}
+
+/* 划线收藏 */
+.vw .vw-cl-head{padding-right:4px}
+.vw-cl-head span,.vw-cl-line span{flex:1}
+.vw .vw-cl-head button{width:24px;height:24px}
+.vw-li .vw-cl-default{color:var(--accent-ink)}
+.vw-cl-list{max-height:190px;overflow:auto}
+.vw-cl-line,.vw-pick button,.vw-cl-foot{display:flex;align-items:center;gap:8px}
+.vw-cl-line{padding:5px 4px 6px 8px;overflow-wrap:anywhere}
+.vw-cl-line b{font-size:var(--ui-font-title);font-weight:600}
+.vw-cl-line small,.vw-pick small,.vw-pick p{font-size:var(--ui-font-meta);color:var(--text-muted);line-height:var(--ui-line-meta);font-weight:400}
+.vw-pick p{margin:4px 8px 8px;overflow-wrap:anywhere}
+.vw-pick{width:266px;max-width:100%;color:var(--text);font-size:var(--ui-font-body);line-height:var(--ui-line-body)}
+.vw-pick button{background:transparent;border:0;color:inherit;min-width:0;width:100%;padding:4px var(--menu-item-pad-inline);min-height:var(--menu-item-min-height);font:inherit;border-radius:var(--radius-sm);cursor:pointer;text-align:left}
+.vw-pick button:focus-visible{outline:1px solid var(--signal-line);outline-offset:-2px}
+.vw-pick button:disabled{opacity:.58;cursor:default}
+.vw-pick button[aria-checked=true]:enabled{background:var(--accent-soft)}
+.vw-pick button:not(:disabled):hover{background:var(--menu-hover)}
+.vw-pick button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vw-pick button svg{flex:none}
+.vw-pick button[aria-checked=true] svg:last-child{color:var(--accent-ink)}
+.vw-pick .vw-cl-line button{margin-left:auto;width:24px;height:24px;min-height:0;padding:0;justify-content:center;flex:none;color:var(--text-muted)}
+.vw-cl-foot{margin-top:4px;border-top:1px solid var(--border);padding:5px 3px 2px;justify-content:space-between}
+.vw-cl-foot button{width:auto;min-height:28px;color:var(--text-muted)}
+.vw-cl-foot button[data-k=save]{background:var(--action-fill);color:var(--on-action);font-weight:500;padding-inline:12px}
+.vw-cl-foot button[data-k=save]:enabled:hover{background:var(--action-fill-hover)}

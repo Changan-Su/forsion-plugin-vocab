@@ -23,6 +23,14 @@ The left panel closes while you study and comes back when you leave. New questio
 
 Requires Forsion Desktop 2.15.16 or later and a local vault.
 
+## Save from selection
+
+Select a word or short phrase in a desktop note, a chat, or a reader that supports the selection bar. Click **Save word** to add it to your default book. Use the arrow to select several books, skip the default this time, or create a book. If the button is hidden, check More and your selection menu settings. If the desktop selection API does not supply `trigger`, the arrow is absent. With several candidate books, clicking **Save word** then opens a chooser first.
+
+In **Settings → Words → Save from selection**, choose a default for this vault. **Manage word books** lets you create a book or include an existing book made by the plugin. Click a book in the sidebar to browse it. Switching the book you study leaves the default unchanged.
+
+Each book keeps its own definitions. Progress is shared for the same word in the same language. The bundled English dictionary supplies definitions and pronunciation where available. You can fill in missing definitions before studying. Saving a selection does not send it to a model. Books are vault `.db` files. Group membership and the default are stored locally for each vault.
+
 ## Importing
 
 Drop a file, choose one, or paste text. The plugin detects the format, guesses what each column is, then lists duplicates, words already in other books and words without a meaning. Nothing is written until you save the word book.
